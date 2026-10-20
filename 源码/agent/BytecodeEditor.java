@@ -1219,7 +1219,18 @@ public final class BytecodeEditor {
 
     /** 封印方法：Code 重写为“返回默认值”。 */
     private void sealMethod(Member m, Attr codeAttr, String name, String desc, String via) {
-        // 【修 · 2026-10-20】★铁律兜底：任何路径走到写入点，容器协议方法一律拒绝改写★
+        // 【修 · 2026-10-20】★铁律兜底①：禁封方法（初始化/注册/同步数据）任何路径都不改写★
+        //   实机日志仍出现 Yukari#m_8099_ 被“结构全返回”封（defineSynchedData ⇒ 实体半成品进世界）。
+        //   这里把 SealShield 的禁封名单也放到**写入点**，不再只依赖方法级裁决那一条路。
+        if (SealShield.forbidden(name)) {
+            String key0 = classSlash + "#" + name + desc;
+            if (CONTAINER_VETO_LOGGED.add(key0)) {
+                AgentLog.warn("[铁律告警] 拒绝封印禁封方法（初始化/注册/同步数据）："
+                        + classSlash.replace('/', '.') + "#" + name + desc);
+            }
+            return;
+        }
+        // 【修 · 2026-10-20】★铁律兜底②：任何路径走到写入点，容器协议方法一律拒绝改写★
         //   容器（Map/List/Set/ClassInstanceMultiMap）的 add/remove/put/clear 是**数据面**；
         //   封了它，EntitySection/ChunkMap 就收不进实体，区块整片发不下来（实机两次踩中）。
         //   这一道**不看类名、不看父类，也不看 containerLike626()**：纯按数据面方法名/lambda 拦，

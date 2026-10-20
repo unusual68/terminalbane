@@ -194,6 +194,9 @@ public class TestSelfHarm {
             check("ArrayList 子类：守卫判断仍可被封（功能没被整体砍掉）",
                     outProxy != null && !TestWardSealHelper.bodyOf(outProxy, "shouldBlock")
                             .equals(TestWardSealHelper.bodyOf(inProxy, "shouldBlock")));
+            check("禁封方法 m_8099_（defineSynchedData）写入点原样保留",
+                    outProxy == null || TestWardSealHelper.bodyOf(outProxy, "m_8099_")
+                            .equals(TestWardSealHelper.bodyOf(inProxy, "m_8099_")));
 
             // ② 自定义基类 → ArrayList：直接父类不是 java/util，旧判据漏；现在按方法名兜底。
             byte[] inCustom = proxyClass("net/example/ProxyCustom", "net/example/CustomBase");
@@ -293,6 +296,15 @@ public class TestSelfHarm {
         hc.visitInsn(org.objectweb.asm.Opcodes.IRETURN);
         hc.visitMaxs(1, 1);
         hc.visitEnd();
+        // void m_8099_()（defineSynchedData）：禁封名单方法，即使走整类也不能改写
+        org.objectweb.asm.MethodVisitor init = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PRIVATE,
+                "m_8099_", "()V", null, null);
+        init.visitCode();
+        init.visitInsn(org.objectweb.asm.Opcodes.ICONST_0);
+        init.visitInsn(org.objectweb.asm.Opcodes.POP);
+        init.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
         // boolean shouldBlock()：ICONST_1; IRETURN（应被整类封印改为 ICONST_0）
         org.objectweb.asm.MethodVisitor sb = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PRIVATE,
                 "shouldBlock", "()Z", null, null);
