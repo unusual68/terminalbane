@@ -36,7 +36,7 @@ public final class WorldHealthCanary {
     private static final Logger LOG = LoggerFactory.getLogger("TerminalBane");
     private static final int FAIL_THRESHOLD = 3;
     private static final int CHECK_EVERY_TICKS = 100;
-    private static final String MARKER = "/storage/emulated/0/FCL/terminalbane-safemode.txt";
+    private static final String MARKER = SafeMode.MARKER;
 
     /** 维度:UUID → [连续失败次数, 最近检查ms, 已告警(1/0)]。 */
     private static final Map<String, long[]> STATE = new ConcurrentHashMap<>();
@@ -136,6 +136,34 @@ public final class WorldHealthCanary {
 
     public static String line() {
         return degraded() ? "世界健康=异常(" + BAD.size() + ")" : "世界健康=正常";
+    }
+
+    /** 【2026-10-21】登出/重生/换维度：清掉该玩家的判定状态，让下一段生命周期重新检查。 */
+    public static void forget(java.util.UUID id) {
+        if (id == null) {
+            return;
+        }
+        try {
+            String suffix = ":" + id;
+            STATE.keySet().removeIf(k -> k != null && k.endsWith(suffix));
+            BAD.removeIf(k -> k != null && k.endsWith(suffix));
+        } catch (Throwable ignored) {
+            /* 允许：清理失败不影响后续检查 */
+        }
+    }
+
+    /** 【2026-10-21】维度卸载：清掉该维度的判定状态（同名新世界不能继承旧结论）。 */
+    public static void forgetDimension(String dim) {
+        if (dim == null || dim.isEmpty()) {
+            return;
+        }
+        try {
+            String prefix = dim + ":";
+            STATE.keySet().removeIf(k -> k != null && k.startsWith(prefix));
+            BAD.removeIf(k -> k != null && k.startsWith(prefix));
+        } catch (Throwable ignored) {
+            /* 允许：清理失败不影响后续检查 */
+        }
     }
 
     /** 服务端停止时清空状态（换世界/重登重新判）。 */

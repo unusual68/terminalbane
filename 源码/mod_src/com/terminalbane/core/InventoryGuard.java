@@ -108,10 +108,12 @@ public final class InventoryGuard {
             // 第31轮修12：顺带清理「槽位回溯 / 佩剑守护」的缓存
             SlotRollback.forget(id);
             SwordGuard.forget(id);
-            // 【2026-10-20】世界修复缓存：重登/重生后可重新补追踪。
+            // 【2026-10-20 / 2026-10-21】世界修复缓存：重登/重生/换维度后可重新补追踪。
             VoidPlatformGuard.forget(id);
             ChunkTrackingHeal.forget(id);
+            WorldHealthCanary.forget(id);
         } catch (Throwable ignored) {
+            /* 允许：清理失败不影响登出 */
         }
     }
 

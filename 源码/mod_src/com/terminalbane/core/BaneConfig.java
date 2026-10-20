@@ -1239,6 +1239,19 @@ public final class BaneConfig {
         payloadGatePerSec = readInt(properties, "payloadGatePerSec", payloadGatePerSec);
         trustPublicFlags = readBool(properties, "trustPublicFlags", trustPublicFlags);
         safeMode = readBool(properties, "safeMode", safeMode);
+        // 【2026-10-21】★安全模式必须与 mixin/agent 同源★
+        //   原实现只读配置文件：WorldHealthCanary 写 marker 后，下一局 SafeModeMixinPlugin 会跳过全部 mixin、
+        //   agent 也会停手，但 mod 运行期仍按 safeMode=false 继续动手 ⇒ “半安全模式”。
+        //   这里把 marker / 系统属性并入同一个 safeMode；配置文件仍可独立打开安全模式。
+        try {
+            if (!safeMode && SafeMode.externalRequested()) {
+                safeMode = true;
+                System.out.println("[TerminalBane-配置审计] 检测到安全模式 marker/系统属性 ⇒ mod 侧 safeMode=true"
+                        + "（mixin、agent、运行期三层同口径）");
+            }
+        } catch (Throwable ignored) {
+            /* 允许：读取 marker/属性失败时按配置文件值处理（不能因读不到就把功能全关） */
+        }
         fxLevel = readInt(properties, "fxLevel", fxLevel);
         mixinAttack = readBool(properties, "mixinAttack", mixinAttack);
         mixinDefense = readBool(properties, "mixinDefense", mixinDefense);

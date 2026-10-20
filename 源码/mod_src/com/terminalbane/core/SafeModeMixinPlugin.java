@@ -72,21 +72,9 @@ public class SafeModeMixinPlugin implements IMixinConfigPlugin {
         if (c != null) {
             return c.booleanValue();
         }
-        boolean v = false;
-        try {
-            if ("1".equals(System.getProperty("terminalbane.safeMode", "0"))) {
-                v = true;
-            }
-        } catch (Throwable ignored) {
-        }
-        if (!v) {
-            try {
-                if (new File("/storage/emulated/0/FCL/terminalbane-safemode.txt").isFile()) {
-                    v = true;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
+        // 【2026-10-21】与 BaneConfig / agent 共用同一个“外部安全模式”判据
+        //   （系统属性 + marker）。配置文件仍由本插件自己读：mixin 注入发生在 BaneConfig.load() 之前。
+        boolean v = SafeMode.externalRequested();
         if (!v) {
             try {
                 File f = new File("/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/config/terminalbane.properties");
@@ -99,7 +87,8 @@ public class SafeModeMixinPlugin implements IMixinConfigPlugin {
                     }
                 }
             } catch (Throwable ignored) {
-        }
+                /* 允许：mixin 插件读不到配置文件时按“未开安全模式”处理（BaneConfig 稍后还会再读一次） */
+            }
         }
         cached = Boolean.valueOf(v);
         return v;

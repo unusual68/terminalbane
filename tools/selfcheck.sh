@@ -39,6 +39,12 @@ echo "════ ①d 代码地图一致性（docs/40 由 tools/gen-codemap.py
 python3 tools/gen-codemap.py --check | tail -1 || { echo "❌ docs/40-代码地图.md 与源码不一致 ⇒ 跑 python3 tools/gen-codemap.py 重新生成（别手改）"; exit 1; }
 echo "════ ①e 危险开关清单一致性（docs/20 由 tools/gen-dangerous.py 生成）════"
 python3 tools/gen-dangerous.py --check | tail -1 || { echo "❌ docs/20-危险开关清单.md 与实机配置/代码默认不一致 ⇒ 跑 python3 tools/gen-dangerous.py 重新生成（注意：手写正文会被原样保留）"; exit 1; }
+echo "════ ①g 安全模式解析一致性（marker / 系统属性；治“半安全模式”）════"
+rm -rf /tmp/smtest && mkdir -p /tmp/smtest/src/com/terminalbane/core /tmp/smtest/classes
+cp 源码/mod_src/com/terminalbane/core/SafeMode.java /tmp/smtest/src/com/terminalbane/core/
+cp tests/TestSafeMode.java /tmp/smtest/src/com/terminalbane/core/
+javac --release 8 -encoding UTF-8 -d /tmp/smtest/classes /tmp/smtest/src/com/terminalbane/core/*.java 2>/dev/null || { echo "❌ SafeMode/TestSafeMode 编译失败"; exit 1; }
+java -Dfile.encoding=UTF-8 -cp /tmp/smtest/classes com.terminalbane.core.TestSafeMode | tail -2 || { echo "❌ 安全模式 marker/系统属性解析回归失败"; exit 1; }
 echo "════ ② 编译 agent ════"
 bash 构建/build-agent.sh 2>&1 | tail -2 || { echo "❌ agent 编译失败 ⇒ 看 out/javac.log"; exit 1; }
 echo "════ ③ 编译 mod ════"

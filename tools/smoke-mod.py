@@ -1039,7 +1039,7 @@ check('S96 首屏总闸（六组元开关 + 四套预设）',
 _wh5 = code_only(src(os.path.join(mod, 'core/WorldHealthCanary.java')))
 _ep5 = code_only(src(os.path.join(mod, 'core/EntityPurge.java')))
 check('S97 世界健康 canary（区块/实体表/连接，异常写安全模式标记）',
-      'WorldHealthCanary.tick' in _ep5 and 'terminalbane-safemode.txt' in _wh5
+      'WorldHealthCanary.tick' in _ep5 and 'SafeMode.MARKER' in _wh5
       and 'getChunkNow(cx, cz)' in _wh5 and 'getEntities().get(sp.getUUID())' in _wh5,
       'canary 没接/没检查关键三项')
 
@@ -1050,6 +1050,42 @@ check('S98 A1 计量（预置总攻成败/耗时/连续 3 次暂停）',
       'notePreemptResult' in _ar5 and 'PREEMPT_FAIL_LIMIT' in _ar5
       and 'PREEMPT_COOLDOWN_MS' in _ar5 and 'notePreemptResult(target' in _bc5,
       'A1 计量没接/连续失败仍会无限重试')
+
+# ================= 2026-10-21 安全模式三层同源 / 世界修复生命周期 =================
+_safe5 = code_only(src(os.path.join(mod, 'core/SafeMode.java')))
+_cfg5 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_smp5 = code_only(src(os.path.join(mod, 'core/SafeModeMixinPlugin.java')))
+check('S99 安全模式三层同源（marker / 系统属性）',
+      'SafeMode.externalRequested()' in _cfg5
+      and 'SafeMode.externalRequested()' in _smp5
+      and 'externalRequested' in _safe5
+      and 'SafeMode.MARKER' in _wh5,
+      'marker 仍只影响 mixin/agent，mod 运行期可能继续动手（半安全模式）')
+
+check('S100 世界修复/救援开关拆分（voidPlatformFix 不再挡 voidRescue）',
+      '(!BaneConfig.voidPlatformFix && !BaneConfig.voidRescue)' in _vp2
+      and 'if (BaneConfig.voidPlatformFix) {' in _vp2
+      and 'if (BaneConfig.voidRescue) {' in _vp2
+      and 'forgetDimension' in _vp2,
+      '关掉补平台仍会连“虚空拉回”一起失效')
+
+_iph5 = code_only(src(os.path.join(mod, 'core/InventoryPulseEvents.java')))
+_bi5 = code_only(src(os.path.join(mod, 'core/InventoryGuard.java')))
+check('S101 重生/换维度/登出清理世界修复缓存',
+      'forgetWorldRepair' in _iph5
+      and 'ChunkTrackingHeal.forget' in _iph5
+      and 'VoidPlatformGuard.forget' in _iph5
+      and 'WorldHealthCanary.forget' in _iph5
+      and 'WorldHealthCanary.forget' in _bi5
+      and 'onLevelUnload' in _bg5,
+      '重生/换维度后 HEALED/TRACKED 未清 ⇒ 区块自愈不会再触发')
+
+_ct5 = code_only(src(os.path.join(mod, 'core/ChunkTrackingHeal.java')))
+check('S102 区块自愈非阻塞 + 生命周期清理',
+      'getChunkNow' in _ct5 and 'level.getChunk(' not in _ct5
+      and 'forgetDimension' in _ct5
+      and 'updatePlayerStatus(true)' in _ct5,
+      '仍在用阻塞式 getChunk 或 49 区块直发/缺维度清理')
 
 print('【S9】本局 Mixin 注入失败计数（需要设备日志）')
 log = os.path.join(root, '运行取证/game-now.log')

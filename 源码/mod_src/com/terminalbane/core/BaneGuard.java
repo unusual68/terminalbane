@@ -710,6 +710,21 @@ public final class BaneGuard {
         }
     }
 
+    /** 【2026-10-21】维度卸载：清掉该维度的世界修复/健康判定缓存（同名新世界不能继承旧结论）。 */
+    @SubscribeEvent
+    public static void onLevelUnload(net.minecraftforge.event.level.LevelEvent.Unload event) {
+        try {
+            if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel sl) {
+                String dim = sl.dimension().location().toString();
+                VoidPlatformGuard.forgetDimension(dim);
+                ChunkTrackingHeal.forgetDimension(dim);
+                WorldHealthCanary.forgetDimension(dim);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：清理失败不影响维度切换 */
+        }
+    }
+
     /** 玩家 tick：回血 / 清负面 / 免摔 / 免燃 / 补氧。 */
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {

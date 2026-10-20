@@ -88,7 +88,9 @@ public final class InventoryPulseEvents {
     public static void onClone(PlayerEvent.Clone event) {
         try {
             InventoryPulse.forget(event.getOriginal().getUUID());
+            forgetWorldRepair(event.getOriginal().getUUID());
             InventoryPulse.touch(event.getEntity());
+            forgetWorldRepair(event.getEntity().getUUID());
         } catch (Throwable ignored) {
             /* 允许：脉冲失败只是少一次失效通知 */
         }
@@ -98,6 +100,7 @@ public final class InventoryPulseEvents {
     public static void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         try {
             InventoryPulse.forget(event.getEntity().getUUID());
+            forgetWorldRepair(event.getEntity().getUUID());
         } catch (Throwable ignored) {
             /* 允许：脉冲失败只是少一次失效通知 */
         }
@@ -107,8 +110,21 @@ public final class InventoryPulseEvents {
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         try {
             InventoryPulse.forget(event.getEntity().getUUID());
+            forgetWorldRepair(event.getEntity().getUUID());
         } catch (Throwable ignored) {
             /* 允许：脉冲失败只是少一次失效通知 */
+        }
+    }
+
+    /** 【2026-10-21】重生/换维度/克隆后，世界修复与健康判定必须重新做：
+     *  客户端区块会重新加载，旧的 HEALED/TRACKED 会让自愈永远不再触发。 */
+    private static void forgetWorldRepair(java.util.UUID id) {
+        try {
+            VoidPlatformGuard.forget(id);
+            ChunkTrackingHeal.forget(id);
+            WorldHealthCanary.forget(id);
+        } catch (Throwable ignored) {
+            /* 允许：清理失败不影响重生/换维度 */
         }
     }
 }

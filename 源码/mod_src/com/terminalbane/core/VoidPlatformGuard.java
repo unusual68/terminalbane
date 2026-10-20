@@ -163,7 +163,10 @@ public final class VoidPlatformGuard {
     /** 服务端 tick（由 {@link EntityPurge#onServerTick} 调用）。 */
     public static void tick(MinecraftServer server) {
         try {
-            if (server == null || BaneConfig.safeMode || !BaneConfig.voidPlatformFix) {
+            // 【2026-10-21】★拆分开关语义★：voidPlatformFix 只管“补平台/补区块”，voidRescue 只管“拉回玩家”。
+            //   原实现只要 !voidPlatformFix 就整体 return ⇒ 用户关掉补平台时，连“掉虚空拉回”也一起失效。
+            if (server == null || BaneConfig.safeMode
+                    || (!BaneConfig.voidPlatformFix && !BaneConfig.voidRescue)) {
                 return;
             }
             // 第31轮修22：半空卡死救援（每 20 tick 采样一次）
@@ -176,16 +179,20 @@ public final class VoidPlatformGuard {
                 // 【2026-10-20 拆分】**修复**永远先跑：补平台/补区块追踪不受 voidRescue / voidDescent 影响。
                 //   实机根因：玩家带着剑时 rescue() 在 voidDescent 处全局早退，
                 //   ensureVoidPlatform / ChunkTrackingHeal 一次都没执行（CR63/64 无 [区块追踪] 的来源）。
-                try {
-                    repairAll(server);
-                } catch (Throwable ignored) {
-                    /* 允许：单轮修复失败，下一轮重试 */
+                if (BaneConfig.voidPlatformFix) {
+                    try {
+                        repairAll(server);
+                    } catch (Throwable ignored) {
+                        /* 允许：单轮修复失败，下一轮重试 */
+                    }
                 }
                 // **救援**（拉回玩家）仍受 voidRescue / voidDescent 控制，避免破坏“持剑跳虚空”的叙事。
-                try {
-                    rescue(server);
-                } catch (Throwable ignored) {
-                    /* 允许：单轮救援失败，下一轮重试 */
+                if (BaneConfig.voidRescue) {
+                    try {
+                        rescue(server);
+                    } catch (Throwable ignored) {
+                        /* 允许：单轮救援失败，下一轮重试 */
+                    }
                 }
             }
             if (server.getTickCount() < ENSURE_DELAY_TICKS) {
@@ -282,6 +289,21 @@ public final class VoidPlatformGuard {
             STUCK193.remove(id);
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响登出 */
+        }
+    }
+
+    /** 【2026-10-21】维度卸载：清掉该维度的平台/追踪缓存（同名新世界不能继承旧结论）。 */
+    public static void forgetDimension(String dim) {
+        if (dim == null || dim.isEmpty()) {
+            return;
+        }
+        try {
+            ENSURED.remove(dim);
+            ENSURED_WORLD.remove(dim);
+            String prefix = dim + ":";
+            TRACKED.removeIf(k -> k != null && k.startsWith(prefix));
+        } catch (Throwable ignored) {
+            /* 允许：清理失败不影响维度重载 */
         }
     }
 
