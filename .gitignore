@@ -1,0 +1,25 @@
+# build / generated artifacts
+/build/
+/build-mod/build/
+/build-mod/.gradle/
+/构建/build/
+/构建/mod-修626/
+/out/
+.gradle/
+build/
+*.class
+
+# runtime forensics / large logs
+/运行取证/
+/交接材料/snapshots/
+/交接材料/废弃副本/
+*.log
+
+# probes / temp
+/.bind-probe
+/export-probe.txt
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store

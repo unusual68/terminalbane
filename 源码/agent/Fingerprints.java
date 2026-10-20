@@ -1,0 +1,202 @@
+package com.terminalbane.agent;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 【修626-AM · 2026-10-11】**按字节指纹追封"改名的新类"**（对手换类名/换包名也不放过）。
+ *
+ * <p><b>要治的病</b>：我们的封印是按**类名/包名**点名的（`sealClasses`、点名对手、类型按住），
+ * 于是对手只要"**每次重生生成一个等价的新类**"（匿名类/变体类/换包名）就全躲过了。
+ *
+ * <p><b>做法（形状指纹，不靠名字）**：我们每整类封印一个对手的类，就把**被封的方法名集合**记下来
+ * （例如 {@code checkYukariStatus / killYukariEnemy / killAllEn / restoreProxy / …}）——那正是它"恢复机"的
+ * **行为形状**。此后**任何**新出现的类，只要它的方法名与某个已记指纹**重合 ≥2 个独特名**，
+ * 就判定为"同一个东西换了个名字" ⇒ **当场当目标封掉**（不需要任何名单）。
+ *
+ * <p>另外支持配置 {@code fingerprintTokens}（逗号分隔）作为人工种子。
+ */
+final class Fingerprints {
+
+    /** 已记录的方法名集合（每个来源类一组）。 */
+    private static final List<Set<String>> SETS = new ArrayList<Set<String>>();
+    /** 全部方法名并集（快速预筛）。 */
+    private static final Set<String> ALL = ConcurrentHashMap.newKeySet();
+    private static final Set<String> TOKENS = ConcurrentHashMap.newKeySet();
+    public static final AtomicLong RECORDED = new AtomicLong();
+    public static final AtomicLong HITS = new AtomicLong();
+    /** 【修626-BA】因"不是对手类/太小"而跳过的次数（性能自证）。 */
+    public static final AtomicLong SKIPPED = new AtomicLong();
+    private static volatile String lastNote = "无";
+    private static final int MAX_SETS = 64;
+
+    private Fingerprints() {
+    }
+
+    /** 载入人工种子（配置项）。 */
+    static void seed(AgentConfig cfg) {
+        try {
+            if (cfg == null || cfg.fingerprintTokens == null || cfg.fingerprintTokens.length() == 0) {
+                return;
+            }
+            String[] parts = cfg.fingerprintTokens.split("[,;\\s]+");
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i] != null && parts[i].trim().length() >= 4) {
+                    TOKENS.add(parts[i].trim());
+                    ALL.add(parts[i].trim());
+                }
+            }
+            AgentLog.info("[修626-AM 指纹追封] 人工种子 " + TOKENS.size() + " 条");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 记下一组"被封的方法名"（来自整类封印/前缀封印的留痕）。 */
+    static void record(List<String> sealedNames) {
+        try {
+            if (sealedNames == null || sealedNames.isEmpty()) {
+                return;
+            }
+            Set<String> set = new LinkedHashSet<String>();
+            for (String n : sealedNames) {
+                String v = n == null ? "" : n.trim();
+                // 【审查 P1-10】记录格式可能是 `via + " " + name`（前缀:/兜底:/全返回:/mixin:/点名:）
+                //   旧代码只剥 `整类:` ⇒ 指纹集合装的是整串垃圾，对前缀/兜底/全返回/mixin 封印完全不学习。
+                //   这里按**最后一个空格**取方法名；`整类: com.x.Y` 也顺带覆盖。
+                if (v.startsWith("整类:")) {
+                    v = v.substring(3).trim();
+                } else {
+                    int sp = v.lastIndexOf(' ');
+                    if (sp > 0 && sp < v.length() - 1) {
+                        v = v.substring(sp + 1).trim();
+                    }
+                }
+                int paren = v.indexOf('(');
+                if (paren > 0) {
+                    v = v.substring(0, paren);
+                }
+                if (distinctive(v)) {
+                    set.add(v);
+                    ALL.add(v);
+                }
+            }
+            if (set.size() >= 2) {
+                synchronized (SETS) {
+                    if (SETS.size() >= MAX_SETS) {
+                        SETS.remove(0);
+                    }
+                    SETS.add(set);
+                }
+                RECORDED.incrementAndGet();
+                lastNote = "记下 " + set.size() + " 个方法名（累计 " + RECORDED.get() + " 组）";
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean distinctive(String v) {
+        if (v == null || v.length() < 6) {
+            return false;
+        }
+        String p = v.toLowerCase(Locale.ROOT);
+        return !(p.equals("<init>") || p.equals("<clinit>") || p.startsWith("lambda$")
+                || p.equals("toString") || p.equals("hashCode") || p.equals("equals")
+                || p.equals("tick") || p.equals("render") || p.startsWith("m_") && p.length() < 8);
+    }
+
+    /** 这个类是不是"同一个东西换了名字"（方法名重合 ≥2 个独特名）。 */
+    static boolean matches(String className, byte[] bytes) {
+        try {
+            if (bytes == null || bytes.length == 0 || ALL.isEmpty()) {
+                return false;
+            }
+            // 【修626-BA · 性能】★加门★：指纹是给"对手 mod 的类"用的 ⇒
+            //   ① 框架/原版类直接跳过（`net/minecraft/`、`java/`、`cpw/`… 这些不是对手的"改名新类"）；
+            //   ② 太小的类（<256B）不可能承载一族 handler。
+            //   实测不加门时：0.234 ms/类 × 4 万类 ≈ 9 秒（都是我这几轮引入的开销）。
+            try {
+                if (className == null || ClassOrigin.nameLooksLikeFramework(className)) {
+                    SKIPPED.incrementAndGet();
+                    return false;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (bytes.length < 256) {
+                SKIPPED.incrementAndGet();
+                return false;
+            }
+            List<String> names = methodNames(bytes);
+            if (names.size() < 2) {
+                return false;
+            }
+            int best = 0;
+            Set<String> bestSet = null;
+            synchronized (SETS) {
+                for (Set<String> set : SETS) {
+                    int hit = 0;
+                    for (String n : names) {
+                        if (set.contains(n)) {
+                            hit++;
+                        }
+                    }
+                    if (hit > best) {
+                        best = hit;
+                        bestSet = set;
+                    }
+                }
+            }
+            // 人工种子：命中 2 个即算
+            int tok = 0;
+            for (String n : names) {
+                if (TOKENS.contains(n)) {
+                    tok++;
+                }
+            }
+            if (best >= 2 || tok >= 2) {
+                HITS.incrementAndGet();
+                lastNote = className.replace('/', '.') + " ⇒ 指纹命中 " + Math.max(best, tok) + " 个方法名"
+                        + (bestSet == null ? "（人工种子）" : "");
+                AgentLog.warn("[修626-AM 指纹追封] " + className.replace('/', '.')
+                        + " 的方法形状与我方已封对手类重合 " + Math.max(best, tok)
+                        + " 个 ⇒ 判定为「改名的新类」⇒ 当场按封印目标处理");
+                ActionLedger.record("fingerprintSeal", className.replace('/', '.')
+                        + "｜形状命中 " + Math.max(best, tok) + " 个方法名｜" + lastNote);
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static List<String> methodNames(byte[] bytes) {
+        final List<String> out = new ArrayList<String>();
+        try {
+            new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+                @Override
+                public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
+                    if (distinctive(name)) {
+                        out.add(name);
+                    }
+                    return null;
+                }
+            }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    static String summary() {
+        return "指纹追封=命中" + HITS.get() + "/记" + RECORDED.get() + "组/跳过" + SKIPPED.get()
+                + "（最近：" + lastNote + "）";
+    }
+}

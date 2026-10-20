@@ -1,0 +1,54 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+version = '1.0.0'
+group = 'com.terminalbane'
+
+base {
+    archivesName = 'terminalbane'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    copyIdeResources = true
+}
+repositories {
+    mavenCentral()
+    maven {
+        name = 'MinecraftForge'
+        url = 'https://maven.minecraftforge.net/'
+    }
+}
+dependencies {
+    minecraft "net.minecraftforge:forge:1.20.1-47.4.20"
+}
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version: '1.20.1',
+            mod_id           : 'terminalbane',
+            mod_name         : 'TerminalBane',
+            mod_version      : project.version,
+            mod_authors      : 'terminalbane',
+            mod_description  : '「元设定权柄 · 无解之理」——概念级处决之刃：悖论裁定/形而上否决/叙事删除，词即效果，对模组攻防全链压制。'
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml']) {
+        expand replaceProperties
+    }
+}
+
+jar {
+    manifest {
+        attributes([
+                "Specification-Title"   : "terminalbane",
+                "Specification-Vendor"  : "terminalbane",
+                "Specification-Version" : "1",
+                "Implementation-Title"  : project.name,
+                "Implementation-Version": project.version,
+                "Implementation-Vendor" : "terminalbane",
+                "MixinConfigs"          : "terminalbane.mixins.json"
+        ])
+    }
+}

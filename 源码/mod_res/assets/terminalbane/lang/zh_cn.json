@@ -1,0 +1,14 @@
+{
+  "item.terminalbane.bane_sword": "元设定权柄 · 无解之理",
+  "itemGroup.terminalbane": "元设定权柄",
+  "entity.terminalbane.sword_warden": "元设定权柄 · 剑御傀儡",
+  "entity.terminalbane.fake_holder": "元设定权柄 · 假玩家",
+  "entity.terminalbane.terminal_bolt": "元设定权柄 · 裁决闪电",
+  "item.terminalbane.sword_warden_spawn_egg": "元设定权柄 · 剑御傀儡",
+  "death.attack.tb_death_card": "被终端断罪抹除",
+  "key.categories.terminalbane": "元设定权柄",
+  "key.terminalbane.open": "打开控制台（K 菜单）",
+  "key.terminalbane.purge": "清屏模式（拦非原版界面/叠加层）",
+  "key.terminalbane.allreturn": "全返回·开关（G）",
+  "key.terminalbane.allreturn_level": "全返回·档位（H）"
+}

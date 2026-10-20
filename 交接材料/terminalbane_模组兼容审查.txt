@@ -1,0 +1,63 @@
+# 模组兼容性审查报告（TerminalBane · 2026-09-28）
+
+目录：`/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/mods/`
+扫描器：`/root/tools/modscan.py`（mods.toml / mixin 配置 / coremod / AT / services / 跨 mod 同名包）
+
+## 0. 结论一句话
+**没有“同 mod 装两份 / modId 重复 / mixin 配置重名”这类硬伤**；
+真正的兼容风险全部来自 **四家都在抢同一批底层入口**（modlauncher 服务、早期窗口、实体内核、内嵌 agent）。
+
+## 1. 装机清单（6 个 jar）
+| jar | modid | 版本 | 备注 |
+|---|---|---|---|
+| pig2mod-1.20.1-2.8.2.jar | `pig2mod` | 1.20.1-2.8.2 | 带 AT；内嵌 `pig2_agent.jar`、`pig2_lib0.jar`；注册 ITransformationService |
+| super-steve-6.8.10sp.jar | `supersteve` | 6.8.10sp | 带 AT；内嵌 `cfr.jar` |
+| terminalbane-1.0.0.jar | `terminalbane` | 1.0.0 | 我方；`terminalbane.mixins.json`（8 个 guard mixin） |
+| 回响物语2.0.0本体.jar | `echoesoflegend` | 2.0.0 | `echoesoflegend.mixins.json`；内嵌 mixinextras 0.5.0 |
+| 回响物语2.0.0模块.jar | **无 mods.toml / 无 modid** | 2.0.0 | 只注册 modlauncher 层服务（见 §2） |
+| 永爱之刃mc1.20.1-1.1-TB靶.jar | `forever_love_sword` | 1.1 | 带 AT；内嵌 `bridge/HiddenBridge.jar`、`bridge/ServiceBridge.jar` |
+
+- **modId 无重复**，**mixin 配置名无重名**（我方 `terminalbane.mixins.json` vs 它 `echoesoflegend.mixins.json`）。
+- 依赖声明都只有 `forge`/`minecraft`，均已满足。
+- 唯一跨 jar 同名包：`net/mcreator/echoesoflegend` 同时被**回响本体 + 模块**占用（这是它的设计；只要没有第三方再导出该包就不会像车29 那样启动即退）。
+
+## 2. ★硬风险一：modlauncher 服务层“抢入口”
+| 服务接口 | 提供者 |
+|---|---|
+| `cpw.mods.modlauncher.api.ITransformationService` | **pig2** `kakiku.pig2mod.xform.MyXformService` ＋ **回响模块** `ArtemisEarlyService` |
+| `cpw.mods.modlauncher.serviceapi.ITransformerDiscoveryService` | 回响模块 `ArtemisDiscoveryService` |
+| `net.minecraftforge.fml.loading.ImmediateWindowProvider` | **回响模块 `ArtemisWindowProvider`**（抢走了 Forge 的早期窗口层！） |
+
+- 两家同时提供 ITransformationService ⇒ 扫描期都在改类，而且 pig2 `MyLib2` 有“杀别人的 transformer”、回响有“截断变换器” ⇒ **结构上注定互斗**。
+- 回响模块抢下 **IWP** ⇒ 日志里的 `[iwp] provider <clinit>` 就是它；这与平台侧 `MioLibPatcher`（改 `org/lwjgl/system/Library`）撞在同一层，是 `Library` 帧崩的结构背景。
+- 模块 jar **没有 mods.toml** ⇒ 它的类只在 modlauncher 层可见，对 FML 模块层不可见 ⇒ 这就是 `gate/SelfProof` 常年 CNFE、以及本体引用 `agent/ArtemisAgentBootstrap` 崩的**结构性根因**。
+
+## 3. ★硬风险二：三家 AT 重叠在同一批“实体内核”
+pig2 / super-steve / 靶 都声明 `public-f`：
+`Entity`、`LivingEntity`、`Mob`、`Level`、`ServerLevel`、`ClientLevel`、`Minecraft`、`ClassInstanceMultiMap`、`PersistentEntitySectionManager`、`EntitySectionStorage`、`EntitySection`、`TransientEntitySectionManager`、`EntityTickList`、`LevelEntityGetterAdapter`、`ChunkMap`、`ChunkMap$TrackedEntity`、`EntityLookup`
+
+- 重复 AT 本身幂等、不会冲突；但它说明**三家都改“实体移除 / 查找 / 区块实体存储”**。
+- 结合：回响（清实体＋秒杀） ↔ pig2（`Mx*` 反移除护甲） ↔ 靶（`EntityListHandler.getField` 改写）⇒ 三方在同一块内存结构上互相拆台。
+- 已实测的两类事故就是这层的：回响 `结构移除部分失败 lookup=false`；靶 `getField` 返回 null → 热路径 NPE。
+
+## 4. 硬风险三：四家都自带“桥/agent”
+| mod | 内嵌 | 用途推断 |
+|---|---|---|
+| pig2 | `pig2_agent.jar`、`pig2_lib0.jar` | 自我 attach java agent |
+| super-steve | `cfr.jar` | 反编译库 |
+| 回响本体 | `jarjar/mixinextras-forge-0.5.0.jar` | mixin 增强 |
+| 靶 | `HiddenBridge.jar`、`ServiceBridge.jar` | 隐藏/服务桥 |
+
+包名互不冲突（不会重复加载），但它们**都在抢“早期、反射、attach”这些能力** ⇒ 是互斗的燃料。
+
+## 5. 已生效的实际冲突清单（本轮日志证据）
+1. 回响 ↔ pig2：`秒杀执行：pig2 isRemoved=true` 但 `结构移除部分失败 lookup=false`（pig2 `Mx*` 挡）⇒ 已用 Patch46 哑火回响清场族缓解。
+2. 回响 ↔ 靶/super-steve：`Could not find parent …`（`SSBossEvent`/`Snowball2`/`RenderNameTagEvent`）⇒ 已用 Patch47 禁其偷换 TCCL。
+3. 回响 ↔ 我方：`[修457 抗摘]` selfMiss 100+（它摘我们 transformer）⇒ 已限频 ≥30s。
+4. 靶 ↔ 原版/回响：`EntityListHandler.getField` null → `LevelEntityGetterAdapter` NPE ⇒ 车25/28 已加守卫。
+
+## 6. 建议（优先级）
+- **A（推荐，最贴“兼容”）**：最小哑火回响模块的 `ArtemisWindowProvider` 注册（把 IWP 还给 Forge）⇒ 早期窗口层不再被抢，`Library`/MioLibPatcher 撞车面缩小。
+- **B**：哑火回响 `ArtemisEarlyService`/`ArtemisDiscoveryService` 的“截断别人 transformer”动作（保它普通 transform），减少服务层互杀。
+- **C**：给 pig2 的 `Mx*` 护甲与靶的实体改写做**统一放行名单**（同一批次处理，避免你改一个又被另一个拆）。
+- **D**：先不开新刀，跑一局看第45S（Patch47＋限频）效果，再定 A/B/C。

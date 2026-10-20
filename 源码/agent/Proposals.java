@@ -1,0 +1,195 @@
+package com.terminalbane.agent;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 【修626-BJ · 4】**默认"审计 + 提议"**：自动封印不再直接动手，而是**写一条提议**，由你在界面上批准。
+ *
+ * <p>理由：我们所有"自动"判据都是**启发式**（形状指纹、行为、重建链），而启发式一定会误伤 ——
+ * 这轮就是 NightConfig 被当对手封了 ⇒ 游戏开不了。把"自动"从"直接封"降级为"提议 + 你点头"，
+ * 误伤的代价就从"开不了游戏"变成"多问一句"。
+ *
+ * <p>通道（都在 <b>应用私有目录</b>，外部应用写不到）：
+ * <ul>
+ *   <li>{@code terminalbane-proposals.txt}：agent 写，格式 {@code 类名|理由|次数|首次时间}；</li>
+ *   <li>{@code terminalbane-approved.txt}：**你/界面写**，一行一个类名 ⇒ agent 每 10 秒读一次并纳入封印；</li>
+ *   <li>{@code terminalbane-denied.txt}：你写的"别再提"名单 ⇒ agent 不再提议同一类。</li>
+ * </ul>
+ * 开关：{@code proposeOnly}（默认 <b>true</b>）；{@code proposeOnlyExplicit=false}（显式名单不受影响）。
+ */
+final class Proposals {
+
+    private static final int MAX = 200;
+    private static final Set<String> PROPOSED = ConcurrentHashMap.newKeySet();
+    private static final Set<String> DENIED = ConcurrentHashMap.newKeySet();
+    private static final Set<String> APPROVED_LAST = ConcurrentHashMap.newKeySet();
+    public static final AtomicLong PROPOSED_N = new AtomicLong();
+    public static final AtomicLong APPROVED_N = new AtomicLong();
+    public static final AtomicLong SKIPPED_N = new AtomicLong();
+    private static volatile long lastPoll = 0L;
+
+    private Proposals() {
+    }
+
+    private static String path(String name) {
+        try {
+            return new File(StateDir.dir(), name).getAbsolutePath();
+        } catch (Throwable t) {
+            return "/storage/emulated/0/FCL/" + name;
+        }
+    }
+
+    /** 【修626-CS · 2026-10-12】自动**规则**（如前缀封印 `yukari$*`）是否可立即生效。
+     *
+     *  <p>为什么单独一条：{@link #allowAutoSeal} 的批准名单（{@code terminalbane-approved.txt}）
+     *  走的是 {@code cfg.sealClasses}（"类名 contains"匹配）—— **前缀规则塞不进去**
+     *  （{@code classSlash.contains("yukari$*")} 永远为 false）⇒ 批准了也不生效。
+     *  所以规则类提议用同一个文件、同一套 denied 逻辑，但批准后写入 {@code cfg.sealMethods}。 */
+    static boolean allowAutoSealRule(AgentConfig cfg, String rule, String reason) {
+        try {
+            boolean proposeOnly = cfg == null || cfg.proposeOnly || cfg.autoSealNeedsApproval;
+            if (!proposeOnly) {
+                return true;
+            }
+            if (rule == null || rule.length() < 3) {
+                return true;
+            }
+            if (DENIED.contains(rule)) {
+                SKIPPED_N.incrementAndGet();
+                return false;
+            }
+            if (APPROVED_RULES.contains(rule)) {
+                return true;
+            }
+            propose(rule, reason);
+            return false;
+        } catch (Throwable t) {
+            return false;   // 【修626-CS】出错时**保守**：宁可不封（旧行为是 true = 直接封）
+        }
+    }
+
+    /** 已被批准的**规则**（含 `*` 的前缀封印等）。 */
+    private static final Set<String> APPROVED_RULES = ConcurrentHashMap.newKeySet();
+
+    /** 自动判据想封这个类：返回 true = 已批准可封；false = 只写提议（默认）。 */
+    static boolean allowAutoSeal(AgentConfig cfg, String dotName, String reason) {
+        try {
+            boolean proposeOnly = cfg == null || cfg.proposeOnly;
+            if (!proposeOnly) {
+                return true;
+            }
+            if (dotName == null || dotName.length() < 4) {
+                return true;
+            }
+            if (DENIED.contains(dotName)) {
+                SKIPPED_N.incrementAndGet();
+                return false;
+            }
+            if (APPROVED_LAST.contains(dotName)) {
+                return true;
+            }
+            propose(dotName, reason);
+            return false;
+        } catch (Throwable t) {
+            return true;   // 出错时保守：按老行为（显式名单仍受 proposeOnlyExplicit 控制）
+        }
+    }
+
+    private static void propose(String dotName, String reason) {
+        try {
+            if (!PROPOSED.add(dotName) || PROPOSED.size() > MAX) {
+                return;
+            }
+            PROPOSED_N.incrementAndGet();
+            File f = new File(path("terminalbane-proposals.txt"));
+            String old = f.isFile() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : "";
+            String line = dotName + "|" + (reason == null ? "-" : reason) + "|"
+                    + System.currentTimeMillis() + "\n";
+            Files.write(f.toPath(), (old + line).getBytes(StandardCharsets.UTF_8));
+            AgentLog.warn("[修626-BJ 提议] 想封但先问你：" + dotName + "（" + reason
+                    + "）⇒ 在界面「提议」页批准（或写进 terminalbane-approved.txt）。"
+                    + "要恢复「自动直接封」就把 proposeOnly 设为 false");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 周期任务调用：读批准/拒绝名单（每 10 秒一次）。 */
+    static void poll(AgentConfig cfg) {
+        try {
+            long now = System.currentTimeMillis();
+            if (now - lastPoll < 10000L) {
+                return;
+            }
+            lastPoll = now;
+            readInto(path("terminalbane-denied.txt"), DENIED);
+            File ap = new File(path("terminalbane-approved.txt"));
+            if (!ap.isFile()) {
+                return;
+            }
+            LinkedHashSet<String> now2 = new LinkedHashSet<String>();
+            for (String ln : Files.readAllLines(ap.toPath(), StandardCharsets.UTF_8)) {
+                String s = ln == null ? "" : ln.trim();
+                if (s.length() < 4 || s.startsWith("#")) {
+                    continue;
+                }
+                String dot = s.split("\\|")[0].trim();
+                now2.add(dot);
+                if (APPROVED_RULES.contains(dot)) {
+                    // 已按规则通道处理过
+                } else if (dot.indexOf('*') >= 0 || dot.endsWith("$")) {
+                    // 【修626-CS】批准的是**规则**（如 `yukari$*`）⇒ 进 sealMethods（前缀封印）
+                    APPROVED_RULES.add(dot);
+                    if (cfg != null && !cfg.sealMethods.contains(dot)) {
+                        cfg.sealMethods.add(dot);
+                        APPROVED_N.incrementAndGet();
+                        AgentLog.warn("[修626-CS 提议] 已按你的批准纳入**规则**封印：" + dot);
+                        ActionLedger.record("proposalApprovedRule", dot);
+                    }
+                    continue;
+                }
+                if (APPROVED_LAST.add(dot)) {
+                    String slash = dot.replace('.', '/');
+                    if (cfg != null && !cfg.sealClasses.contains(dot)) {
+                        cfg.sealClasses.add(dot);
+                    }
+                    if (cfg != null) {
+                        cfg.sealClasses.add(slash);
+                    }
+                    APPROVED_N.incrementAndGet();
+                    AgentLog.warn("[修626-BJ 提议] 已按你的批准纳入封印：" + dot);
+                    ActionLedger.record("proposalApproved", dot);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void readInto(String path, Set<String> into) {
+        try {
+            File f = new File(path);
+            if (!f.isFile()) {
+                return;
+            }
+            for (String ln : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+                String s = ln == null ? "" : ln.trim();
+                if (s.length() >= 4 && !s.startsWith("#")) {
+                    into.add(s.split("\\|")[0].trim());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String summary() {
+        java.io.File pf = new java.io.File(path("terminalbane-proposals.txt"));
+        boolean exists = pf.isFile();
+        return "提议制=" + (exists ? "有待批" : "无") + "/提议" + PROPOSED_N.get() + "·已批" + APPROVED_N.get()
+                + "·被拒" + SKIPPED_N.get();
+    }
+}

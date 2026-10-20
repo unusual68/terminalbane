@@ -1,0 +1,14 @@
+{
+  "item.terminalbane.bane_sword": "Meta-Setting Authority · The Unsolvable Axiom",
+  "itemGroup.terminalbane": "TerminalBane",
+  "entity.terminalbane.sword_warden": "TerminalBane · Sword Warden",
+  "entity.terminalbane.fake_holder": "TerminalBane · Fake Holder",
+  "entity.terminalbane.terminal_bolt": "TerminalBane · Judgement Bolt",
+  "item.terminalbane.sword_warden_spawn_egg": "TerminalBane · Sword Warden",
+  "death.attack.tb_death_card": "Erased by TerminalBane",
+  "key.categories.terminalbane": "TerminalBane",
+  "key.terminalbane.open": "Open Console (K Menu)",
+  "key.terminalbane.purge": "Screen Purge (block non-vanilla UIs)",
+  "key.terminalbane.allreturn": "All-Return Toggle (G)",
+  "key.terminalbane.allreturn_level": "All-Return Level (H)"
+}

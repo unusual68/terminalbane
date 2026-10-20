@@ -1,0 +1,299 @@
+package com.terminalbane.agent;
+
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 【修302 · 深挖「渲染回调画假模型」】把对手的**渲染事件回调**从「只审计」升级为**可拦**。
+ *
+ * <p>定因（CFR 反编译实锤）：omnimobs 的 {@code MetaBeamRender} 是
+ * {@code @SubscribeEvent public static void render(RenderLevelStageEvent)}，在
+ * {@code Stage.AFTER_ENTITIES} 画光束/假模型 —— **不走实体系统** ⇒ 登记闸门 / 幽灵清除 / 类型连坐**全部够不着**。
+ * 更关键：它的门控是 {@code !CoreModMain.SUCCESSFUL_OPERATIONS.containsKey("metapotent_flashfur")}
+ * —— 即「对手自己 agent 没成功时才走事件兜底」（游戏内提示 “using events as a fallback”）。
+ * ⇒ 我们封掉它的 agent 面，**反而**切到它的兜底渲染路径（这就是「猫模型有时打不掉」的另一半）。
+ *
+ * <p>刀法：**方法级哑火**（复用现成管线：{@code cfg.sealTargets} 的「类#方法」精确封印 ＋
+ * {@link TBAgent#retrofitClassesByNames}），判据全部客观、**不点名任何对手**：
+ * <ul>
+ *   <li>来源：{@link ClassOrigin} 第三方（/mods 或可写目录），排除我方 / 框架 / bootstrap；</li>
+ *   <li>形状①：方法的**参数类型名含 {@code Render}**（即 Render*Event 回调）；</li>
+ *   <li>形状②（默认开）：类名或参数类型名含渲染形状词
+ *       （render/beam/shockwave/vfx/particle/trail/aura/lightning/explosion/camera/shader/glow…）
+ *       ⇒ 只掐「画东西」的回调，不碰对手的逻辑回调；{@code renderSilenceAll=true} 可放开这层。</li>
+ * </ul>
+ *
+ * <p>安全护栏：命中数超阈值 ⇒ 只记账不改写。开关：{@code renderSilence=false} 整项关闭。
+ * <p>诚实边界：①对**实例**监听器（非静态）哑火方法体同样有效（事件仍会进方法，但方法立刻返回）；
+ * ②对手若把渲染改为 coremod 注入原版 LevelRenderer（本 jar 里确有 {@code RenderLevelMethodVisitor}），
+ * 另有「反注入·字节码还原」面兜（修12/273 线）。
+ */
+public final class RenderSilence {
+
+    /** 渲染形状词（默认档用的收窄判据）。 */
+    static final String[] SHAPE_WORDS = {
+            "render", "beam", "shockwave", "vfx", "particle", "trail", "aura", "lightning", "explosion",
+            "camera", "shader", "glow", "flash", "slash", "wave"
+    };
+
+    /** 【修326】类加载即判（instant）：对**正在加载的第三方类**跑同一套渲染形状判据，
+     * 命中 ⇒ 返回原因（调用方把它加入 {@code sealClasses} ⇒ **本次 transform 即生效**）。
+     * <p>为什么必须加这条：{@link #run(AgentConfig)} 只在**启动时**扫“已加载类”，
+     * 而对手的渲染回调类往往**世界期才加载** ⇒ 实机日志一直是
+     * `[修302 渲染回调哑火] 已加载类里未命中第三方渲染回调（0 个）`（那条链等于没工作）。
+     */
+    public static String instantReason(String className, byte[] bytes) {
+        try {
+            if (className == null || className.length() == 0) {
+                return null;
+            }
+            if (className.startsWith("com/terminalbane/") || className.startsWith("net/minecraft/")
+                    || className.startsWith("net/minecraftforge/") || className.startsWith("org/spongepowered/")
+                    || className.startsWith("org/objectweb/") || className.startsWith("cpw/")
+                    || className.startsWith("java/") || className.startsWith("com/mojang/")) {
+                return null;
+            }
+            // 【修369】★判据收窄（本车定因的**崩因本体**）★
+            // 原来这里把**整条斜杠类名（含包名）**丢进 contains 判形状词 ⇒
+            //   对手包名 `flashfur/…` 自带形状词 `flash` ⇒ 它**每一个类**都命中（init/Config/物品类一律中招）
+            //   ⇒ 整类封印（非构造方法恒返回默认值）⇒ `ItemInit` 里注册用的方法返回 null
+            //   ⇒ 注册进注册表的是 null ⇒ `Can't add null-object to the registry` ⇒ 启动崩（本车实机铁证）。
+            // 收窄三条：①形状词**只看简单类名**（不碰包名）；②必须有**渲染上下文常量池证据**；
+            //   ③「注册 / 初始化 / 配置 / 胶水」形状的类**不整类封印**（封了会把注册动作一起封掉）。
+            String simple = simpleName(className);
+            String lower = simple.toLowerCase(java.util.Locale.ROOT);
+            if (!containsShapeWord(lower)) {
+                return null; // 简单类名不含渲染形状词 ⇒ 放过（默认档收窄）
+            }
+            if (registrationGlue(lower)) {
+                return null; // 【修369】注册/初始化/配置/胶水类：绝不整类封印（封了 = 注册 null = 启动崩）
+            }
+            if (bytes == null || bytes.length == 0) {
+                return null; // 【修369】没有字节证据 ⇒ 不封（原来返回「渲染形状类名」⇒ 纯名字层整类封印，误伤最大）
+            }
+            String text = new String(bytes, "ISO-8859-1");
+            if (text.contains("RenderLevelStageEvent") || text.contains("RenderGuiOverlayEvent")
+                    || text.contains("RenderGuiEvent") || text.contains("RenderLivingEvent")
+                    || text.contains("RenderTooltipEvent") || text.contains("RenderType")
+                    || text.contains("PoseStack") || text.contains("MultiBufferSource")
+                    || text.contains("EntityRenderer")) {
+                return "渲染回调形状（简单类名含渲染词＋常量池含渲染类型）";
+            }
+            return null; // 【修369】名字层不再整类封印（这类"像渲染"的类改由启动扫描/世界就绪重扫按**方法级**处理）
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 【修326】类名是否含渲染形状词。 */
+    private static boolean containsShapeWord(String lower) {
+        try {
+            for (int i = 0; i < SHAPE_WORDS.length; i++) {
+                String w = SHAPE_WORDS[i];
+                if (w != null && w.length() > 0 && lower.contains(w)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 【修369】简单类名（斜杠名最后一段）——形状词判定**只看它**，不看包名。 */
+    static String simpleName(String slashName) {
+        try {
+            int i = slashName.lastIndexOf('/');
+            return i < 0 ? slashName : slashName.substring(i + 1);
+        } catch (Throwable ignored) {
+            return slashName == null ? "" : slashName;
+        }
+    }
+
+    /** 【修369】「注册 / 初始化 / 配置 / 胶水」形状词：这些类一旦整类封印，会把**注册动作**一起封掉
+     *  ⇒ 注册进注册表的是 null ⇒ `Can't add null-object to the registry` ⇒ 启动崩（本车实机铁证）。 */
+    static final String[] GLUE_WORDS = {
+            "init", "config", "regist", "setup", "loader", "factory", "provider", "renderers"
+    };
+
+    /** 【修369】简单类名是否是「注册 / 初始化 / 配置 / 胶水」形状。 */
+    static boolean registrationGlue(String lowerSimple) {
+        try {
+            for (int i = 0; i < GLUE_WORDS.length; i++) {
+                String w = GLUE_WORDS[i];
+                if (w != null && w.length() > 0 && lowerSimple.contains(w)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private RenderSilence() {
+    }
+
+    /** 启动时调用一次（必须在 INST 赋值 + transformer 注册之后）。 */
+    public static void run(AgentConfig cfg) {
+        try {
+            Instrumentation inst = TBAgent.instRef();
+            if (inst == null) {
+                return;
+            }
+            if (!cfg.renderSilence) {
+                AgentLog.info("[修302 渲染回调哑火] 开关关闭（renderSilence=false）—— 本轮不动任何类");
+                return;
+            }
+            Class<?>[] all = inst.getAllLoadedClasses();
+            List<String> hits = new ArrayList<String>();       // 类斜杠名#方法名
+            List<String> classNames = new ArrayList<String>();
+            java.util.LinkedHashMap<String, String> why = new java.util.LinkedHashMap<String, String>();
+            for (int i = 0; i < all.length; i++) {
+                Class<?> c = all[i];
+                if (c == null || c.isArray() || c.isPrimitive() || c.isInterface() || c.isEnum() || c.isAnnotation()) {
+                    continue;
+                }
+                if (c.getClassLoader() == null) {
+                    continue; // bootstrap：原版 / JDK，绝不动
+                }
+                String name = c.getName();
+                if (name.contains("terminalbane")) {
+                    continue; // 我方（mod / agent / 桥）绝不动
+                }
+                if (!isThirdParty(c)) {
+                    continue; // 铁律：来源判定，不写名单
+                }
+                Method[] ms;
+                try {
+                    ms = c.getDeclaredMethods();
+                } catch (Throwable t) {
+                    continue;
+                }
+                for (int j = 0; j < ms.length; j++) {
+                    Method m = ms[j];
+                    if (m == null || m.isBridge() || m.isSynthetic()) {
+                        continue;
+                    }
+                    String reason = renderCallbackReason(c, m, cfg);
+                    if (reason == null) {
+                        continue;
+                    }
+                    String slash = name.replace('.', '/');
+                    String key = slash + "#" + m.getName();
+                    if (!hits.contains(key)) {
+                        hits.add(key);
+                        why.put(key, reason);
+                    }
+                    if (!classNames.contains(slash)) {
+                        classNames.add(slash);
+                    }
+                }
+            }
+
+            if (hits.isEmpty()) {
+                AgentLog.infoOnce("noHit302", "[修302 渲染回调哑火] 已加载类里未命中第三方渲染回调（0 个）");
+                return;
+            }
+            if (hits.size() > cfg.renderSilenceMax) {
+                AgentLog.warn("[修302 渲染回调哑火] 命中 " + hits.size() + " 个 > 阈值 " + cfg.renderSilenceMax
+                        + " ⇒ 判据可能过宽，本轮**只记账不改写**：" + hits);
+                return;
+            }
+            for (int i = 0; i < hits.size(); i++) {
+                if (!cfg.sealTargets.contains(hits.get(i))) {
+                    cfg.sealTargets.add(hits.get(i));
+                }
+            }
+            int ok = 0;
+            for (int from = 0; from < classNames.size(); from += 16) {
+                List<String> batch = classNames.subList(from, Math.min(from + 16, classNames.size()));
+                ok += TBAgent.retrofitClassesByNames(batch);
+            }
+            AgentLog.info("[修302 渲染回调哑火] 命中 " + hits.size() + " 个第三方渲染回调方法 → 已哑火 " + ok
+                    + " 个（判据 = 第三方来源 × Render*Event 形参 × 渲染形状词，**不点名任何对手**）");
+            for (java.util.Map.Entry<String, String> e : why.entrySet()) {
+                AgentLog.info(" · " + e.getKey() + " → 恒返回默认值（" + e.getValue() + "）");
+            }
+        } catch (Throwable t) {
+            ErrWatch.report("renderSilence", t);
+        }
+    }
+
+    /** 命中则返回「理由」字符串，否则 null。 */
+    static String renderCallbackReason(Class<?> c, Method m, AgentConfig cfg) {
+        try {
+            Class<?>[] ps = m.getParameterTypes();
+            // 【修303 · 判据②：**渲染钩子**】第三方类里形参含 PoseStack / Camera 的方法 —— 典型是
+            // 对手 coremod 往原版渲染链插的绘制入口（CFR 实锤：CoreModHooks.renderAfterEntities(PoseStack, Camera)
+            // 内部就是 renderMetapotentFlashfurs + MetaBeamRender.render ⇒ 「每帧画猫本体」）。
+            // 只认「渲染上下文形参」⇒ 它的 tickServer()/逻辑方法没有 PoseStack，不会误伤。
+            boolean poseOrCam = false;
+            for (int i = 0; ps != null && i < ps.length; i++) {
+                if (ps[i] != null) {
+                    String pn = ps[i].getName();
+                    if (pn.contains("PoseStack") || pn.contains("Camera")) {
+                        poseOrCam = true;
+                        break;
+                    }
+                }
+            }
+            if (poseOrCam) {
+                String cn0 = c.getName().toLowerCase(java.util.Locale.ROOT);
+                String mn0 = m.getName().toLowerCase(java.util.Locale.ROOT);
+                if (cn0.contains("coremod") || cn0.contains("hook") || mn0.contains("render")) {
+                    return "渲染钩子（形参含 PoseStack/Camera）";
+                }
+            }
+            boolean renderParam = false;
+            for (int i = 0; ps != null && i < ps.length; i++) {
+                if (ps[i] != null && ps[i].getName().contains("Render")) {
+                    renderParam = true;
+                    break;
+                }
+            }
+            if (!renderParam) {
+                return null; // 只掐「带 Render*Event 形参」的回调（订阅其它事件的逻辑回调不动）
+            }
+            // 【修369】「注册 / 初始化 / 配置 / 胶水」形状的第三方类 ⇒ **整类跳过（方法级也不碰）**：
+            //   封掉「注册渲染器 / 注册粒子 / commonSetup」这类方法 ⇒ 注册进去的是 null ⇒ 启动崩（本车实机铁证）。
+            if (registrationGlue(simpleName(c.getName().replace('.', '/')).toLowerCase(java.util.Locale.ROOT))) {
+                return null;
+            }
+            boolean sub = false;
+            try {
+                java.lang.annotation.Annotation[] as = m.getAnnotations();
+                for (int i = 0; as != null && i < as.length; i++) {
+                    if (as[i] != null && as[i].annotationType().getName().contains("SubscribeEvent")) {
+                        sub = true;
+                        break;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            if (!cfg.renderSilenceAll) {
+                // 【修369】形状词只看**简单类名**：包名常自带渲染词（对手包名 flashfur 含 flash ⇒ 整包中招）
+                String cn = simpleName(c.getName().replace('.', '/')).toLowerCase(java.util.Locale.ROOT);
+                StringBuilder sig = new StringBuilder();
+                for (int i = 0; ps != null && i < ps.length; i++) {
+                    if (ps[i] != null) {
+                        sig.append(ps[i].getName().toLowerCase(java.util.Locale.ROOT)).append(',');
+                    }
+                }
+                boolean shape = TableSilence.containsAny(cn, SHAPE_WORDS)
+                        || TableSilence.containsAny(sig.toString(), SHAPE_WORDS);
+                if (!shape) {
+                    return null;
+                }
+            }
+            return (sub ? "SubscribeEvent × " : "") + "Render*Event 回调";
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 第三方来源判据（与 TableSilence 同口径：/mods 或可写目录）。 */
+    static boolean isThirdParty(Class<?> c) {
+        return TableSilence.isThirdParty(c);
+    }
+}

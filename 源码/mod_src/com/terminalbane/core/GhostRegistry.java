@@ -1,0 +1,171 @@
+package com.terminalbane.core;
+
+import net.minecraft.world.entity.Entity;
+import java.util.ArrayList;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+/** 【第32轮修245 拆巨石】幽灵域（原 Suppressor 幽灵区）：GHOSTS/GHOST_NAMES + rememberGhost/isClientGhostOnly/isGhostCandidate/activeCount/ghostNames。 */
+public final class GhostRegistry {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("TerminalBane");
+    static final Map<UUID, String> GHOST_NAMES = new ConcurrentHashMap<>();
+    private GhostRegistry() {
+    }
+    // ==================================================================================
+    /**
+     * 为什么需要它：我们是“绕过正常移除路径”直接把实体从容器里摘掉的 ⇒ 服务端<b>不会</b>发
+     * {@code ClientboundRemoveEntitiesPacket} ⇒ 客户端那边她的**模型 / 判定箱**还在。
+     * 而“压制成功”后 LIST 里就删了、seal 也只活 30~60 秒 ⇒ 客户端那一下没清掉就再也没人清。
+     * 所以在**登记 / 阶梯处理**时把 UUID 记进这份 10 分钟的名单里，专供客户端清除用。
+     */
+    static final Map<UUID, Long> GHOSTS = new ConcurrentHashMap<>();
+
+    /** 记一个“客户端可能还留着”的幽灵（10 分钟兜底；最多 128 条）。 */
+    public static void rememberGhost(Entity e) {
+        try {
+            if (e == null) {
+                return;
+            }
+            UUID id = e.getUUID();
+            if (id == null) {
+                return;
+            }
+            if (GHOSTS.size() >= 128 && !GHOSTS.containsKey(id)) {
+                long now = TrustedClock.monoMillis();
+                GHOSTS.entrySet().removeIf(en -> en.getValue() == null || now > en.getValue());
+                if (GHOSTS.size() >= 128) {
+                    return;
+                }
+            }
+            GHOSTS.put(id, TrustedClock.monoMillis() + 600_000L);
+            // 【第32轮修100】顺手记下显示名（客户端 Boss 条清道夫用；去色码在读取时做）
+            try {
+                String nm = e.getName() == null ? "" : e.getName().getString();
+                if (nm != null && !nm.isEmpty()) {
+                    GHOST_NAMES.put(id, nm);
+                }
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 第31轮修64：客户端清幽灵的判据 = 压制名单 ∪ 生成封印 ∪ 幽灵名单。 */
+    /**
+     * 【第31轮修69】**客户端幽灵清除专用判据：只认 UUID**。
+     * <p>★绝对不能用 {@link #isSuppressed}（它含“同类型 + 半径 12 格”的生成封印）——
+     * 那会把**玩家附近同类型的正常生物**也从客户端世界摘掉 ⇒ 客户端“隐身”
+     *（服务端还在跑：照样打你、照样有碰撞）。“生成封印”只该用于「拒绝生成 / 插入闸门」。
+     */
+    public static boolean isClientGhostOnly(Entity e) {
+        try {
+            if (e == null || !BaneConfig.suppressKill) {
+                return false;
+            }
+            long now = TrustedClock.monoMillis();
+            if (Suppressor.uuidHit(e, now)) {
+                return true; // ① 压制名单里就是它（按 UUID）
+            }
+            // 【第32轮修228】② **类型**在案（类型清场/连坐）⇒ 客户端也不该留着它。
+            // 为什么必须加：对手（omnimobs）在客户端自己重建，**UUID 是新的** ⇒ 只按 UUID 永远匹配不上，
+            // 于是“服务端没了、客户端模型还在”。
+            if (Suppressor.typeBanned(e.getClass().getName())) {
+                return true;
+            }
+            UUID id = e.getUUID();
+            Long until = id == null ? null : GHOSTS.get(id);
+            if (until == null) {
+                return false;
+            }
+            if (now <= until) {
+                return true; // ② 10 分钟幽灵名单（登记/阶梯处理时记下的那个 UUID）
+            }
+            GHOSTS.remove(id);
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * 【第31轮修64/69】旧判据 = 压制（含生成封印）∪ 幽灵名单。
+     * <p>⚠️ 它含“同类型 + 同位置”，**只能用于「拒绝生成 / 插入闸门」**，
+     * 不要用于客户端清除（会让正常生物隐身）。
+     */
+    public static boolean isGhostCandidate(Entity e) {
+        if (Suppressor.isSuppressed(e)) {
+            return true;
+        }
+        try {
+            UUID id = e == null ? null : e.getUUID();
+            Long until = id == null ? null : GHOSTS.get(id);
+            if (until == null) {
+                return false;
+            }
+            if (TrustedClock.monoMillis() <= until) {
+                return true;
+            }
+            GHOSTS.remove(id);
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 当前压制名单大小（供控制台显示）。 */
+    public static int activeCount() {
+        return Suppressor.LIST.size();
+    }
+
+    /** 【第32轮修100】当前仍有效的"幽灵名"（已去色码；供客户端 Boss 条清道夫按名移除残留血条）。 */
+    public static java.util.List<String> ghostNames() {
+        java.util.List<String> out = new ArrayList<>();
+        try {
+            long now = TrustedClock.monoMillis();
+            for (Map.Entry<UUID, Long> en : GHOSTS.entrySet()) {
+                if (en.getValue() != null && now <= en.getValue()) {
+                    String nm = GHOST_NAMES.get(en.getKey());
+                    if (nm != null && !nm.isEmpty()) {
+                        String clean = stripColors(nm);
+                        if (!clean.isEmpty()) {
+                            out.add(clean);
+                        }
+                    }
+                } else {
+                    // 【第32轮修108】顺手清理过期条目（防名单无限增长）
+                    try {
+                        GHOSTS.remove(en.getKey());
+                        GHOST_NAMES.remove(en.getKey());
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** 去掉 § 色码并 trim。 */
+    private static String stripColors(String s) {
+        try {
+            StringBuilder sb = new StringBuilder(s.length());
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\u00a7') {
+                    i++;
+                    continue;
+                }
+                sb.append(c);
+            }
+            return sb.toString().trim();
+        } catch (Throwable ignored) {
+            return s;
+        }
+    }
+
+
+    /** 【修245】清除幽灵域（换世界/退出）。 */
+    static void clearGhosts() {
+        GHOSTS.clear();
+        GHOST_NAMES.clear();
+    }
+}

@@ -1,0 +1,41 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "All Rights Reserved"
+issueTrackerURL = "https://example.invalid/no-issue-tracker"
+
+[[mods]]
+modId = "terminalbane"
+version = "${mod_version}"
+displayName = "TerminalBane · 元设定权柄"
+authors = "terminalbane"
+description = '''
+「元设定权柄 · 无解之理」——概念级处决之刃与模组攻防中枢。
+
+在此刃面前，一切表述皆可被改写：
+- 左键「悖论裁定」：一刀必杀（命中即封）
+- 右键「形而上否决」：范围处决；潜行右键 = 连坐处决；按住右键 = 时序删去
+- 击杀公告：被此刃消灭者，其概念将被「叙事删除」——裁决词即效果
+  （抹除/真名否定 = 存档级隔离；概念坍缩 = 同型全灭；万物刍狗 = 半径寂灭…）
+- 模组对抗全链：逻辑坍缩（死循环拦截）、观测否决（反射链拦截）、
+  规则剥离（仪器面封锁）、脚本抹除（类定义封锁）、世界注销（存档哨兵）…
+- 持剑可坠入虚空：下坠不死、不拉回（叙事级的自由落体）
+
+- 未安装对抗模组时完全静默，不影响任何原版玩法
+'''
+
+[[dependencies.terminalbane]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.terminalbane]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+ordering = "NONE"
+side = "BOTH"
+
+[[mixins]]
+config = "terminalbane.mixins.json"

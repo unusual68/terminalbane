@@ -1,0 +1,159 @@
+package com.terminalbane.agent;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 【修626-AQ · 2026-10-11】**D：封印前静态校验**（治"接触即同归于尽"）。
+ *
+ * <p><b>要治的病</b>：对手最阴的一招是"**你一碰我，游戏就崩**"——历史实证（2026-10-11 02:32）
+ * 对方的合成类 `__EntityPurge_onBlockBreakDig_BreakEvent` 让 JVM 抛 `VerifyError` 直接把游戏带走。
+ * 我们此前的"退让"只是**自愿**退让（豁免/就绪闸），并不能阻止崩。
+ *
+ * <p><b>做法</b>：**改完字节先验证，再交出去**——把改写后的字节用一个**隔离类加载器**
+ * `defineClass` 一次（**只定义、不初始化**，所以不会跑 `&lt;clinit&gt;`、不产生副作用）。
+ * JVM 的**校验阶段**会在这里跑：过得了 ⇒ 照旧改写；过不了 ⇒ **当场放弃封印**（返回原字节），
+ * 记一笔"封印被校验否决" ⇒ **游戏不会崩**，并改用**容器摘除 / 语义击杀**那条线处理它。
+ *
+ * <p>判失败一次的类会进"不可封"名单，之后**不再反复尝试**（省 CPU、也不再刷日志）。
+ * 开关 {@code preSealVerify}（默认开）；台账 tag {@code verifyVeto}。
+ */
+final class PreSealVerify {
+
+    public static final AtomicLong CHECKED = new AtomicLong();
+    public static final AtomicLong VETOED = new AtomicLong();
+    /** 校验过不了 ⇒ 不再尝试封印的类。 */
+    private static final Set<String> UNSEALABLE = ConcurrentHashMap.newKeySet();
+    private static volatile String lastNote = "无";
+
+    private PreSealVerify() {
+    }
+
+    /** 这个类已知"封了会崩"。 */
+    static boolean unsealable(String slash) {
+        return slash != null && UNSEALABLE.contains(slash);
+    }
+
+    /**
+     * 校验"改写后的字节"能不能被 JVM 接受。
+     *
+     * @return true = 可以用（或本功能关闭）；false = 必须放弃这次改写（否则可能崩游戏）
+     */
+    static boolean ok(AgentConfig cfg, ClassLoader loader, String slash, byte[] modified) {
+        try {
+            if (cfg == null || !cfg.preSealVerify || modified == null || slash == null) {
+                return true;
+            }
+            if (UNSEALABLE.contains(slash)) {
+                return false;
+            }
+            CHECKED.incrementAndGet();
+            final String binName = slash.replace('/', '.');
+            ClassLoader iso = new ClassLoader(loader == null ? PreSealVerify.class.getClassLoader() : loader) {
+                @SuppressWarnings("unused")
+                Class<?> define(String n, byte[] b) {
+                    return defineClass(n, b, 0, b.length);
+                }
+            };
+            Class<?> cls;
+            try {
+                java.lang.reflect.Method m = iso.getClass().getDeclaredMethod("define", String.class, byte[].class);
+                m.setAccessible(true);
+                cls = (Class<?>) m.invoke(iso, binName, modified);
+            } catch (java.lang.reflect.InvocationTargetException ite) {
+                return judge(slash, ite.getCause() == null ? ite : ite.getCause());
+            } catch (Throwable t) {
+                return true;
+            }
+            // ★ JVM 校验是惰性的：defineClass 只做格式检查 ⇒ 强制链接（解析成员）才会跑校验。
+            try {
+                java.lang.reflect.Method[] ms = cls.getDeclaredMethods();
+                for (int i = 0; i < ms.length; i++) {
+                    java.lang.reflect.Method m2 = ms[i];
+                    try {
+                        // 用**精确签名**做一次成员解析 —— 实测这一步才会真正触发 JVM 校验
+                        java.lang.invoke.MethodType mt = java.lang.invoke.MethodType.methodType(
+                                m2.getReturnType(), m2.getParameterTypes());
+                        if (java.lang.reflect.Modifier.isStatic(m2.getModifiers())) {
+                            java.lang.invoke.MethodHandles.publicLookup().findStatic(cls, m2.getName(), mt);
+                        } else {
+                            java.lang.invoke.MethodHandles.publicLookup().findVirtual(cls, m2.getName(), mt);
+                        }
+                        break;
+                    } catch (Throwable t1) {
+                        Throwable bad = firstBytecodeError(t1);
+                        if (bad != null) {
+                            return judge(slash, bad);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                // ★ 关键：VerifyError 可能从 getDeclaredMethods / 反射这一步就抛出来 ⇒ 这层也不能吞
+                Throwable bad = firstBytecodeError(t);
+                if (bad != null) {
+                    return judge(slash, bad);
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            Throwable bad = firstBytecodeError(t);
+            return bad == null || judge(slash, bad);
+        }
+    }
+
+    /** 沿 cause 链找"真·字节错误"（校验/格式类）；找不到返回 null（= 不是我们的错）。 */
+    private static Throwable firstBytecodeError(Throwable t) {
+        try {
+            Throwable c = t;
+            for (int i = 0; i < 8 && c != null; i++) {
+                String n = c.getClass().getName();
+                // 【审查 P1-9】`IncompatibleClassChangeError`（IllegalAccessError/NoSuchMethodError 等）
+                //   **不能**当"字节错误"：隔离校验器以真实父加载器为 parent，自引用会解析到旧类 ⇒ 误报。
+                //   只有 JVM 的格式/校验错误才否决。
+                if (n.endsWith("VerifyError") || n.endsWith("ClassFormatError")
+                        || n.endsWith("UnsupportedClassVersionError") || n.endsWith("GenericSignatureFormatError")) {
+                    return c;
+                }
+                c = c.getCause();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** 记一次否决并返回 false。 */
+    private static boolean judge(String slash, Throwable cause) {
+        try {
+            Throwable bad = firstBytecodeError(cause);
+            if (bad == null) {
+                // 不是字节问题（多半是依赖解析不到）⇒ **不否决**（否则会误伤一堆正常的类）
+                return true;
+            }
+            // 【审查 P1-9】黑名单必须**有界**：原来一次误判 = 本局永久禁封，且只增不减。
+            if (UNSEALABLE.size() > 256) {
+                java.util.Iterator<String> it = UNSEALABLE.iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            UNSEALABLE.add(slash);
+            long n = VETOED.incrementAndGet();
+            lastNote = slash.replace('/', '.') + "（" + bad.getClass().getSimpleName() + "）";
+            AgentLog.warn("[修626-AQ 封印前校验] " + slash.replace('/', '.')
+                    + " 封印后的字节**过不了 JVM 校验**（" + bad.getClass().getSimpleName() + ": "
+                    + String.valueOf(bad.getMessage()).replace('\n', ' ') + "）"
+                    + "⇒ **放弃封印（保游戏）**，改用容器摘除/语义击杀（第 " + n + " 个）");
+            ActionLedger.record("verifyVeto", slash.replace('/', '.')
+                    + "｜封印被校验否决（保游戏）｜" + bad.getClass().getSimpleName());
+            return false;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static String summary() {
+        return "封印前校验=否决" + VETOED.get() + "/查" + CHECKED.get() + "（最近：" + lastNote + "）";
+    }
+}

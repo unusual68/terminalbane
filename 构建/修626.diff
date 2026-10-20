@@ -1,0 +1,101 @@
+--- 源码/agent/BaneTransformer.java.orig	2026-10-10 18:15:09.191141232 +0000
++++ 源码/agent/BaneTransformer.java	2026-10-10 18:36:48.779140736 +0000
+@@ -517,6 +517,14 @@
+     /** 【第32轮修230】已豁免（未改写）的“加载器/引导基础设施”类数（日志可见，前 12 个点名）。 */
+     private static volatile int loaderInfraSkipped = 0;
+ 
++    /** 【修626｜B 方案】世界就绪前被推迟改写的**第三方**类数（日志前 12 个点名）。 */
++    private static volatile int preReadyDeferred = 0;
++
++    /** 【修626】推迟计数（供自证行/体检）。 */
++    public static int preReadyDeferredCount() {
++        return preReadyDeferred;
++    }
++
+     /** 【第32轮修230】豁免计数（体检用）。 */
+     public static int loaderInfraSkippedCount() {
+         return loaderInfraSkipped;
+@@ -549,6 +557,46 @@
+         return false;
+     }
+ 
++    /** 【修626】生成类包装器（{@code __X_...} / {@code $$Lambda}）——
++     *  这类类**必须放行**：修272 的「生成类坏方法字节手术」在 1384 行，位于就绪门之后，
++     *  而它治的正是这种类里的 VerifyError 坏指纹（不治 ⇒ 对方 mod 在构造期 Class.forName 就崩）。
++     *  口径与 {@link #sealOrphanGenerated} 一字不差，免得两处慢慢漂移。 */
++    private static boolean isGeneratedWrapper(String slash) {
++        try {
++            if (slash == null || slash.length() == 0) {
++                return false;
++            }
++            String simple = slash.substring(slash.lastIndexOf('/') + 1);
++            return simple.startsWith("__") || slash.contains("$$Lambda");
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
++    /** 【修626】显式点名（{@code sealTargets} = 「类#方法」）是否覆盖这个类；点号/斜杠都认。 */
++    boolean matchesSealTarget(String slash) {
++        try {
++            AgentConfig c = this.cfg;
++            if (c == null || slash == null || slash.length() == 0 || c.sealTargets.isEmpty()) {
++                return false;
++            }
++            String norm = slash.replace('/', '.');
++            for (int i = 0; i < c.sealTargets.size(); i++) {
++                String s = c.sealTargets.get(i);
++                if (s == null) {
++                    continue;
++                }
++                int h = s.indexOf('#');
++                String cls = (h < 0 ? s : s.substring(0, h)).replace('/', '.').trim();
++                if (cls.length() > 0 && norm.contains(cls)) {
++                    return true;
++                }
++            }
++        } catch (Throwable ignored) {
++        }
++        return false;
++    }
++
+     public static boolean isLoaderInfra(String slash) {
+         try {
+             if (slash == null || slash.isEmpty()) {
+@@ -775,6 +823,36 @@
+                 AgentLog.count("selfJump");
+                 return null;
+             }
++            // ===== 【修626 · B 方案｜2026-10-11】就绪前「第三方一律不改写」总闸 =====
++            // 病根（两个实机崩溃同族，见 FCL/.minecraft/versions/*/crash-reports/）：
++            //   就绪前改写第三方类 ⇒ 把对方的**静态初始化 / 静态字段**打成 null ⇒
++            //   对方在自己构造期 NPE ⇒ FML 判「Mod loading error」⇒ 整局崩。
++            //   ① 2026-10-04 永爱 2.2-fix3 `UnsafeUtil.<clinit>`（本文件 769 行也记着这条教训）；
++            //   ② 2026-10-10 SuperSteve `Agt$Tsf.TRANSFORMERS is null` @ `SuperSteveMod.<init>`。
++            // 为什么现在补：修254 只豁免「自跳服务 jar / 基础设施类」，而 supersteve 这类**普通第三方
++            //   mod jar**（不带 ITransformationService）不在豁免里；修469 启动静默只覆盖装模开头
++            //   （10-10 实测 21.4s 结束），到「世界就绪」之间还有几分钟真空 —— 崩溃正发生在那里。
++            // 放行（就绪前）：我方命名空间；显式点名（sealClasses / sealTargets）；我方自己的 transform。
++            // **能力不丢**：就绪后「修329 世界就绪重扫 / 修243 封印补课」会重扫已加载类，
++            //   形状类封印（表哑火 / 补丁器旁路 / 渲染哑火 / 伪仪器 / 反射链…）届时自动接手。
++            if (!LifeSourceTargets.gameReady() && !selfTransform()
++                    && className != null && !className.startsWith("com/terminalbane/")
++                    && foreignSource(protectionDomain, className)
++                    && !matchesSealConfig(className)
++                    && !matchesSealTarget(className)
++                    /* 生成类包装器（__X_… / $$Lambda）放行：修272 的坏指纹手术在 1384 行、
++                       在本闸门之后，专治这类类里的 VerifyError —— 挡了它反而会让对方 mod 崩。 */
++                    && !isGeneratedWrapper(className)) {
++                int n626 = preReadyDeferred;
++                preReadyDeferred = n626 + 1;
++                if (n626 < 12) {
++                    AgentLog.info("[修626 就绪门] 世界未就绪 ⇒ 第三方类不改写（防打坏对方静态初始化）："
++                            + className.replace('/', '.'));
++                } else if (n626 == 12) {
++                    AgentLog.info("[修626 就绪门] 同类后续不再逐条打印（累计见 preReadyDeferred 计数）");
++                }
++                return null;
++            }
+             // 【修463】重转换风暴闸：统计“第三方对我方 agent 类的重定义/重转换”频率；
+             //   风暴期 ⇒ **直接拒绝**（类保持我方字节 ⇒ 安全等价），并**跳过昂贵的 jar 逐字节比较**（省 CPU/内存）。
+             if (classBeingRedefined != null && className.startsWith("com/terminalbane/agent/") && !selfTransform()) {

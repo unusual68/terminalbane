@@ -1,0 +1,105 @@
+--- 源码/mod_src/com/terminalbane/core/Suppressor.java.orig	2026-10-10 19:24:27.507139645 +0000
++++ 源码/mod_src/com/terminalbane/core/Suppressor.java	2026-10-10 19:39:32.395139300 +0000
+@@ -1062,7 +1062,16 @@
+                         continue;
+                     }
+                     String low = n.toLowerCase(java.util.Locale.ROOT);
+-                    if (low.contains("ssthread") || low.contains("supersteve")) {
++                    // 【修626-C · 2026-10-11 判据清理】两处修正：
++                    //  ① 归一化连字符/下划线再比对：原来 "ss-thread"（supersteve 的线程实测就叫这个）
++                    //     根本匹配不上 ⇒ 这条开关从上线起就没命中过（全日志 0 条【拆线程】）。
++                    //  ② 先排除我方线程：原判据没有任何"自己人"豁免，名字一撞就会打断自己。
++                    //     我方线程名约定：terminalbane*/tb-*（与 agent 侧修458/修427 的基线一致）。
++                    String norm = low.replace("-", "").replace("_", "").replace(" ", "");
++                    if (norm.contains("terminalbane") || low.startsWith("tb-")) {
++                        continue;
++                    }
++                    if (norm.contains("ssthread") || norm.contains("supersteve")) {
+                         hit++;
+                         if (BaneConfig.threadChop) { // 默认 false：只记账不打断
+                             Thread t = findThreadById199(ids[i]);
+--- 源码/mod_src/com/terminalbane/client/KeyNames.java.orig	2026-10-10 19:24:27.551139645 +0000
++++ 源码/mod_src/com/terminalbane/client/KeyNames.java	2026-10-10 19:39:32.439139300 +0000
+@@ -97,7 +97,7 @@
+         EXACT.put("sealMethods", "封印方法名名单｜命中这些方法名的第三方方法会被封（影响别人，慎用）");
+         EXACT.put("sealClasses", "封印类名单｜点名封杀的类");
+         EXACT.put("sealTargets", "封印目标｜要点名处理的类/方法");
+-        EXACT.put("sealForeignNames", "外来类名封名单");
++        EXACT.put("sealForeignNames", "外来方法名封杀（我方类里的 callGetFov/m_数字_ 注入方法 → 恒返回默认值）");
+         EXACT.put("structuralTargets", "结构改写目标｜要改结构的类");
+         EXACT.put("callFixes", "调用点修复名单｜点名“某类某方法在第三方调用时哑火/改写”（我方最常用的一把刀）");
+         EXACT.put("reflectNames", "反射危险名追加表｜额外要拦的反射目标");
+@@ -380,7 +380,7 @@
+         EXACT.put("sysNoVinesSpread", "藤蔓不蔓延");
+         EXACT.put("tcclGuard", "类加载器守护｜TCCL 被换第三方 ⇒写回");
+         EXACT.put("teleportGuard", "传送守护｜第三方传送玩家 ⇒取消");
+-        EXACT.put("threadChop", "拆线程开关｜扫对手线程并打断（现只记账）");
++        EXACT.put("threadChop", "拆线程｜扫对手线程名并打断（默认只记账；开=真打断）");
+         EXACT.put("threadIntercept", "第三方线程拦截｜打断含第三方帧的线程（影响大，默认关）");
+         EXACT.put("unblockCommands", "命令解锁｜第三方取消命令 ⇒哑火");
+         EXACT.put("unbreakableSword", "永不磨损｜剑耐久恒满");
+--- 源码/mod_src/com/terminalbane/TerminalBaneMod.java.orig	2026-10-10 19:25:06.895139630 +0000
++++ 源码/mod_src/com/terminalbane/TerminalBaneMod.java	2026-10-10 19:39:32.487139300 +0000
+@@ -132,7 +132,7 @@
+         bus.addListener((net.minecraftforge.event.entity.EntityAttributeCreationEvent attrEvent) -> attrEvent.put(
+                 SWORD_WARDEN.get(), com.terminalbane.entity.SwordWarden.createAttributes().build()));
+         // 【第32轮修283】剑御傀儡防御三钩（Attack 吞掉 / Hurt 归零 / Death 免死——照抄 BaneGuard 语义）
+-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.terminalbane.entity.SwordWarden.class);
++        safeRegister(com.terminalbane.entity.SwordWarden.class);
+         bus.addListener(this::commonSetup);
+         // 【修422】★就绪门控（ReadyGate）★：资源加载完成 / 服务端启动后才允许「致死类」动作。
+         //   治：crash「Ticking player / Can not retrieve LootModifierManager until resources have loaded once.」
+@@ -143,9 +143,9 @@
+                 (net.minecraftforge.event.server.ServerStoppingEvent ev) ->
+                         com.terminalbane.core.ReadyGate.markNotReady());
+         // 通用守护监听器（剑本体 + 清扫/代码对抗 tick + 防清包）
+-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(BaneGuard.class);
+-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(com.terminalbane.core.KillFeed.class); // 【修275】击杀播报
+-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(EntityPurge.class);
++        safeRegister(BaneGuard.class);
++        safeRegister(com.terminalbane.core.KillFeed.class); // 【修275】击杀播报
++        safeRegister(EntityPurge.class);   // ← 2026-10-11 崩溃点：这一句曾把整局拖死，现在单独兜住
+         // 【修334-W2】tick 停摆哨兵：独立守护线程（不依赖事件总线 ⇒ 总线被摘 / tick 停摆时照样报警并抓栈）
+         try {
+             com.terminalbane.core.TickSentry.start();
+@@ -161,12 +161,39 @@
+             com.terminalbane.core.ClientSentry.start();
+         } catch (Throwable ignored) {
+         }
+-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(InventoryGuard.class);
++        safeRegister(InventoryGuard.class);
+         // 总线守护：记住真总线（之后被换 → 写回；不看是谁换的）
+         BusGuard.remember(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
+         LOGGER.info("[TerminalBane] 已装载（硬实力 + 通用代码对抗 + 法则/世界接管；**无任何 mod 名单**）。");
+     }
+ 
++    /**
++     * 【修626-D】事件注册兜底：**任何一个注册点炸了，都不许把整个 mod 拖死**。
++     *
++     * <p>背景（2026-10-11 02:32 实机崩溃，`crash-2026-10-11_02.32.25-fml.txt`）：
++     * `EVENT_BUS.register(EntityPurge.class)` 在 Forge 生成事件包装类那一刻，命中对手运行期注入的
++     * `callGetFov` 坏方法 ⇒ `VerifyError: Bad invokespecial instruction` 从 mod 构造器冒到 FML ⇒
++     * 「Mod loading error has occurred」**整局崩**（当时 agent 不在场，没人能做 修272 的字节手术）。
++     *
++     * <p>mod 侧**没有类加载钩子**（本工程文档既定：无 agent 时 Java 层无法全局劫持类加载器），
++     * 所以这里不做字节手术，只做能落地的那一层：**每个注册点单独兜**。
++     * 哪一个失败只损失那一个监听器，mod 照常装载，并留下台账（含异常原文，便于事后定位）。
++     *
++     * @param target 要注册的监听器实例或类（与 {@code IEventBus.register} 同参）。
++     */
++    private static void safeRegister(Object target) {
++        try {
++            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(target);
++        } catch (Throwable t) {
++            try {
++                LOGGER.error("[修626-D 注册兜底] 注册 " + (target instanceof Class
++                        ? ((Class<?>) target).getName() : String.valueOf(target))
++                        + " 失败（已跳过该监听器，mod 继续装载）：" + t, t);
++            } catch (Throwable ignored) {
++            }
++        }
++    }
++
+     private void commonSetup(FMLCommonSetupEvent event) {
+         LOGGER.info("[TerminalBane] 「元设定权柄」已就位（第31轮修9 · 去针对化）："
+                 + "① 面板伤害 1008、一刀必杀（2000 真伤 + 强制除名）；"

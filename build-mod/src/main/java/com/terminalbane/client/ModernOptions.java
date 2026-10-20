@@ -1,0 +1,399 @@
+package com.terminalbane.client;
+
+import com.terminalbane.client.ui.BaneButton;
+import com.terminalbane.client.ui.BaneSlider;
+import com.terminalbane.client.ui.BaneSwitch;
+import com.terminalbane.client.ui.BaneTheme;
+import com.terminalbane.client.ui.RoundedRectRenderer;
+import com.terminalbane.core.BaneConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
+
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * 「Modern 配置组件库」（第23轮；第31轮修37 去针对化重写注释）——一套现代风格的配置界面组件体系：
+ * <ul>
+ *   <li>行样式：半透明黑底条 {@code 0x40000000} + 名称在左上 + 控件在下一行；</li>
+ *   <li>组件类型齐全：{@code CategoryOption / BooleanOption / IntSliderOption / DoubleSliderOption /
+ *       EnumOption / StringOption}；</li>
+ *   <li>悬停显示说明（tooltip）。</li>
+ * </ul>
+ * 说明：这是一套**自研实现**，不读取也不依赖任何第三方 mod 的类。
+ */
+public final class ModernOptions {
+
+    /** 行高（第32轮修248 版面优化：42→36，标题行+控件条 52→42 ⇒ 一屏多 2~3 行）。 */
+    public static final int ROW_HEIGHT = 36;
+    /** 行宽（标准）。 */
+    public static final int ROW_WIDTH = 320;
+
+    private ModernOptions() {
+    }
+
+    // ------------------------------------------------------------------ 基类
+
+    /** 选项行基类（仿它的 {@code ConfigOption}）。 */
+    public static abstract class ModernOption {
+        public final Component name;
+        public final Component tooltip;
+        protected int x;
+        protected int y;
+        protected int rowWidth = ROW_WIDTH;
+
+        protected ModernOption(String name, String tooltip) {
+            this.name = Component.literal(name);
+            this.tooltip = Component.literal(tooltip);
+        }
+
+        public void place(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public void place(int x, int y, int rowWidth) {
+            this.x = x;
+            this.y = y;
+            this.rowWidth = rowWidth;
+        }
+
+        /** 构建控件（返回 null = 这一行没有独立控件，比如分类标题）。 */
+        public abstract AbstractWidget buildWidget(int x, int y);
+
+        /** 画行背景 + 名称（在 widgets 之下）。第30轮修1：换风格——纯色深底 + 青蓝细描边 + 左强调条（无彩虹/无扫光）。 */
+        public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            boolean hovered = isHovered(mouseX, mouseY);
+            // 【第32轮修93】MC 原版风格：不画行底/描边/强调条（与原版选项屏一样，只有文字 + 右侧控件）
+            // 【第32轮修94】修「按钮压字」：行名画在**上半格**（y+5），控件条从 y+20 开始，互不遮挡
+            if (BaneConfig.vanillaUi) {
+                graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 5,
+                        hovered ? 0xFFFFA0 : 0xE0E0E0, false);
+                return;
+            }
+            RoundedRectRenderer.fillRounded(graphics, x, y, rowWidth, ROW_HEIGHT, BaneTheme.RADIUS_ROW,
+                    null, hovered ? BaneTheme.ROW_BG_HOVER : BaneTheme.ROW_BG);
+            RoundedRectRenderer.borderRounded(graphics, x, y, rowWidth, ROW_HEIGHT, BaneTheme.RADIUS_ROW,
+                    null, hovered ? BaneTheme.ROW_BORDER : 0x331E3350, 1);
+            RoundedRectRenderer.fillRounded(graphics, x + 2.0F, y + 4.0F, 2.0F, ROW_HEIGHT - 8.0F, 1.0F,
+                    null, hovered ? BaneTheme.ACCENT : 0x5538E1FF);
+            graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 9, y + 4, BaneTheme.TEXT, false);
+        }
+
+        public boolean isHovered(int mouseX, int mouseY) {
+            return mouseX >= x && mouseX <= x + rowWidth && mouseY >= y && mouseY <= y + ROW_HEIGHT;
+        }
+
+        public void renderTooltipIfHovered(GuiGraphics graphics, int mouseX, int mouseY) {
+            if (tooltip.getString().isEmpty()) {
+                return; // 空说明不显示悬停框（LabelOption 等）
+            }
+            if (isHovered(mouseX, mouseY)) {
+                // 【第32轮修248】长 tooltip 按 160px 折行（原来渲染成一条长龙，横穿整屏遮住半边内容）
+                java.util.List<net.minecraft.util.FormattedCharSequence> lines =
+                        Minecraft.getInstance().font.split(tooltip, 160);
+                graphics.renderTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 分类标题
+
+    public static class CategoryOption extends ModernOption {
+        public CategoryOption(String name) {
+            super(name, "");
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            return null;
+        }
+
+        @Override
+        public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            // 【第32轮修93】MC 原版风格：分类标题 = 纯白文字行
+            if (BaneConfig.vanillaUi) {
+                graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 8, 0xFFFFFFFF, false);
+                return;
+            }
+            // 第30轮修1：分类标题 = 深色条 + 左侧青色块 + 白字（不再彩虹字/胶囊）
+            RoundedRectRenderer.fillRounded(graphics, x, y, rowWidth, 24, 4.0F, null, BaneTheme.ROW_BG_HEAD);
+            RoundedRectRenderer.borderRounded(graphics, x, y, rowWidth, 24, 4.0F, null, 0x5538E1FF, 1);
+            RoundedRectRenderer.fillRounded(graphics, x + 3.0F, y + 5.0F, 3.0F, 14.0F, 1.0F, null, BaneTheme.ACCENT);
+            graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 12, y + 8, 0xFFFFFFFF, false);
+        }
+    }
+
+    // ------------------------------------------------------------------ 状态文本
+
+    /** 纯文本行（第26轮）：矮行高、无控件，用于显示状态（tooltip 为空时不会显示悬停框）。 */
+    public static class LabelOption extends ModernOption {
+        public LabelOption(String text) {
+            super(text, "");
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            return null;
+        }
+
+        @Override
+        public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            // 【第32轮修93】MC 原版风格：纯文字行（原版灰字）
+            if (BaneConfig.vanillaUi) {
+                graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 8, 0xA0A0A0, false);
+                return;
+            }
+            RoundedRectRenderer.fillRounded(graphics, x, y, rowWidth, 24, 4.0F, null, 0x44101A2C);
+            graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 10, y + 8, BaneTheme.TEXT_DIM, false);
+        }
+    }
+
+    // ------------------------------------------------------------------ 开关
+
+    // ------------------------------------------------------------------ 动态状态文本（修317）
+    /** 【修317】动态状态行：每次渲染都取 supplier 的文本 ⇒ 可以显示**实时计数**（桥拦截数等）。 */
+    public static class StatusOption extends ModernOption {
+        private final java.util.function.Supplier<String> textSupplier;
+
+        public StatusOption(java.util.function.Supplier<String> textSupplier) {
+            super("", "");
+            this.textSupplier = textSupplier;
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            return null;
+        }
+
+        @Override
+        public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            String s = "";
+            try {
+                s = textSupplier == null ? "" : String.valueOf(textSupplier.get());
+            } catch (Throwable ignored) {
+            }
+            if (BaneConfig.vanillaUi) {
+                graphics.drawString(Minecraft.getInstance().font, s, x + 5, y + 8, 0xA0A0A0, false);
+                return;
+            }
+            RoundedRectRenderer.fillRounded(graphics, x, y, rowWidth, 24, 4.0F, null, 0x44101A2C);
+            graphics.drawString(Minecraft.getInstance().font, s, x + 10, y + 8, BaneTheme.TEXT_DIM, false);
+        }
+    }
+    public static class BooleanOption extends ModernOption {
+        private final Supplier<Boolean> getter;
+        private final Consumer<Boolean> setter;
+
+        public BooleanOption(String name, String tooltip, Supplier<Boolean> getter, Consumer<Boolean> setter) {
+            super(name, tooltip);
+            this.getter = getter;
+            this.setter = setter;
+        }
+
+        private Component text() {
+            boolean value = Boolean.TRUE.equals(getter.get());
+            return Component.literal(value ? "§a✓ 开启" : "§c✗ 关闭");
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            // 第30轮修1：布尔项 = 全宽可点的行条 + 右侧拨动开关（内部只画一个「开/关」字，不再与标签重叠）
+            return new BaneSwitch(x + 8, y + 15, rowWidth - 16, 20, name, getter, next -> {
+                setter.accept(next);
+                BaneConfig.save();
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ 滑块（double / int 通用）
+
+    public static class DoubleSliderOption extends ModernOption {
+        private final Supplier<Double> getter;
+        private final Consumer<Double> setter;
+        private final double min;
+        private final double max;
+        private final double step;
+        private final boolean integer;
+
+        public DoubleSliderOption(String name, String tooltip,
+                                  Supplier<Double> getter, Consumer<Double> setter,
+                                  double min, double max, double step, boolean integer) {
+            super(name, tooltip);
+            this.getter = getter;
+            this.setter = setter;
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.integer = integer;
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            // 第29轮修2：圆角滑块（渐变进度 + 圆形滑钮）
+            return new BaneSlider(x + 8, y + 15, rowWidth - 16, 20, Component.empty(),
+                    toRatio(getter.get(), min, max)) {
+                {
+                    updateMessage();
+                }
+
+                private double current() {
+                    double raw = min + (max - min) * this.value;
+                    if (step > 0.0D) {
+                        raw = Math.round(raw / step) * step;
+                    }
+                    return Math.max(min, Math.min(max, raw));
+                }
+
+                @Override
+                protected void updateMessage() {
+                    double value = current();
+                    setMessage(Component.literal(integer ? Long.toString(Math.round(value))
+                            : String.format(Locale.ROOT, "%.2f", value)));
+                }
+
+                private long lastSaveMs = 0L;
+
+                @Override
+                protected void applyValue() {
+                    setter.accept(current());   // 内存值立刻生效（拖动时要看到实时数字）
+                    // 【接手轮 · 复核 P1】★节流落盘★：AbstractSliderButton 在**每次拖动事件**都会调
+                    //   applyValue（javap 实证 onDrag→applyValue 无条件）⇒ 原来每次都 `BaneConfig.save()`
+                    //   （整文件读写，且跑在**渲染线程**）⇒ 拖动时掉帧/IO 抖动。
+                    //   现在最多每 400ms 写一次；`onRelease` 与「保存并关闭」都会补一次 ⇒ 最终状态必落盘。
+                    long nowS = com.terminalbane.core.TrustedClock.monoMillis();
+                    if (nowS - lastSaveMs >= 400L) {
+                        lastSaveMs = nowS;
+                        BaneConfig.save();
+                    }
+                }
+
+                @Override
+                public void onRelease(double mx, double my) {
+                    super.onRelease(mx, my);
+                    // 松手兜底：立刻落盘（保证"拖完马上关界面/切页"也不丢）
+                    BaneConfig.save();
+                }
+            };
+        }
+
+        private static double toRatio(double value, double min, double max) {
+            return max <= min ? 0.0D : Math.max(0.0D, Math.min(1.0D, (value - min) / (max - min)));
+        }
+    }
+
+    // ------------------------------------------------------------------ 枚举
+
+    public static class EnumOption<T extends Enum<T>> extends ModernOption {
+        private final Supplier<T> getter;
+        private final Consumer<T> setter;
+        private final T[] values;
+
+        public EnumOption(String name, String tooltip, Supplier<T> getter, Consumer<T> setter, Class<T> type) {
+            super(name, tooltip);
+            this.getter = getter;
+            this.setter = setter;
+            this.values = type.getEnumConstants();
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            return new BaneButton(x + 8, y + 15, rowWidth - 16, 20, text(), button -> {
+                T current = getter.get();
+                int index = 0;
+                for (int i = 0; i < values.length; i++) {
+                    if (values[i] == current) {
+                        index = i;
+                        break;
+                    }
+                }
+                T next = values[(index + 1) % values.length];
+                setter.accept(next);
+                button.setMessage(text());
+                BaneConfig.save();
+            });
+        }
+
+        private static final java.util.Map<String, String> ENUM_CN = java.util.Map.of(
+                "KNOWN_ONLY", "只拦已知对手",
+                "ALL", "拦所有非玩家实体",
+                "OFF", "关闭",
+                "LOW", "弱（少量粒子）",
+                "MID", "中（标准）",
+                "HIGH", "强（全特效）",
+                "BLOCK", "硬拦（不启动）",
+                "MARK", "仅标记");
+
+        private Component text() {
+            String raw = String.valueOf(getter.get());
+            String cn = ENUM_CN.getOrDefault(raw, raw);
+            return Component.literal("§e" + cn + " §7(点击切换)");
+        }
+    }
+
+    // ------------------------------------------------------------------ 文本
+
+    public static class StringOption extends ModernOption {
+        private final Supplier<String> getter;
+        private final Consumer<String> setter;
+        private final String hint;
+
+        public StringOption(String name, String tooltip, Supplier<String> getter, Consumer<String> setter, String hint) {
+            super(name, tooltip);
+            this.getter = getter;
+            this.setter = setter;
+            this.hint = hint;
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            EditBox box = new EditBox(Minecraft.getInstance().font, x + 8, y + 16, rowWidth - 16, 18,
+                    Component.literal(""));
+            // 【接手轮 · 复核 P2-9】★上限从 512 提到 64K★：这里编辑的是 callFixes / sealMethods /
+            //   drillTargets 这类**名单**键，超长会被 EditBox 在 setValue/输入时**静默截断**并落盘
+            //   ⇒ 用户"改完保存了"其实丢了一半（javap 实证：EditBox.setValue 超长先 substring 再回调 responder）。
+            box.setMaxLength(65536);
+            String value = getter.get();
+            box.setValue(value == null ? "" : value);
+            box.setHint(Component.literal(hint));
+            box.setResponder(text -> setter.accept(text));
+            return box;
+        }
+    }
+
+    // ------------------------------------------------------------------ 按钮行
+
+    /** 带按钮的行（第27轮修1）：用于"清空名单"这类一次性操作。 */
+    public static class ButtonOption extends ModernOption {
+        private final String buttonText;
+        private final Consumer<Button> action;
+
+        public ButtonOption(String name, String tooltip, String buttonText, Consumer<Button> action) {
+            super(name, tooltip);
+            this.buttonText = buttonText;
+            this.action = action;
+        }
+
+        @Override
+        public AbstractWidget buildWidget(int x, int y) {
+            return new BaneButton(x + 8, y + 15, rowWidth - 16, 20, Component.literal(buttonText), b -> action.accept(b));
+        }
+    }
+
+    /** 【审查 P2-20】MC 不解析 markdown：把 UI 文案里的 `**` 去掉（一次性修掉 90 处）。 */
+    static String tbPlain(String s) {
+        return s == null ? "" : s.replace("**", "");
+    }
+
+    /** 【审查 P2-20】有些位置的名字是 Component ⇒ 同样去掉 markdown 星号。 */
+    static net.minecraft.network.chat.Component tbPlain(net.minecraft.network.chat.Component c) {
+        return c == null ? net.minecraft.network.chat.Component.empty()
+                : net.minecraft.network.chat.Component.literal(tbPlain(c.getString()));
+    }
+}
