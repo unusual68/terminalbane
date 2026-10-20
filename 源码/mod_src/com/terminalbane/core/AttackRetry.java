@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Entity;
  *
  * <p>做法（只加“换招”，不加伤害）：
  * <ul>
- *   <li>每次 {@code execute} 结束按结果记账：成功清零，失败累计（15 秒窗口）；</li>
+ *   <li>每次 {@code execute} 结束按三态记账：KILLED 清零；DAMAGED（打伤未杀）/ NO_EFFECT 累计（15 秒窗口）；</li>
  *   <li>同类目标累计失败 ≥2 ⇒ 下一次处决**先调 {@link Suppressor#hardAssault}**（总攻：拆回调/拆登记/换容器），
  *       再走常规链；</li>
  *   <li>这条只在“已经证明打不死”时触发，正常目标零开销。</li>
@@ -33,6 +33,8 @@ public final class AttackRetry {
     public static final AtomicLong PREEMPT_FAIL = new AtomicLong();
     public static final AtomicLong PREEMPT_MS = new AtomicLong();
     public static final AtomicLong PREEMPT_BLOCKED = new AtomicLong();
+    /** 【2026-10-21】打伤但没杀死次数（A1 三态的中间态；不再当成功）。 */
+    public static final AtomicLong DAMAGE_ONLY = new AtomicLong();
     /** 类名 → [连续预置失败次数, 最近时刻, 暂停到ms]。 */
     private static final Map<String, long[]> PREEMPT_FAILS = new ConcurrentHashMap<>();
     private static final int PREEMPT_FAIL_LIMIT = 3;
@@ -109,6 +111,11 @@ public final class AttackRetry {
         PREEMPTED.incrementAndGet();
     }
 
+    /** 【2026-10-21】记一次“打伤但没杀死”（A1 三态中间态）。 */
+    public static void noteDamaged() {
+        DAMAGE_ONLY.incrementAndGet();
+    }
+
     /** 【2026-10-20】预置总攻的结果记账：成功清零，连续 3 次失败 ⇒ 该类暂停 60 秒。 */
     public static void notePreemptResult(Entity target, boolean success, double elapsedMs) {
         try {
@@ -148,6 +155,7 @@ public final class AttackRetry {
             long n = PREEMPTED.get();
             long avg = n <= 0 ? 0L : PREEMPT_MS.get() / Math.max(1L, PREEMPT_OK.get() + PREEMPT_FAIL.get());
             return "失败升级=预置" + n + "/成功" + PREEMPT_OK.get() + "/失败" + PREEMPT_FAIL.get()
+                    + "/打伤未杀" + DAMAGE_ONLY.get()
                     + "/均" + avg + "ms/暂停" + PREEMPT_BLOCKED.get()
                     + "（在案 " + FAILS.size() + " 类/记账" + FAIL_NOTED.get() + "）";
         } catch (Throwable t) {

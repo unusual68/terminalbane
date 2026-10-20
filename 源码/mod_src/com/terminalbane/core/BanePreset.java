@@ -102,7 +102,12 @@ public final class BanePreset {
                 break;
             }
         }
-        BaneConfig.swordPact = true;
+        // 【2026-10-21】预设必须可逆：研究档关掉“万能工具/越界广播/剑契”，
+        //   切回实战/护盾/极限时恢复；否则研究档会污染下一次 A/B，或反过来留着一个不完整的实战档。
+        BaneConfig.swordOmniTool = preset != RESEARCH;
+        BaneConfig.swordSwingBroadcast = preset != RESEARCH;
+        BaneConfig.swordPact = preset != RESEARCH;
+        BaneConfig.swordStall = preset != RESEARCH;
         try {
             BaneConfig.save();
         } catch (Throwable ignored) {

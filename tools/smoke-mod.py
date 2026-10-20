@@ -1038,10 +1038,12 @@ check('S96 首屏总闸（六组元开关 + 四套预设）',
 # ================= 2026-10-20 世界健康 canary =================
 _wh5 = code_only(src(os.path.join(mod, 'core/WorldHealthCanary.java')))
 _ep5 = code_only(src(os.path.join(mod, 'core/EntityPurge.java')))
-check('S97 世界健康 canary（区块/实体表/连接，异常写安全模式标记）',
+check('S97 世界健康 canary（区块/实体表/连接，默认只写报告）',
       'WorldHealthCanary.tick' in _ep5 and 'SafeMode.MARKER' in _wh5
-      and 'getChunkNow(cx, cz)' in _wh5 and 'getEntities().get(sp.getUUID())' in _wh5,
-      'canary 没接/没检查关键三项')
+      and 'getChunkNow(cx, cz)' in _wh5 and 'getEntities().get(sp.getUUID())' in _wh5
+      and 'terminalbane-world-health.txt' in _wh5 and 'worldHealthAutoSafeMode' in _wh5
+      and 'writeReport' in _wh5,
+      'canary 没接/没检查关键三项/没走报告模式')
 
 # ================= 2026-10-20 A1 计量 =================
 _ar5 = code_only(src(os.path.join(mod, 'core/AttackRetry.java')))
@@ -1086,6 +1088,27 @@ check('S102 区块自愈非阻塞 + 生命周期清理',
       and 'forgetDimension' in _ct5
       and 'updatePlayerStatus(true)' in _ct5,
       '仍在用阻塞式 getChunk 或 49 区块直发/缺维度清理')
+
+# ================= 2026-10-21 研究档基线 / canary 报告 / A1 三态 =================
+_bs6 = code_only(src(os.path.join(mod, 'item/BaneSwordItem.java')))
+_bp6 = code_only(src(os.path.join(mod, 'core/BanePreset.java')))
+check('S103 研究档 = 普通剑基线（挖掘/正确工具/创造破坏都还原）',
+      'BaneConfig.safeMode || BaneConfig.labMode' in _bs6
+      and 'swordOmniTool = preset != RESEARCH' in _bp6
+      and 'swordSwingBroadcast = preset != RESEARCH' in _bp6
+      and 'swordStall = preset != RESEARCH' in _bp6,
+      '研究档仍保留 1000 挖掘速度/万能工具/越界广播')
+
+check('S104 canary 默认只报告，自动安全模式需显式开',
+      'writeReport' in _wh5 and 'terminalbane-world-health.txt' in _wh5
+      and 'worldHealthAutoSafeMode' in _wh5 and 'if (auto)' in _wh5,
+      'world health 仍无条件写安全模式 marker')
+
+check('S105 A1 三态（击杀/打伤未杀/完全无效）',
+      'enum Outcome' in _bc5 and 'outcome == Outcome.KILLED' in _bc5
+      and 'AttackRetry.noteDamaged()' in _bc5
+      and 'DAMAGE_ONLY' in _ar5 and 'noteDamaged' in _ar5,
+      'A1 仍把“打伤”当成功/没有三态记账')
 
 print('【S9】本局 Mixin 注入失败计数（需要设备日志）')
 log = os.path.join(root, '运行取证/game-now.log')

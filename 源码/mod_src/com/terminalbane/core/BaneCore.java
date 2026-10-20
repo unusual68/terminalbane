@@ -42,6 +42,28 @@ public final class BaneCore {
     /** 上一次单点处决的连锁数（给武器播报用）。 */
     private static final ThreadLocal<Integer> LAST_CHAIN = ThreadLocal.withInitial(() -> 0);
 
+    /** 【2026-10-21 · A1 三态】一次处决的最终结果：击杀 / 只打伤 / 完全无效。 */
+    public enum Outcome { KILLED, DAMAGED, NO_EFFECT }
+
+    /** 上一次单点处决的三态结果（给 A1 记账与诊断用）。 */
+    private static final ThreadLocal<Outcome> LAST_OUTCOME =
+            ThreadLocal.withInitial(() -> Outcome.NO_EFFECT);
+
+    /** 取上一次处决的三态结果（取完归零）。 */
+    public static Outcome consumeLastOutcome() {
+        Outcome o = LAST_OUTCOME.get();
+        LAST_OUTCOME.set(Outcome.NO_EFFECT);
+        return o;
+    }
+
+    /** 三态判据：removed ⇒ 已击杀；只 hurt ⇒ 打伤未杀；否则完全无效。 */
+    public static Outcome classify(boolean hurt, boolean removed) {
+        if (removed) {
+            return Outcome.KILLED;
+        }
+        return hurt ? Outcome.DAMAGED : Outcome.NO_EFFECT;
+    }
+
     /** 「不死必杀」追杀名单（弱引用；被处决没死透的目标 → 持续补刀）。 */
     private static final java.util.Map<Entity, long[]> PURSUIT =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -162,6 +184,7 @@ public final class BaneCore {
      * @return 是否成功（打出伤害或强制移除）
      */
     public static boolean execute(Entity target, Player attacker) {
+        LAST_OUTCOME.set(Outcome.NO_EFFECT);
         if (target == null || target == attacker) {
             return false;
         }
@@ -483,19 +506,26 @@ public final class BaneCore {
             chain = chainSlay(target.level(), target, attacker);
         }
         LAST_CHAIN.set(chain);
-        // 【A1】结果记账：成功清零，失败累计（驱动下一刀的预置总攻）
-        if (hurt || removed) {
+        // 【A1 · 2026-10-21】三态记账：KILLED 才算成功；DAMAGED 也算“这一刀没杀死”，
+        //   必须继续累计失败并在下一刀换招（旧版把“打伤”当成功 ⇒ 永远不触发预置总攻）。
+        Outcome outcome = classify(hurt, removed);
+        LAST_OUTCOME.set(outcome);
+        if (outcome == Outcome.KILLED) {
             AttackRetry.noteSuccess(target);
         } else {
             AttackRetry.noteFailure(target);
         }
+        if (outcome == Outcome.DAMAGED) {
+            AttackRetry.noteDamaged();
+        }
         // 【A1 · 2026-10-20】预置总攻的成败/耗时也要记账（连续 3 次失败 ⇒ 暂停该类 60 秒）。
+        //   只有 KILLED 才算预置成功；打伤未杀 = 失败，继续换招。
         if (preempted) {
             double preemptMs = (System.nanoTime() - preemptStartNanos) / 1_000_000.0D;
-            AttackRetry.notePreemptResult(target, hurt || removed, preemptMs);
+            AttackRetry.notePreemptResult(target, outcome == Outcome.KILLED, preemptMs);
         }
         trace.finish(hurt, removed);
-        return hurt || removed;
+        return outcome != Outcome.NO_EFFECT;
     }
 
     /** 无穷湮灭：处决一个目标后，自动波及半径内的其他敌人（最多 16 个）。 */

@@ -713,6 +713,10 @@ public class BaneSwordItem extends SwordItem {
      */
     @Override
     public float getDestroySpeed(ItemStack stack, BlockState state) {
+        // 【2026-10-21】研究档/安全模式必须是“普通剑”基线：不能还有 1000 挖掘速度。
+        if (BaneConfig.safeMode || BaneConfig.labMode) {
+            return super.getDestroySpeed(stack, state);
+        }
         if (BaneConfig.swordOmniTool) {
             if (!OMNI_LOGGED164) {
                 OMNI_LOGGED164 = true;
@@ -726,6 +730,9 @@ public class BaneSwordItem extends SwordItem {
     /** 【第32轮修101】剑 = 万能正确工具：任何方块都"掉"（不只是蜘蛛网/植物）。 */
     @Override
     public boolean isCorrectToolForDrops(BlockState state) {
+        if (BaneConfig.safeMode || BaneConfig.labMode) {
+            return super.isCorrectToolForDrops(state);
+        }
         return BaneConfig.swordOmniTool || super.isCorrectToolForDrops(state);
     }
     /**
@@ -736,6 +743,9 @@ public class BaneSwordItem extends SwordItem {
     @Override
     public boolean canAttackBlock(BlockState state, net.minecraft.world.level.Level level,
                                   net.minecraft.core.BlockPos pos, net.minecraft.world.entity.player.Player player) {
+        if (BaneConfig.safeMode || BaneConfig.labMode) {
+            return super.canAttackBlock(state, level, pos, player);
+        }
         return BaneConfig.swordOmniTool || super.canAttackBlock(state, level, pos, player);
     }
 

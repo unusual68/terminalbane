@@ -25,8 +25,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ol>
  *
  * <p>连续 3 次（约 15 秒）失败 ⇒ 记一条 [世界健康] 告警，并写
- * {@code /storage/emulated/0/FCL/terminalbane-safemode.txt}（**下一次启动**两侧都进安全模式）。
- * 当前局不强制改档：避免把“登录前 1 秒的瞬态”误判成永久故障；玩家可以从告警/HUD 看到异常。
+ * {@code /storage/emulated/0/FCL/terminalbane-world-health.txt} 报告。
+ * <b>默认只报告、不自动降级</b>：避免把“登录前 1 秒的瞬态”误判成永久故障。
+ * 需要自动写安全模式 marker 时，显式加 JVM 参数
+ * {@code -Dterminalbane.worldHealthAutoSafeMode=1}；marker 仍由 {@link SafeMode} 统一读取。
  *
  * <p>为什么有用：这次“看不见方块/走不动”的事故里，服务端/客户端已经坏了，但没有任何一处
  * 主动说“世界健康异常”；只能靠人翻日志。canary 把这条变成一进世界就能看见的断言。
@@ -37,6 +39,9 @@ public final class WorldHealthCanary {
     private static final int FAIL_THRESHOLD = 3;
     private static final int CHECK_EVERY_TICKS = 100;
     private static final String MARKER = SafeMode.MARKER;
+    /** 默认只报告；只有显式系统属性才自动写 marker。 */
+    private static final String REPORT = "/storage/emulated/0/FCL/terminalbane-world-health.txt";
+    private static final String AUTO_SAFE_PROP = "terminalbane.worldHealthAutoSafeMode";
 
     /** 维度:UUID → [连续失败次数, 最近检查ms, 已告警(1/0)]。 */
     private static final Map<String, long[]> STATE = new ConcurrentHashMap<>();
@@ -96,6 +101,8 @@ public final class WorldHealthCanary {
         if (ok) {
             st[0] = 0L;
             st[1] = now;
+            // 恢复后重新武装：再次异常时应该能再写一份报告（旧版 st[2] 永久为 1）。
+            st[2] = 0L;
             BAD.remove(key);
             return;
         }
@@ -104,15 +111,48 @@ public final class WorldHealthCanary {
         if (st[0] >= FAIL_THRESHOLD && st[2] == 0L) {
             st[2] = 1L;
             BAD.add(key);
-            LOG.warn("[世界健康] 连续 {} 次异常：{} @ {}（{}）⇒ 已写安全模式标记，下次启动两侧进安全模式",
-                    st[0], sp.getName().getString(), sp.blockPosition(), why);
+            boolean auto = autoSafeMode();
+            LOG.warn("[世界健康] 连续 {} 次异常：{} @ {}（{}）⇒ 已写 {}；自动安全模式={}",
+                    st[0], sp.getName().getString(), sp.blockPosition(), why, REPORT, auto ? "开" : "关（默认）");
             GuardEvents.reportThrottled("worldHealth:" + key,
-                    "[世界健康] 世界追踪异常（" + why + "）⇒ 已写安全模式标记；"
-                            + "本局可继续，但下次启动会进安全模式。请把 [诊断]/agent 日志发我。");
-            writeMarker(why);
+                    "[世界健康] 世界追踪异常（" + why + "）⇒ 已写报告 terminalbane-world-health.txt；"
+                            + (auto ? "下次启动会进安全模式。" : "默认只报告，不自动降级。")
+                            + "如仍异常，请把 [诊断]/agent 日志发我。");
+            writeReport(why);
+            if (auto) {
+                writeMarker(why);
+            }
         }
         if (STATE.size() > 256) {
             STATE.entrySet().removeIf(e -> now - e.getValue()[1] > 120_000L);
+        }
+    }
+
+    /** 是否显式允许“异常时自动写安全模式 marker”（默认关）。 */
+    private static boolean autoSafeMode() {
+        try {
+            return "1".equals(System.getProperty(AUTO_SAFE_PROP, "0"));
+        } catch (Throwable ignored) {
+            /* 允许：受限环境读不到属性时按“只报告”处理 */
+            return false;
+        }
+    }
+
+    /** 写“世界健康报告”（默认行为，覆盖上一次报告；不改任何开关）。 */
+    private static void writeReport(String why) {
+        try {
+            Path p = Paths.get(REPORT);
+            String ts = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+                    .format(new java.util.Date());
+            String body = "时间=" + ts + "\n"
+                    + "原因=" + why + "\n"
+                    + "自动安全模式=" + (autoSafeMode() ? "开" : "关") + "\n"
+                    + "说明=默认只报告；需要自动写 marker 时加 -Dterminalbane.worldHealthAutoSafeMode=1。\n"
+                    + "删除本文件即清除报告。\n";
+            Files.write(p, body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            LOG.warn("[世界健康] 已写报告：{}", REPORT);
+        } catch (Throwable t) {
+            LOG.warn("[世界健康] 写报告失败（不影响当前局）：{}", t.toString());
         }
     }
 
@@ -120,7 +160,9 @@ public final class WorldHealthCanary {
         try {
             Path p = Paths.get(MARKER);
             if (!Files.exists(p)) {
-                Files.write(p, ("由 WorldHealthCanary 自动生成，时间=" + TrustedClock.monoMillis()
+                String ts = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+                        .format(new java.util.Date());
+                Files.write(p, ("由 WorldHealthCanary 生成（仅当 -Dterminalbane.worldHealthAutoSafeMode=1），时间=" + ts
                         + "；原因=" + why + "\n删除本文件即退出安全模式。\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 LOG.warn("[世界健康] 已写安全模式标记：{}", MARKER);
             }
