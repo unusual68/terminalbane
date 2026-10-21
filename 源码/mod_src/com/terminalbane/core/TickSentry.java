@@ -62,6 +62,11 @@ public final class TickSentry {
                             if (b == 0L) {
                                 continue; // 还没进过世界
                             }
+                            if (ClientPause.paused()) {
+                                // 单机开菜单/暂停：服务端 tick 本来就会停，不能算停摆
+                                lastBeat = TrustedClock.monoMillis();
+                                continue;
+                            }
                             long gap = TrustedClock.monoMillis() - b;
                             if (gap > STALL_MS) {
                                 STALLS.incrementAndGet();

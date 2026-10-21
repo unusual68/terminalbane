@@ -53,6 +53,14 @@ public final class ChainMatrix {
             lastMs = now;
             ROUNDS.incrementAndGet();
 
+            if (ClientPause.paused()) {
+                // 单机暂停：客户端链/服务端 tick 都不推进，先重置基准，恢复后不误报
+                serverTickStamp = now;
+                serverPatrolStamp = now;
+                clientStamp = now;
+                return;
+            }
+
             long st = GuardTicker.lastTickMs;
             long sp = WipeSentinel.ROUNDS.get();
             long cl = ClientHalf.ROUNDS.get();

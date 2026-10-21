@@ -1,5 +1,11 @@
 # Changelog
 
+## CR74 — 2026-10-21
+
+- 新增 `ClientPause`：单机暂停时 `TickSentry` / `ChainMatrix` 不再误报“服务端停摆/客户端链停摆”。
+- 实机 threaddump 复核：12:55 告警是暂停误报，不是死锁。
+- 装机 CR74（mod `92ac9a29…`）。
+
 ## CR73 — 2026-10-21
 
 - 迁移提示进聊天栏（一次性 `consumeMigrationNote()`）。
