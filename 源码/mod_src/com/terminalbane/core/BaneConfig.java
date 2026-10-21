@@ -57,6 +57,13 @@ public final class BaneConfig {
         return lastMigrationNote;
     }
 
+    /** 取一次就清空：进世界只提示一次，不在每次重进时刷屏。 */
+    public static String consumeMigrationNote() {
+        String n = lastMigrationNote;
+        lastMigrationNote = "";
+        return n;
+    }
+
     /** 【第32轮修242 a6】第三方渲染回调审计（枚举总线监听表，点名"假模型可藏在这里"的第三方渲染监听）。 */
     public static boolean renderAudit = true;
     /** 【第32轮修242 a6】一键禁用：审计到第三方渲染回调直接 unregister（默认关——先审计看名单再开）。 */

@@ -761,23 +761,16 @@ public final class BaneBytecodeGuard {
         return null;
     }
 
-    /** 第31轮修9：通用客户端状态行（替代原 TerminalRepair.quickVitals）。 */
+    /** 第31轮修9：通用客户端状态行；【CR73】改反射到 client/ClientDiag，core 不再符号引用 Minecraft。 */
     private static String quickClientInfo() {
         try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc == null) {
-                return "(无 Minecraft 实例)";
+            if (net.minecraftforge.fml.loading.FMLEnvironment.dist
+                    != net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                return "(仅客户端)";
             }
-            StringBuilder b = new StringBuilder();
-            b.append("level=").append(mc.level == null ? "null" : "OK");
-            if (mc.player != null) {
-                b.append(" 玩家=").append((int) mc.player.getX()).append(',')
-                        .append((int) mc.player.getY()).append(',')
-                        .append((int) mc.player.getZ());
-            } else {
-                b.append(" 玩家=null");
-            }
-            return b.toString();
+            Class<?> c = Class.forName("com.terminalbane.client.ClientDiag", false,
+                    BaneBytecodeGuard.class.getClassLoader());
+            return String.valueOf(c.getMethod("quickClientInfo").invoke(null));
         } catch (Throwable t) {
             return "(读取失败 " + t.getClass().getSimpleName() + ")";
         }

@@ -1,6 +1,5 @@
 package com.terminalbane.core;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -70,15 +69,8 @@ public final class WipeSentinel {
                 }
             } catch (Throwable ignored) {
             }
-            // 客户端
-            int c = 0;
-            try {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc != null && mc.level != null) {
-                    c = mc.level.entitiesForRendering() == null ? 0 : countIterable(mc.level.entitiesForRendering());
-                }
-            } catch (Throwable ignored) {
-            }
+            // 客户端（反射；专用服不加载 client 类）
+            int c = countClientEntities();
             if (s > 0) {
                 LAST_SERVER.set(s);
             }
@@ -108,6 +100,35 @@ public final class WipeSentinel {
             return count; // 重置高水位，避免连续报警
         }
         return nextHi;
+    }
+
+    /** 客户端可见实体数；专用服直接 0（反射，避免 core 类符号引用 Minecraft）。 */
+    private static int countClientEntities() {
+        try {
+            if (net.minecraftforge.fml.loading.FMLEnvironment.dist
+                    != net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                return 0;
+            }
+            Class<?> mcClass = Class.forName("net.minecraft.client.Minecraft", false,
+                    WipeSentinel.class.getClassLoader());
+            Object mc = mcClass.getMethod("getInstance").invoke(null);
+            if (mc == null) {
+                return 0;
+            }
+            Object level = mcClass.getField("level").get(mc);
+            if (level == null) {
+                return 0;
+            }
+            Object iterable = level.getClass().getMethod("entitiesForRendering").invoke(level);
+            if (!(iterable instanceof Iterable)) {
+                return 0;
+            }
+            @SuppressWarnings("unchecked")
+            Iterable<Entity> it = (Iterable<Entity>) iterable;
+            return countIterable(it);
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     private static int countIterable(Iterable<Entity> it) {

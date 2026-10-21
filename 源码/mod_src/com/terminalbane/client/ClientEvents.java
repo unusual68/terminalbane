@@ -40,6 +40,24 @@ public final class ClientEvents {
         }
     }
 
+    /** 【CR73】旧配置迁移的一次性提示：进世界后把 `[配置迁移]` 结论发到聊天栏（不靠用户翻日志）。 */
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void terminalbane$onLoggingIn(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingIn event) {
+        try {
+            String note = com.terminalbane.core.BaneConfig.consumeMigrationNote();
+            if (note == null || note.isEmpty()) {
+                return;
+            }
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc != null && mc.player != null) {
+                mc.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("[TerminalBane] " + note), false);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：聊天栏提示失败不影响进世界 */
+        }
+    }
+
 
     private ClientEvents() {
     }

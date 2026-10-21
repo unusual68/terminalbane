@@ -1,5 +1,12 @@
 # Changelog
 
+## CR73 — 2026-10-21
+
+- 迁移提示进聊天栏（一次性 `consumeMigrationNote()`）。
+- `WipeSentinel` 客户端计数改反射 + dist 门控；`BaneBytecodeGuard.quickClientInfo` 拆到 `client/ClientDiag`。
+- 实机复核 CR72：`[配置迁移]` 执行、自检 75/75、无崩溃；残留 section 警告/链停摆。
+- 装机 CR73（mod `fbb5e3c7…`）。
+
 ## CR72 — 2026-10-21
 
 - 配置版本 `configVersion=2` + 旧上帝档自动迁移（护盾/20/16-64-64/护盾 80/档位 1/地板关），写盘留 `.bak`。
