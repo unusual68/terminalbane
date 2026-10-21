@@ -63,7 +63,7 @@ public final class ChainMatrix {
 
             long st = GuardTicker.lastTickMs;
             long sp = WipeSentinel.ROUNDS.get();
-            long cl = ClientHalf.ROUNDS.get();
+            long cl = ClientReflect.clientHalfRounds();
 
             if (st != prevServerTick) {
                 prevServerTick = st;

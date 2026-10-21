@@ -53,10 +53,10 @@ public final class MethodSentinel {
             probe("MixinPresence.line", MixinPresence.line(), null);
             probe("NativeProbe.line", NativeProbe.line(), null);
             probe("WipeSentinel.line", WipeSentinel.line(), null);
-            probe("ChunkIdentityGuard.line", ChunkIdentityGuard.line(), null);
+            probe("ChunkIdentityGuard.line", ClientReflect.clientLine("com.terminalbane.core.ChunkIdentityGuard"), null);
             probe("HeldWeaponReport.line", HeldWeaponReport.line(), null);
             probe("TypePurge.line", TypePurge.line(), null);
-            probe("ClientHalf.line", ClientHalf.line(), null);
+            probe("ClientHalf.line", ClientReflect.clientLine("com.terminalbane.core.ClientHalf"), null);
             // 副作用探针（低频）
             if (now - lastSaveMs > SAVE_INTERVAL_MS) {
                 lastSaveMs = now;

@@ -319,24 +319,8 @@ public final class TypePurge {
             if (TYPE_SWEEP.isEmpty()) {
                 return;
             }
-            net.minecraft.client.Minecraft mc = null;
-            try {
-                mc = net.minecraft.client.Minecraft.getInstance();
-            } catch (Throwable ignored) {
-            }
-            if (mc == null) {
-                return;
-            }
-            net.minecraft.client.multiplayer.ClientLevel cl = null;
-            try {
-                cl = mc.level;
-            } catch (Throwable ignored) {
-            }
-            if (cl == null) {
-                return;
-            }
             int done = 0;
-            for (Entity e : StoragePurger.copyAll(cl.entitiesForRendering())) { // 【修452】客户端可枚举 API
+            for (Entity e : StoragePurger.copyAll(ClientReflect.clientEntities())) { // 【CR75】反射取客户端实体表
                 if (done >= TYPE_SWEEP_PER_PASS) {
                     break;
                 }

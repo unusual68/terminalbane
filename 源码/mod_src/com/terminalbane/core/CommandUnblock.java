@@ -211,15 +211,9 @@ public final class CommandUnblock {
             // 【修626-CA】补 @e：/kill @e、/clear @e 一样会作用到我们身上（此前漏了 ✗）
             boolean targeted = low.contains("@a") || low.contains("@p") || low.contains("@s")
                     || low.contains("@r") || low.contains("@e") || low.contains("player") || low.contains("玩家");
-            try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null && mc.player != null) {
-                    String nm = mc.player.getGameProfile().getName();
-                    if (nm != null && nm.length() >= 3 && low.contains(nm.toLowerCase(java.util.Locale.ROOT))) {
-                        targeted = true;
-                    }
-                }
-            } catch (Throwable ignored) {
+            String nm = ClientReflect.playerName();
+            if (nm != null && nm.length() >= 3 && low.contains(nm.toLowerCase(java.util.Locale.ROOT))) {
+                targeted = true;
             }
             // execute 这类"包着的"命令：只有里面出现致命子命令才算
             if ("execute".equals(cmd)) {

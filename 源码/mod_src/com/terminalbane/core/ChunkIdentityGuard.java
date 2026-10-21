@@ -1,7 +1,5 @@
 package com.terminalbane.core;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -83,25 +81,23 @@ public final class ChunkIdentityGuard {
                 }
             } catch (Throwable ignored) {
             }
-            // ---- 客户端半边
+            // ---- 客户端半边（拆到 client/ChunkIdentityClient，core 不再符号引用 ClientLevel）
             try {
-                Minecraft mc = Minecraft.getInstance();
-                ClientLevel cl = mc == null ? null : mc.level;
-                if (cl != null && mc.player != null) {
-                    int cx = mc.player.getBlockX() >> 4;
-                    int cz = mc.player.getBlockZ() >> 4;
-                    String key = cl.dimension().location() + ":" + cx + "," + cz;
-                    Object ch = null;
-                    try {
-                        ch = cl.getChunkSource().getChunkNow(cx, cz);
-                    } catch (Throwable ignored) {
-                    }
-                    observe("客户端", key, ch == null ? -1 : System.identityHashCode(ch), CLIENT_ID, CLIENT_MISS);
+                if (net.minecraftforge.fml.loading.FMLEnvironment.dist
+                        == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                    Class<?> c = Class.forName("com.terminalbane.client.ChunkIdentityClient", false,
+                            ChunkIdentityGuard.class.getClassLoader());
+                    c.getMethod("tick").invoke(null);
                 }
             } catch (Throwable ignored) {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 客户端半边（client 包）回填观察值。 */
+    public static void noteClient(String key, int id) {
+        observe("客户端", key, id, CLIENT_ID, CLIENT_MISS);
     }
 
     private static void observe(String side, String key, int id, Map<String, Integer> ids, Map<String, Integer> miss) {

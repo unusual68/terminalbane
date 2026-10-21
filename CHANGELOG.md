@@ -1,5 +1,12 @@
 # Changelog
 
+## CR76 — 2026-10-21
+
+- 新增 `ClientReflect` 反射桥；`TypePurge` / `WardenKeeper` / `CommandUnblock` / `AgentSilenceWatch` /
+  `LagLedger` 不再符号引用 client 类；`ChunkIdentityGuard` 客户端半边拆到 `client/ChunkIdentityClient`。
+- GameTest 8/8，**全程零 RuntimeDistCleaner**。
+- 装机 CR76（mod `bb0810f1…`）。
+
 ## CR74 — 2026-10-21
 
 - 新增 `ClientPause`：单机暂停时 `TickSentry` / `ChainMatrix` 不再误报“服务端停摆/客户端链停摆”。

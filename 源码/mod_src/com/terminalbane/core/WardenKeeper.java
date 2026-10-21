@@ -183,9 +183,7 @@ public final class WardenKeeper {
             Set<Integer> ids = new HashSet<Integer>();
             int total = 0;
             try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null && mc.level != null) {
-                    for (Entity e : mc.level.entitiesForRendering()) {
+                for (Entity e : ClientReflect.clientEntities()) {
                         if (e == null) {
                             continue;
                         }
@@ -201,7 +199,6 @@ public final class WardenKeeper {
                             seen.add(e.getUUID());
                         }
                     }
-                }
             } catch (Throwable ignored) {
             }
             CLIENT_IDS = ids;
@@ -668,21 +665,21 @@ public final class WardenKeeper {
     /** 【修621c】客户端探针：`渲染表` / `实体 id 表`（ClientLevel 的 Int2ObjectMap）/ `sections`（分区数）。 */
     private static String probeClient() {
         try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc == null || mc.level == null) {
+            Object level = ClientReflect.level();
+            if (level == null) {
                 return "-";
             }
             StringBuilder sb = new StringBuilder("渲染表=");
             sb.append(CLIENT_TOTAL);
             try {
-                for (Class<?> c = mc.level.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Class<?> c = level.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                     for (java.lang.reflect.Field f : c.getDeclaredFields()) {
                         if (!it.unimi.dsi.fastutil.ints.Int2ObjectMap.class.isAssignableFrom(f.getType())) {
                             continue;
                         }
                         try {
                             f.setAccessible(true);
-                            Object v = f.get(mc.level);
+                            Object v = f.get(level);
                             if (v instanceof it.unimi.dsi.fastutil.ints.Int2ObjectMap<?> m) {
                                 sb.append("/实体id表=").append(m.size());
                             }
@@ -693,7 +690,7 @@ public final class WardenKeeper {
             } catch (Throwable ignored) {
             }
             try {
-                Object storage = fieldOfTypeName(mc.level, "EntitySectionManager");
+                Object storage = fieldOfTypeName(level, "EntitySectionManager");
                 Object sect = storage == null ? null : fieldOfTypeName(storage, "EntitySectionStorage");
                 Object map = sect == null ? null : fieldOfTypeName(sect, "Long2ObjectMap");
                 if (map instanceof it.unimi.dsi.fastutil.longs.Long2ObjectMap<?> lm) {

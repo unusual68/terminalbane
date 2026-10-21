@@ -133,13 +133,8 @@ public final class AgentSilenceWatch {
                 //     · 这种停摆是**类加载/变换风暴期的必然现象**（心跳线程被 CPU/GC 挤饿），不是"冻住"；
                 //     · resume 在 JDK17 基本不可用，重启线程也治不了饥饿 ⇒ **无收益、反而在关键期添负载**。
                 //   故：只有"已经在世界里"（mc.level != null）才动手；加载/标题界面前只记归因。
-                boolean inWorld = false;
-                try {
-                    net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                    inWorld = mc != null && mc.level != null;
-                } catch (Throwable ignored) {
-                    /* 允许：取不到就当"不在世界里"（加载期只归因，最保守） */
-                }
+                // 【CR75】反射桥：core 不再符号引用 Minecraft
+                boolean inWorld = ClientReflect.inWorld();
                 if (inWorld) {
                     // 【修484 · 车21】判出"冻住"就**动手**：resume（多数不可用）+ 请 agent 侧重启关键线程
                     action = rescueOurThreads();

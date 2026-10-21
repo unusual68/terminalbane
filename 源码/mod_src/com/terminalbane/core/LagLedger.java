@@ -150,8 +150,7 @@ public final class LagLedger {
     /** 【修626-CS11】低帧看门狗：帧率持续 <5 ⇒ 抓一次全线程栈（含 Render thread 顶部帧），每 90s 最多一次。 */
     private static void lowFpsWatch(long fps, long heapPct) {
         try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc == null || mc.level == null || fps < 0) {
+            if (ClientReflect.level() == null || fps < 0) {
                 lowSince = 0L;      // 不在世界里（加载/建世界）不算
                 return;
             }
@@ -174,7 +173,7 @@ public final class LagLedger {
             final long f0 = fps;
             final long h0 = held;
             final long hp0 = heapPct;
-            mc.execute(new Runnable() {
+            ClientReflect.execute(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -330,13 +329,15 @@ public final class LagLedger {
     /** 反射读客户端 FPS（mojmap `fps` / SRG `f_91021_`；拿不到返回 -1）。 */
     private static long readFps() {
         try {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            Object mc = ClientReflect.mc();
             if (mc == null) {
                 return -1L;
             }
+            Class<?> mcClass = Class.forName("net.minecraft.client.Minecraft", false,
+                    LagLedger.class.getClassLoader());
             for (String n : new String[]{"fps", "f_91021_"}) {
                 try {
-                    java.lang.reflect.Field f = net.minecraft.client.Minecraft.class.getDeclaredField(n);
+                    java.lang.reflect.Field f = mcClass.getDeclaredField(n);
                     f.setAccessible(true);
                     Object v = f.get(mc);
                     if (v instanceof Integer) {
@@ -412,31 +413,9 @@ public final class LagLedger {
             }
             lastClientSample = now;
             long fps = readFps();
-            int entities = -1;
-            String held = "?";
-            String gui = "-";
-            try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null) {
-                    if (mc.screen != null) {
-                        gui = mc.screen.getClass().getSimpleName();
-                    }
-                    if (mc.player != null) {
-                        held = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM
-                                .getKey(mc.player.getMainHandItem().getItem()));
-                    }
-                    if (mc.level != null) {
-                        int n = 0;
-                        for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
-                            if (e != null) {
-                                n++;
-                            }
-                        }
-                        entities = n;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
+            int entities = ClientReflect.clientEntityCount();
+            String held = ClientReflect.heldItemName();
+            String gui = ClientReflect.screenName();
             boolean low = fps >= 0L && fps < 20L;
             if (low) {
                 LOW_FPS.incrementAndGet();

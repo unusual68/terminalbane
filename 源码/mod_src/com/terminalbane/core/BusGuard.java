@@ -311,12 +311,8 @@ public final class BusGuard {
                 return;
             }
             // 暂停/加载界面误报过滤（单机开菜单时服务端 tick 会停）
-            try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null && mc.isPaused()) {
-                    return;
-                }
-            } catch (Throwable ignored) {
+            if (ClientPause.paused()) {
+                return;
             }
             // ===== 【第32轮修226】tick 心跳停**不能**推断“监听器被摘” =====
             // 实测：服务端落后 298 ticks（14.9 秒 / Can't keep up）以及**我们自己的时序删去**期间，
