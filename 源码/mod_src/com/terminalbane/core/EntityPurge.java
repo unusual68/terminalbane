@@ -414,6 +414,11 @@ public final class EntityPurge {
 
     private static void tickMoveDiag(MinecraftServer server) {
         try {
+            // 【CR72】专用服别反射 client 类：MoveDiag 会带出 Minecraft/LocalPlayer。
+            if (net.minecraftforge.fml.loading.FMLEnvironment.dist
+                    != net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                return;
+            }
             java.lang.reflect.Method m = MOVE_DIAG;
             if (m == null) {
                 Class<?> c = Class.forName("com.terminalbane.client.MoveDiag", false,

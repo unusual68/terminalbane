@@ -130,6 +130,26 @@ public final class MixinPresence {
         }
     }
 
+    /** 【2026-10-21 · CR72】配置里是否声明了某个 mixin 简单类名（GameTest/自检用；防"类能加载但根本没写进 json"）。 */
+    public static boolean isDeclared(String simpleName) {
+        try {
+            if (simpleName == null || simpleName.isEmpty()) {
+                return false;
+            }
+            String json = readConfig();
+            if (json == null) {
+                return false;
+            }
+            List<String> all = new ArrayList<String>();
+            all.addAll(array(json, "mixins"));
+            all.addAll(array(json, "clientMixins"));
+            all.addAll(array(json, "serverMixins"));
+            return all.contains(simpleName);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static String readConfig() {
         try {
             ClassLoader cl = MixinPresence.class.getClassLoader();

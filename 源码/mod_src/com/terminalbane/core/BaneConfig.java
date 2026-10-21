@@ -47,6 +47,16 @@ public final class BaneConfig {
      *  视觉层另有自己的开关：{@code fancySword} / {@code shaderLazyLoad} / {@code swordLightning}。
      *  闸门见 {@code tools/smoke-mod.py} 的 S21b（防这条边界被改回去）。 */
     public static boolean clientHooks = true;
+    /** 【2026-10-21 · CR72】**配置版本**：0/缺失 = 旧配置；2 = 当前（安全默认/迁移已完成）。 */
+    public static final int CURRENT_CONFIG_VERSION = 2;
+    public static int configVersion = CURRENT_CONFIG_VERSION;
+    /** 上次 load 时的迁移说明（给启动日志/界面看；空 = 没迁移）。 */
+    private static volatile String lastMigrationNote = "";
+
+    public static String lastMigrationNote() {
+        return lastMigrationNote;
+    }
+
     /** 【第32轮修242 a6】第三方渲染回调审计（枚举总线监听表，点名"假模型可藏在这里"的第三方渲染监听）。 */
     public static boolean renderAudit = true;
     /** 【第32轮修242 a6】一键禁用：审计到第三方渲染回调直接 unregister（默认关——先审计看名单再开）。 */
@@ -1318,7 +1328,58 @@ public final class BaneConfig {
         } catch (Throwable ignored) {
         }
     
+        // 【2026-10-21 · CR72】配置版本 + 旧上帝档迁移：
+        //   旧配置没有 configVersion，且五个键刚好是旧默认（0/999/64/128/256）⇒ 一次性切到实战档并落盘。
+        //   不是这组旧默认的自定义配置**不改值**，只补版本号；下次 save 时写入。
+        int loadedVersion = readInt(properties, "configVersion", 0);
+        configVersion = loadedVersion;
+        if (loadedVersion < CURRENT_CONFIG_VERSION) {
+            try {
+                boolean migrated = applyLegacyMigrationIfNeeded();
+                if (file.isFile()) {
+                    save();
+                }
+                org.slf4j.LoggerFactory.getLogger("TerminalBane").info(
+                        "[TerminalBane] [配置迁移] {}（configVersion {} → {}）",
+                        migrated ? "旧上帝档已切到实战档" : "旧配置只补版本号，未改已有值",
+                        loadedVersion, CURRENT_CONFIG_VERSION);
+            } catch (Throwable t) {
+                org.slf4j.LoggerFactory.getLogger("TerminalBane").warn(
+                        "[TerminalBane] [配置迁移] 失败（保留内存值）：{}", t.toString());
+            }
+        }
+
         applyFxLevel();   // 【修626-BN】特效档位（-1 = 不干预）
+    }
+
+    /** 【2026-10-21 · CR72】旧上帝档识别与一次性迁移；纯内存，不落盘（由 load 决定是否 save）。
+     *  <p>识别条件必须**同时**命中旧五个默认：damageMode=0、tier=999、范围 64/128、sweep=256。
+     *  用户只要改过其中任何一个，就不算旧默认，不覆盖。
+     *  @return true = 真的迁移了；false = 只补版本号 */
+    public static boolean applyLegacyMigrationIfNeeded() {
+        boolean legacyGod = damageMode == 0
+                && swordTierDamage >= 999.0D
+                && attackRange >= 64.0D
+                && specialRange >= 128.0D
+                && sweepLimit >= 256;
+        if (!legacyGod) {
+            configVersion = CURRENT_CONFIG_VERSION;
+            return false;
+        }
+        damageMode = 1;
+        shieldPoints = 80.0D;
+        swordTierDamage = 20.0D;
+        attackRange = 16.0D;
+        specialRange = 64.0D;
+        sweepLimit = 64;
+        swordYaHoldPurgeRadius = 32.0D;
+        swordSwingBroadcastRange = 16.0D;
+        swordSwingBroadcastMax = 8;
+        counterLevel = 1;
+        counterFloorOff = true;
+        configVersion = CURRENT_CONFIG_VERSION;
+        lastMigrationNote = "检测到旧上帝档（0/999/64/128/256）⇒ 已切到实战档：护盾、伤害 20、范围 16/64/64、档位 1、地板关";
+        return true;
     }
 
     /** 【车45ET · 修610】一次性开关归位标记（落盘；防重复归位）。 */
@@ -1558,6 +1619,7 @@ public final class BaneConfig {
         properties.setProperty("refSweep", Boolean.toString(refSweep)); // 【第32轮修218】
         properties.setProperty("resourceSentry", Boolean.toString(resourceSentry)); // 【第32轮修218】
         properties.setProperty("nativeDeny", Boolean.toString(nativeDeny)); // 【第32轮修219】
+        properties.setProperty("configVersion", Integer.toString(configVersion)); // 【CR72】配置版本
         properties.setProperty("counterLevel", Integer.toString(counterLevel)); // 【修459】总档位
         properties.setProperty("kickGuard", Boolean.toString(kickGuard));
         properties.setProperty("invGuard", Boolean.toString(invGuard));

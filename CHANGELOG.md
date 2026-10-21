@@ -1,5 +1,12 @@
 # Changelog
 
+## CR72 — 2026-10-21
+
+- 配置版本 `configVersion=2` + 旧上帝档自动迁移（护盾/20/16-64-64/护盾 80/档位 1/地板关），写盘留 `.bak`。
+- GameTest 6→8：配置迁移、`ChunkLoadFreezeMixin` 声明检查。
+- `EntityPurge.tickMoveDiag` 专用服 dist 门控。
+- 装机 CR72（mod `a890f9ca…`）。
+
 ## CR71 — 2026-10-21
 
 - 默认档收紧：护盾模式、剑伤害 20、范围 16/64/64、护盾 80、档位 1、地板默认关；实战/护盾预设同步。

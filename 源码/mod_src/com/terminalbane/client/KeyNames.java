@@ -428,6 +428,7 @@ public final class KeyNames {
         EXACT.put("fakeHolderName", "假玩家·名字前缀｜默认「假·」+ 你的名字");
         EXACT.put("fakeHolderInvulnerable", "假玩家·无敌｜默认关（能被打死，方便当活靶）");
         EXACT.put("fakeHolderVisible", "假玩家·进玩家列表｜开＝客户端能看见它（默认开）");
+        EXACT.put("configVersion", "配置版本｜自动迁移旧上帝档用（2=当前）");
         EXACT.put("configGuard", "配置防回写守卫｜做实验时请关掉它（否则你改的键会被写回，结论无效）");
         EXACT.put("counterFloorOff", "档位地板·总闸｜开＝档位不再强制拉起关键防线（文件里写什么就是什么）");
         EXACT.put("puppetSwordHit", "自家剑可打傀儡｜测试/清场用（默认开）");

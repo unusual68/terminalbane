@@ -249,6 +249,68 @@ public final class CoreBehaviorGameTests {
         }
     }
 
+    /** 7) 旧上帝档配置迁移：识别 0/999/64/128/256 → 实战档，且只改这一组。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void configMigrationTurnsLegacyGodProfileIntoSafe(GameTestHelper h) {
+        final int ov = BaneConfig.configVersion, om = BaneConfig.damageMode;
+        final double ot = BaneConfig.swordTierDamage, oa = BaneConfig.attackRange;
+        final double os = BaneConfig.specialRange, op = BaneConfig.shieldPoints;
+        final int ow = BaneConfig.sweepLimit, olv = BaneConfig.counterLevel;
+        final double or = BaneConfig.swordYaHoldPurgeRadius;
+        final double obr = BaneConfig.swordSwingBroadcastRange;
+        final int obm = BaneConfig.swordSwingBroadcastMax;
+        final boolean off = BaneConfig.counterFloorOff;
+        try {
+            BaneConfig.configVersion = 0;
+            BaneConfig.damageMode = 0;
+            BaneConfig.swordTierDamage = 999.0D;
+            BaneConfig.attackRange = 64.0D;
+            BaneConfig.specialRange = 128.0D;
+            BaneConfig.sweepLimit = 256;
+            BaneConfig.shieldPoints = 240.0D;
+            BaneConfig.swordYaHoldPurgeRadius = 64.0D;
+            BaneConfig.counterLevel = 2;
+            BaneConfig.counterFloorOff = false;
+
+            boolean migrated = BaneConfig.applyLegacyMigrationIfNeeded();
+            h.assertTrue(migrated, "旧五键默认应被识别为上帝档");
+            h.assertTrue(BaneConfig.damageMode == 1, "damageMode 应=1，实际=" + BaneConfig.damageMode);
+            h.assertTrue(BaneConfig.swordTierDamage == 20.0D, "tier 应=20，实际=" + BaneConfig.swordTierDamage);
+            h.assertTrue(BaneConfig.attackRange == 16.0D, "attackRange 应=16，实际=" + BaneConfig.attackRange);
+            h.assertTrue(BaneConfig.specialRange == 64.0D, "specialRange 应=64，实际=" + BaneConfig.specialRange);
+            h.assertTrue(BaneConfig.sweepLimit == 64, "sweepLimit 应=64，实际=" + BaneConfig.sweepLimit);
+            h.assertTrue(BaneConfig.shieldPoints == 80.0D, "shieldPoints 应=80，实际=" + BaneConfig.shieldPoints);
+            h.assertTrue(BaneConfig.configVersion == BaneConfig.CURRENT_CONFIG_VERSION, "版本应升到当前");
+            h.succeed();
+        } finally {
+            BaneConfig.configVersion = ov;
+            BaneConfig.damageMode = om;
+            BaneConfig.swordTierDamage = ot;
+            BaneConfig.attackRange = oa;
+            BaneConfig.specialRange = os;
+            BaneConfig.shieldPoints = op;
+            BaneConfig.sweepLimit = ow;
+            BaneConfig.counterLevel = olv;
+            BaneConfig.swordYaHoldPurgeRadius = or;
+            BaneConfig.swordSwingBroadcastRange = obr;
+            BaneConfig.swordSwingBroadcastMax = obm;
+            BaneConfig.counterFloorOff = off;
+        }
+    }
+
+    /** 8) ChunkLoadFreezeMixin 已写进 mixins.json + 归 attack 类（原 bug 就是没声明）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void chunkFreezeMixinIsDeclared(GameTestHelper h) {
+        // 原 bug = 类存在但没写进 mixins.json ⇒ 静默不注入。这里直接查配置声明（比 handler 计数可靠：
+        // dev 环境目标方法名是 mojmap tick，生产才是 SRG，handler 计数只在生产有参考意义）。
+        h.assertTrue(com.terminalbane.core.MixinPresence.isDeclared("ChunkLoadFreezeMixin"),
+                "ChunkLoadFreezeMixin 未写进 terminalbane.mixins.json ⇒ 仍会静默不注入");
+        h.assertTrue("attack".equals(com.terminalbane.core.MixinPolicy.categoryOf("ChunkLoadFreezeMixin")),
+                "ChunkLoadFreezeMixin 应归 attack 类，实际="
+                        + com.terminalbane.core.MixinPolicy.categoryOf("ChunkLoadFreezeMixin"));
+        h.succeed();
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** 一个明确“非创造/非旁观”的 Player：只用于 InventoryGuard 的“凭空消失”分支。 */
