@@ -13,6 +13,17 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     copyIdeResources = true
+
+    // 【2026-10-21 · 评审 P1-1】六条核心行为：GameTest（headless 服务端）
+    //   运行：cd build-mod && gradle runGameTestServer
+    runs {
+        gameTestServer {
+            // ForgeGradle 6 已内置该 run 的 main/args（BootstrapLauncher +
+            // --launchTarget forgegametestserveruserdev）；这里只补命名空间与测试态。
+            property 'forge.enabledGameTestNamespaces', 'terminalbane'
+            jvmArg '-Dtb.test=1'
+        }
+    }
 }
 repositories {
     mavenCentral()
@@ -51,4 +62,11 @@ jar {
                 "MixinConfigs"          : "terminalbane.mixins.json"
         ])
     }
+}
+
+// 【2026-10-21 · 评审 P1-2】可复现构建：固定条目时间 + 稳定排序。
+//   否则同源码两次构建 md5 不同（条目时间戳/遍历顺序），"源码=jar"只能靠逐 class 手工比。
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }

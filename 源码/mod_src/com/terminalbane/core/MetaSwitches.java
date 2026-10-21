@@ -22,11 +22,14 @@ public final class MetaSwitches {
     }
 
     public static boolean combat() {
-        return BaneConfig.leftClickKill && BaneConfig.swordSweep
+        return BaneConfig.combatMaster && BaneConfig.leftClickKill && BaneConfig.swordSweep
                 && BaneConfig.chainKill && BaneConfig.deathCard;
     }
 
     public static void combat(boolean on) {
+        // 【2026-10-21 · 评审 P0-2】先落总闸：BaneCore/BaneSwordItem 的入口都检查它，
+        //   因此“攻击=关”不再只是把 4 个子键关掉、右键清场/蓄力仍在跑。
+        BaneConfig.combatMaster = on;
         BaneConfig.leftClickKill = on;
         BaneConfig.swordSweep = on;
         BaneConfig.chainKill = on;
@@ -54,7 +57,8 @@ public final class MetaSwitches {
 
     public static boolean defense() {
         return BaneConfig.defenseEnabled && BaneConfig.immuneDamage && BaneConfig.immuneDeath
-                && BaneConfig.swordRefill && BaneConfig.swordGuard && BaneConfig.swordPact;
+                && BaneConfig.swordRefill && BaneConfig.swordGuard && BaneConfig.swordPact
+                && BaneConfig.swordParry && BaneConfig.invGuard;
     }
 
     public static void defense(boolean on) {
@@ -64,16 +68,20 @@ public final class MetaSwitches {
         BaneConfig.swordRefill = on;
         BaneConfig.swordGuard = on;
         BaneConfig.swordPact = on;
+        // 【2026-10-21 · 评审 P0-2】格挡与防清包同属防御：总闸关掉时不能还留着。
+        BaneConfig.swordParry = on;
+        BaneConfig.invGuard = on;
     }
 
     public static boolean worldRepair() {
-        return BaneConfig.voidPlatformFix && BaneConfig.voidRescue && BaneConfig.voidDescent;
+        // 【2026-10-21 · 评审 P0-2】世界修复 = 补平台 + 拉回；voidDescent（持剑跳虚空）是独立的叙事开关，
+        //   不再被这个总闸连带开关（原实现关“修复”会顺手关掉“跳虚空”）。
+        return BaneConfig.voidPlatformFix && BaneConfig.voidRescue;
     }
 
     public static void worldRepair(boolean on) {
         BaneConfig.voidPlatformFix = on;
         BaneConfig.voidRescue = on;
-        BaneConfig.voidDescent = on;
     }
 
     public static boolean diagnostics() {

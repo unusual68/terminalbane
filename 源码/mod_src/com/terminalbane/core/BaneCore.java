@@ -99,6 +99,15 @@ public final class BaneCore {
      * 否则（召唤出来的"玩家人形"/假玩家：`connection == null` 或不在玩家列表）→ 当普通怪物处理。
      * 开关 {@link BaneConfig#attackFakePlayers} 关掉时一律按真玩家保护（保守）。
      */
+    /** 客户端 LocalPlayer 类；专用服拿不到（返回 null，避免 RuntimeDistCleaner）。 */
+    private static Class<?> localPlayerClassOrNull() {
+        try {
+            return Class.forName("net.minecraft.client.player.LocalPlayer", false, BaneCore.class.getClassLoader());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static boolean isRealPlayer(Entity entity) {
         try {
             if (!(entity instanceof Player)) {
@@ -128,11 +137,24 @@ public final class BaneCore {
                 }
                 return true;
             }
+            // 【2026-10-21 · 评审 P1-3】专用服没有 client 类：先按“服务端”返回，
+            //   不要让 instanceof LocalPlayer 在 DEDICATED_SERVER 上触发 RuntimeDistCleaner。
+            try {
+                if (entity.level() != null && !entity.level().isClientSide()) {
+                    return !ClassOrigin.disguised(entity.getClass().getName(), entity.getClass());
+                }
+            } catch (Throwable ignored) {
+                /* 允许：拿不到 level 时继续走下面的客户端判据 */
+            }
             // 【第32轮修241 d3】客户端侧：LocalPlayer 子类伪装（对手把假玩家塞进客户端渲染/逻辑，
             // 靠"instanceof Player"走全链豁免）。判据：不是 LocalPlayer 本体 + 来源在 mods/或可写目录 ⇒ 假。
-            if (entity instanceof net.minecraft.client.player.LocalPlayer lp) {
-                return lp.getClass() == net.minecraft.client.player.LocalPlayer.class
-                        || !ClassOrigin.disguised(lp.getClass().getName(), lp.getClass());
+            // 【2026-10-21 · 评审 P1-3】★不能写 instanceof LocalPlayer★：那会在类验证期把 client 类
+            //   拉进 DEDICATED_SERVER（GameTest 实测：inventory 测试直接 RuntimeDistCleaner）。
+            //   用 Class.forName(false) 只在客户端拿到类；拿不到就按“其它 Player 子类”处理。
+            Class<?> localPlayer = localPlayerClassOrNull();
+            if (localPlayer != null && localPlayer.isInstance(entity)) {
+                return entity.getClass() == localPlayer
+                        || !ClassOrigin.disguised(entity.getClass().getName(), entity.getClass());
             }
             // 【第32轮修241 d3】其它 Player 子类（自定义假玩家实体）：来源在 mods/或可写目录 ⇒ 假
             return !ClassOrigin.disguised(entity.getClass().getName(), entity.getClass());
@@ -194,6 +216,10 @@ public final class BaneCore {
         }
         // 【P1 · 2026-10-19 · 对照模式】剑只当普通武器：处决链整体不启动（研究档要能测“普通剑”基线）
         if (BaneConfig.labMode) {
+            return false;
+        }
+        // 【2026-10-21 · 评审 P0-2】攻击总闸关 ⇒ 处决链不启动（含追杀/连锁/预置总攻）。
+        if (!BaneConfig.combatMaster) {
             return false;
         }
         try {
@@ -564,7 +590,7 @@ public final class BaneCore {
     public static int domain(Level level, Player player, boolean includePlayers) {
         // 【审查 P1-1/P1-2】安全模式 / 客户端边界（原来 BaneSwordItem 的客户端分支会真的跑攻击链）
         if (level == null || player == null || BaneConfig.safeMode || BaneConfig.labMode
-                || level.isClientSide()) {
+                || !BaneConfig.combatMaster || level.isClientSide()) {
             return 0; // 【P1 · 对照模式】范围处决同样不启动
         }
         int count = 0;
@@ -669,7 +695,7 @@ public final class BaneCore {
     public static void tickPursuit() {
         try {
             // 【2026-10-20】安全/研究档：不追杀、不补刀（研究档要普通武器基线）。
-            if (BaneConfig.safeMode || BaneConfig.labMode) {
+            if (BaneConfig.safeMode || BaneConfig.labMode || !BaneConfig.combatMaster) {
                 return;
             }
             if (PURSUIT.isEmpty()) {

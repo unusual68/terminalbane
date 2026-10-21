@@ -47,6 +47,7 @@
     "TickFreezeMixin",
     "ServerLevelFreezeMixin",
     "SpawnFreezeMixin",
+    "ChunkLoadFreezeMixin",
     "SynchedEntityDataGuardMixin",
     "SectionRemoveGuardPersistentMixin",
     "SectionRemoveGuardTransientMixin",

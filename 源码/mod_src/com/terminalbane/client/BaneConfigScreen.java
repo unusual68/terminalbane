@@ -89,15 +89,15 @@ public class BaneConfigScreen extends Screen {
             {3, "封印", "把对手的类封成空壳、被改回就再封", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSealPage},
             {3, "全返回", "让对手的方法一律返回默认值", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildAllReturnPage},
             {3, "补课", "对已经加载的类补做封印", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildRetrofitPage},
-            // 【车45BG ·修551 / 车45EX ·修614】补全页分区：原来 agent ~144 行、mod ~230 行挤在一页 ⇒
-            //   按行数切成多页（每页 ≈20 行 ⇒ 一屏放得下、不用滑）。布尔分片按前缀分组顺序，组不跨页重排。
-            {3, "底层键①", "自动生成的底层开关（第 ① 页）——常用项在「剑/保命/反制」三个类目里", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 1)},
-            {3, "底层键②", "自动生成的底层开关（第 ② 页）——常用项在「剑/保命/反制」三个类目里", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 2)},
-            {3, "底层键③", "自动生成的底层开关（第 ③ 页）——常用项在「剑/保命/反制」三个类目里", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 3)},
-            {3, "底层键④", "自动生成的底层开关（第 ④ 页）——常用项在「剑/保命/反制」三个类目里", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 4)},
-            {3, "底层键⑤", "自动生成的底层开关（第 ⑤ 页）——常用项在「剑/保命/反制」三个类目里", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 5)},
-            {3, "底层键⑥", "自动生成的名单/规则文本（常用项不在这里）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 6)},
-            {3, "底层键⑦", "自动生成的数值参数", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentAllPart(s, 7)},
+            // 【2026-10-21】原「底层键①…⑦」是按行数切片的数字页；现在按语义分组，放在「高级」类目。
+            {7, "封印规则", "高级 · 封印与规则（按前缀自动枚举）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 0)},
+            {7, "调用点", "高级 · 调用点与类改写", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 1)},
+            {7, "线程原生", "高级 · 线程 / 原生 / 退出", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 2)},
+            {7, "观测日志", "高级 · 观测 / 日志 / 台账", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 3)},
+            {7, "性能保护", "高级 · 性能 / 预算 / 节流", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 4)},
+            {7, "其他·agent", "高级 · 未归类的 agent 开关", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentGroup(s, 5)},
+            {7, "规则文本", "高级 · 名单 / 规则文本", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentStrings(s)},
+            {7, "数值参数", "高级 · 数值参数", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentNumeric(s)},
             // ⑤ 自检（体检 → 审计 → 情报 → 系统信息）
             {4, "体检", "各项防线是否正常", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildCheckupPage},
             {4, "统计", "底层代码的统计数据", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildAuditPage},
@@ -111,19 +111,15 @@ public class BaneConfigScreen extends Screen {
             {5, "杂项(原版)", "原版杂项与特效", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildMcMiscPage},
             // 【修626-R】召唤页：列出其他模组的生物，点击就地生成
             {5, "召唤/假玩家", "召唤其他模组的生物、生成假玩家", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSpawnPage},
-            // 【车45BG ·修551 / 车45EX ·修614】mod 侧补全页分区：原来 ~230 行一页 ⇒ 切成 12 页（每页 ≈19 行）
-            {5, "设置①", "自动生成的原版/系统开关（第 ① 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 1)},
-            {5, "设置②", "自动生成的原版/系统开关（第 ② 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 2)},
-            {5, "设置③", "自动生成的原版/系统开关（第 ③ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 3)},
-            {5, "设置④", "自动生成的原版/系统开关（第 ④ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 4)},
-            {5, "设置⑤", "自动生成的原版/系统开关（第 ⑤ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 5)},
-            {5, "设置⑥", "自动生成的原版/系统开关（第 ⑥ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 6)},
-            {5, "设置⑦", "自动生成的原版/系统开关（第 ⑦ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 7)},
-            {5, "设置⑧", "自动生成的原版/系统开关（第 ⑧ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 8)},
-            {5, "设置⑨", "自动生成的原版/系统开关（第 ⑨ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 9)},
-            {5, "设置⑩", "自动生成的原版/系统开关（第 ⑩ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 10)},
-            {5, "设置⑪", "自动生成的原版/系统开关（第 ⑪ 页）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 11)},
-            {5, "设置⑫", "自动生成的数值参数", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModAllPart(s, 12)},
+            // 【2026-10-21】原「设置①…⑫」是按行数切片的数字页；现在按语义分组，放在「高级」类目。
+            {7, "剑与攻击", "高级 · 剑与攻击（按前缀自动枚举）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 0)},
+            {7, "防御保命", "高级 · 防御与保命", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 1)},
+            {7, "世界修复", "高级 · 世界与修复", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 2)},
+            {7, "对抗容器", "高级 · 对抗与容器", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 3)},
+            {7, "观测自检", "高级 · 观测与自检", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 4)},
+            {7, "界面视觉", "高级 · 界面与视觉", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 5)},
+            {7, "其他·mod", "高级 · 未归类的 mod 开关", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 6)},
+            {7, "数值阈值", "高级 · 数值与阈值", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModNumeric(s)},
             // ⑦ 视觉
             {6, "界面", "界面与剑的显示", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildVisualPage},
             {6, "模型着色", "模型与着色器效果", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildVisual2Page},
@@ -148,7 +144,7 @@ public class BaneConfigScreen extends Screen {
     private static final int PAGES = PAGE_TABLE.length;
 
     /** 【修379】7 大类（导航页签；索引与页表第一列对应）。 */
-    private static final String[] CAT_NAMES = {"剑", "保命", "反制", "底层代码", "自检", "世界", "画面"};
+    private static final String[] CAT_NAMES = {"剑", "保命", "反制", "底层代码", "自检", "世界", "画面", "高级"};
 
     /** 页片短名（由页表推导）。 */
     private static final String[] PAGE_SHORT = new String[PAGES];

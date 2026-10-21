@@ -48,8 +48,8 @@ public final class BanePreset {
                 BaneConfig.damageMode = 2;
                 BaneConfig.swordStall = true;
                 BaneConfig.leftClickKill = false;
-                BaneConfig.attackRange = 32.0D;
-                BaneConfig.swordYaHoldPurgeRadius = 64.0D;
+                BaneConfig.attackRange = 16.0D;
+                BaneConfig.swordYaHoldPurgeRadius = 32.0D;
                 BaneConfig.swordPurgeBudgetMs = 2;
                 BaneConfig.swordTierDamage = 20.0D; // 【P3】研究档：把面板拉回“普通剑”，A/B 才干净
                 break;
@@ -59,13 +59,16 @@ public final class BanePreset {
                 BaneConfig.labMode = false;
                 BaneConfig.damageMode = 1;
                 BaneConfig.leftClickKill = true;
-                BaneConfig.attackRange = 32.0D;
-                BaneConfig.swordYaHoldPurgeRadius = 64.0D;
+                BaneConfig.attackRange = 16.0D;
+                BaneConfig.specialRange = 64.0D;
+                BaneConfig.sweepLimit = 64;
+                BaneConfig.swordYaHoldPurgeRadius = 32.0D;
                 BaneConfig.swordPurgeBudgetMs = 2;
-                BaneConfig.swordSwingBroadcastRange = 32.0D;
-                BaneConfig.swordSwingBroadcastMax = 16;
-                BaneConfig.swordPactSeconds = 20.0D;
-                BaneConfig.swordTierDamage = 999.0D;
+                BaneConfig.swordSwingBroadcastRange = 16.0D;
+                BaneConfig.swordSwingBroadcastMax = 8;
+                BaneConfig.swordPactSeconds = 15.0D;
+                BaneConfig.swordTierDamage = 20.0D;
+                BaneConfig.shieldPoints = 80.0D;
                 break;
             }
             case LIMIT: {
@@ -82,23 +85,25 @@ public final class BanePreset {
                 BaneConfig.swordSwingBroadcastMax = 32;
                 BaneConfig.swordPactSeconds = 40.0D;
                 BaneConfig.swordTierDamage = 999.0D;
+                BaneConfig.shieldPoints = 240.0D;
                 break;
             }
             case COMBAT:
             default: {
-                // 实战：金身（现状）+ 收窄后的范围预算（默认值）
+                // 实战：护盾 + 收窄后的范围预算（2026-10-21 默认档也不再金身/999）
                 BaneConfig.labMode = false;
-                BaneConfig.damageMode = 0;
+                BaneConfig.damageMode = 1;
                 BaneConfig.leftClickKill = true;
-                BaneConfig.attackRange = 32.0D;
-                BaneConfig.specialRange = 128.0D;
-                BaneConfig.sweepLimit = 256;
-                BaneConfig.swordYaHoldPurgeRadius = 64.0D;
+                BaneConfig.attackRange = 16.0D;
+                BaneConfig.specialRange = 64.0D;
+                BaneConfig.sweepLimit = 64;
+                BaneConfig.swordYaHoldPurgeRadius = 32.0D;
                 BaneConfig.swordPurgeBudgetMs = 2;
-                BaneConfig.swordSwingBroadcastRange = 32.0D;
-                BaneConfig.swordSwingBroadcastMax = 16;
-                BaneConfig.swordPactSeconds = 20.0D;
-                BaneConfig.swordTierDamage = 999.0D;
+                BaneConfig.swordSwingBroadcastRange = 16.0D;
+                BaneConfig.swordSwingBroadcastMax = 8;
+                BaneConfig.swordPactSeconds = 15.0D;
+                BaneConfig.swordTierDamage = 20.0D;
+                BaneConfig.shieldPoints = 80.0D;
                 break;
             }
         }
@@ -108,6 +113,9 @@ public final class BanePreset {
         BaneConfig.swordSwingBroadcast = preset != RESEARCH;
         BaneConfig.swordPact = preset != RESEARCH;
         BaneConfig.swordStall = preset != RESEARCH;
+        // 【2026-10-21 · 评审 P0-2】预设必须能恢复攻击总闸：用户先“攻击=关”再切实战/护盾，不能被 combatMaster 卡住。
+        //   研究档仍由 labMode 统一让路，所以这里也置 true（避免预设之后“攻击开/关”显示自相矛盾）。
+        BaneConfig.combatMaster = true;
         try {
             BaneConfig.save();
         } catch (Throwable ignored) {

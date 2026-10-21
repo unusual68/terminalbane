@@ -81,9 +81,8 @@ fi
 INSTALLED=/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/mods/terminalbane-1.0.0.jar
 
 # ── 刚构建的 vs 已装机的：并排打印，一眼看出"装了没" ──────────────────────────
-# ⚠️ 本项目的 jar **不可复现**：同源两次构建字节数相同、但 md5 不同（已实测）。
-#    所以 md5 只用于确认"这份是不是已经装机的那份"；
-#    **不能**用它比对两轮构建的代码差异 —— 跨构建比对请按 class 条目逐条比（unzip -l / CRC）。
+# ✅ 本 jar 现在**可复现**（2026-10-21）：Gradle 侧 preserveFileTimestamps=false + reproducibleFileOrder=true。
+#    同源两次构建的 md5 应一致；若不同，先查"构建时源码是否真的没变"，不要再用"打包痕迹"解释过去。
 # ── 【修626-CS14】reobf 校验：产物里必须出现运行时名（SRG），出现 mojmap 名 = 发错包 ──
 if [ -f "$BUILT" ]; then
   _probe=$(unzip -p "$BUILT" com/terminalbane/TerminalBaneMod.class 2>/dev/null | tr -c '[:print:]' '\n')
@@ -111,8 +110,8 @@ if [ -f "$INSTALLED" ]; then
   if [ -f "$BUILT" ] && [ "$(md5sum "$BUILT" | awk '{print $1}')" = "$(md5sum "$INSTALLED" | awk '{print $1}')" ]; then
     echo "  ⇒ ✅ 已装机：装机文件与刚构建的 md5 相同。"
   else
-    echo "  ⇒ ⚠️ 装机文件与刚构建的 md5 不同：可能是没装机，也可能只是打包痕迹差异。"
-    echo "      本 jar 不可复现，md5 不同**不代表代码不同**；要比代码请按 class 条目逐条比。"
+    echo "  ⇒ ⚠️ 装机文件与刚构建的 md5 不同：要么没装机，要么装的是另一份源码。"
+    echo "      本 jar 已固定条目时间/顺序；先重跑一次构建，若 md5 变了再查源码。"
   fi
 else
   printf '  %-6s %s\n' '装机版' '（未检测到装机文件）'

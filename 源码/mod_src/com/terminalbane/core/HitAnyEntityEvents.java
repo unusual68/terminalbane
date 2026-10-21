@@ -27,7 +27,11 @@ public final class HitAnyEntityEvents {
     @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         try {
-            if (!BaneConfig.leftClickKill || !BaneConfig.leftClickHitAny) {
+            // 【2026-10-21 · 评审 P0-1】安全/研究档：不删实体（只记账“被模式跳过”）。
+            if (ModeGate.skip("HitAnyEntity")) {
+                return;
+            }
+            if (!BaneConfig.combatMaster || !BaneConfig.leftClickKill || !BaneConfig.leftClickHitAny) {
                 return;
             }
             Player player = event.getEntity();

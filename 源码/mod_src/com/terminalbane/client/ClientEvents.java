@@ -141,6 +141,11 @@ public final class ClientEvents {
             com.terminalbane.core.AgentSilenceWatch.tick();
         } catch (Throwable ignored) {
         }
+        // 【2026-10-21 · 评审 P0-1】安全/研究档：客户端对抗面（对象写回/选项夹取/幽灵清除/渲染保护）全部让路。
+        //   按键、世界诊断（上方）仍保留，方便在安全模式下取证；但不再改客户端状态。
+        if (com.terminalbane.core.ModeGate.skip("ClientEvents")) {
+            return;
+        }
         try {
             if (event.phase != TickEvent.Phase.END) {
                 return;

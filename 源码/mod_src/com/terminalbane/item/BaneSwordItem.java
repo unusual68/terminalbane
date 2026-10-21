@@ -122,6 +122,10 @@ public class BaneSwordItem extends SwordItem {
         if (BaneConfig.labMode || BaneConfig.safeMode) {
             return true;
         }
+        // 【2026-10-21 · 评审 P0-2】攻击总闸关 ⇒ 只走原版伤害。
+        if (!BaneConfig.combatMaster) {
+            return true;
+        }
         BaneCore.hitBolts(target); // 【第31轮修71】命中即劈彩色闪电（仿 ArcaneVortex）
         BaneCore.execute(target, attacker instanceof Player player ? player : null);
         // 暴击表现（击退 0.8 + 上抛 0.2 + 20 粒子 + 暴击音效）
@@ -141,6 +145,10 @@ public class BaneSwordItem extends SwordItem {
         // 【P1 · 对照模式】交回原版命中与伤害（return false = 不消费这次左键）
         // 【2026-10-20】安全模式同样交回原版：零干预。
         if (BaneConfig.labMode || BaneConfig.safeMode) {
+            return false;
+        }
+        // 【2026-10-21 · 评审 P0-2】攻击总闸关 ⇒ 交回原版左键。
+        if (!BaneConfig.combatMaster) {
             return false;
         }
         // 【P1 · 2026-10-19】★全返回开关已移出战斗键位★
@@ -212,6 +220,9 @@ public class BaneSwordItem extends SwordItem {
             if (BaneConfig.safeMode || BaneConfig.labMode) {
                 return super.onEntitySwing(stack, entity);
             }
+            if (!BaneConfig.combatMaster) {
+                return super.onEntitySwing(stack, entity);
+            }
             if (BaneConfig.swordSwingBroadcast
                     && entity instanceof net.minecraft.client.player.LocalPlayer
                     && entity.level().isClientSide()) {
@@ -275,6 +286,10 @@ public class BaneSwordItem extends SwordItem {
         super.releaseUsing(stack, level, entity, timeLeft);
         // 【2026-10-20】安全/研究档：不走任何自定义释放逻辑（清场/时序删去/边界拆解都关）。
         if (BaneConfig.safeMode || BaneConfig.labMode) {
+            return;
+        }
+        // 【2026-10-21 · 评审 P0-2】攻击总闸关 ⇒ 不发动任何自定义释放。
+        if (!BaneConfig.combatMaster) {
             return;
         }
         try {
@@ -445,6 +460,9 @@ public class BaneSwordItem extends SwordItem {
         if (BaneConfig.safeMode || BaneConfig.labMode) {
             return;
         }
+        if (!BaneConfig.combatMaster) {
+            return;
+        }
         try {
             if (!BaneConfig.swordStall) {
                 return;
@@ -532,6 +550,10 @@ public class BaneSwordItem extends SwordItem {
         // 【2026-10-20】安全/研究档：右键清场（掉落物/方块实体/第三方实体）与蓄力全部关掉，
         //   否则 safeMode 仍会拆世界、研究档 A/B 仍被清场污染。
         if (BaneConfig.safeMode || BaneConfig.labMode) {
+            return InteractionResultHolder.pass(stack);
+        }
+        // 【2026-10-21 · 评审 P0-2】攻击总闸关 ⇒ 右键不拆世界、不蓄力、不斩杀。
+        if (!BaneConfig.combatMaster) {
             return InteractionResultHolder.pass(stack);
         }
         if (player.getCooldowns().isOnCooldown(this)) {

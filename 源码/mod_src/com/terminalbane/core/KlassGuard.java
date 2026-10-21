@@ -109,6 +109,16 @@ public final class KlassGuard {
         }
     }
 
+    /** 【2026-10-21 · 评审 P1-3】给客户端类用的公开包装（core 类不能直接引用 client 包）。 */
+    public static void checkStrictPublic(String tag, Object obj, Class<?> vanilla, boolean autoRestore) {
+        checkStrict(tag, obj, vanilla, autoRestore);
+    }
+
+    /** 客户端 tick 的巡检计数（供自证行/诊断用）。 */
+    public static void noteSweep() {
+        SWEEPS.incrementAndGet();
+    }
+
     /** 是否为可信来源（原版 / Forge / 我方）——可信来源的类**永不还原**。 */
     private static boolean isTrusted(Class<?> c) {
         String n = c.getName();
@@ -141,48 +151,28 @@ public final class KlassGuard {
         }
     }
 
-    /** 客户端：检查本地玩家 / 本地世界对象的实际类。 */
+    /** 客户端：检查本地玩家 / 本地世界对象的实际类。
+     *  <p>【2026-10-21 · 评审 P1-3】实现搬到 {@code com.terminalbane.client.KlassGuardClient}：
+     *  core 类在 DEDICATED_SERVER 也会被加载，直接引用 {@code LocalPlayer/ClientLevel} 会让
+     *  Forge RuntimeDistCleaner 在类验证期报错（GameTest 实测）。这里只反射调用，没有 client 符号。 */
     public static void tickClient() {
         try {
             if (!BaneConfig.klassGuard) {
                 return;
             }
-            if (++counter % 20 != 0) {
-                return;
+            java.lang.reflect.Method m = CLIENT_TICK;
+            if (m == null) {
+                Class<?> c = Class.forName("com.terminalbane.client.KlassGuardClient", false,
+                        KlassGuard.class.getClassLoader());
+                m = c.getMethod("tick");
+                CLIENT_TICK = m;
             }
-            SWEEPS.incrementAndGet(); // 【车45DP · 修586】
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-            if (mc == null) {
-                return;
-            }
-            checkStrict("本地玩家", mc.player, net.minecraft.client.player.LocalPlayer.class, true);
-            checkStrict("本地世界", mc.level, net.minecraft.client.multiplayer.ClientLevel.class, true);
-            // 【车45DP · 修586】P4 扩面：Minecraft 本体 + Boss 血条（换类即换回＋点名）
-            checkStrict("Minecraft本体", mc, net.minecraft.client.Minecraft.class, true);
-            try {
-                checkStrict("Boss血条", mc.gui == null ? null : mc.gui.getBossOverlay(),
-                        net.minecraft.client.gui.components.BossHealthOverlay.class, true);
-            } catch (Throwable ignored) {
-            }
-            // 【修411】以下 4 处 = 永爱 1.1 “Forever 套装”（ForeverUtil 实证）的目标
-            // 【车45DP · 修586】GUI 期望类升级：Forge 环境 = ForgeGui（原写原版 Gui 会误报）
-            checkStrict("GUI", mc.gui, net.minecraftforge.client.gui.overlay.ForgeGui.class, true);
-            checkStrict("关卡渲染器", mc.levelRenderer,
-                    net.minecraft.client.renderer.LevelRenderer.class, true);
-            checkStrict("游戏渲染器", mc.gameRenderer,
-                    net.minecraft.client.renderer.GameRenderer.class, true);
-            checkStrict("实体渲染调度器", mc.getEntityRenderDispatcher(),
-                    net.minecraft.client.renderer.entity.EntityRenderDispatcher.class, true);
-            // 【修416】把永爱的 DeathEntityType 点位也纳入：它会对 EntityType 实例做换类指针
-            //   （ClassUtil.replaceClass(entityType, DeathEntityType.class)）⇒ 注册表条目类不再是 EntityType
-            try {
-                for (net.minecraft.world.entity.EntityType<?> t
-                        : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
-                    checkStrict("实体类型", t, net.minecraft.world.entity.EntityType.class, false);
-                }
-            } catch (Throwable ignored) {
-            }
+            m.invoke(null);
         } catch (Throwable ignored) {
+            /* 允许：专用服没有 client 类；客户端类缺失时静默跳过 */
         }
     }
+
+    /** 客户端 tick 句柄缓存（反射，避免 core 直接符号引用 client 包）。 */
+    private static volatile java.lang.reflect.Method CLIENT_TICK;
 }

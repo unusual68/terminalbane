@@ -89,7 +89,7 @@ public final class GuardPulse {
             long ack = PROBE_ACK.get();
             String stale = ackStreak > 0 ? "（⚠️ 心跳零增量 " + ackStreak + " 次）" : "";
             String[] out = new String[6];
-            out[0] = "【1/6 自证】restore=" + RESTORE.get() + " 骤变对账=" + RECON.get()
+            out[0] = "【1/6 自证】模式闸=" + ModeGate.line() + " restore=" + RESTORE.get() + " 骤变对账=" + RECON.get()
                     + " 剑槽矫正=" + SWORD_FIX.get() + " 双端对账=" + DUAL_FIX.get()
                     + " 守卫修复=" + SEAL_FIX.get() + " 补显=" + HUD_FIX.get()
                     + " 探针心跳=" + ack + stale
@@ -98,11 +98,11 @@ public final class GuardPulse {
                     + " 玩家tick=" + com.terminalbane.core.BaneGuard.TICKS.get()   // 【诊断】证明 onPlayerTick 在跑
                     + " 清掉落=" + DROP.get() + " 清球=" + ORB.get()
                     + " " + HurtLedger.line()
-                    + " " + HealthFieldProbe.line() + " " + SyncHealthPin.line() + " " + SyncSlots.line() + " " + BossBarGate.line() + " " + TracePoint.line() + " " + com.terminalbane.client.ClientDirectGate.line() + " " + AntiRecur.line() + " " + KlassGuard.line() + " " + SelfCheckSnap.line() + " " + ServerPacketGate.line() + " " + CrossSession.line() + " " + OutboundGate.line()
+                    + " " + HealthFieldProbe.line() + " " + SyncHealthPin.line() + " " + SyncSlots.line() + " " + BossBarGate.line() + " " + TracePoint.line() + " " + clientLine("com.terminalbane.client.ClientDirectGate") + " " + AntiRecur.line() + " " + KlassGuard.line() + " " + SelfCheckSnap.line() + " " + ServerPacketGate.line() + " " + CrossSession.line() + " " + OutboundGate.line()
                     + " " + ForceHurt.line() + " " + com.terminalbane.core.ArmorBreak.line() + " " + com.terminalbane.core.WardSelfCheck.line() + " "
-                    + com.terminalbane.core.WardDeathGuard.line() + " " + com.terminalbane.core.ProfileSentinel.line() + " " + com.terminalbane.core.Exterminate.line() + " " + com.terminalbane.client.CameraGuard.line() + " " + com.terminalbane.core.ArchiveWriterTrace.line() + " " + com.terminalbane.core.Qos.line() + " "
+                    + com.terminalbane.core.WardDeathGuard.line() + " " + com.terminalbane.core.ProfileSentinel.line() + " " + com.terminalbane.core.Exterminate.line() + " " + clientLine("com.terminalbane.client.CameraGuard") + " " + com.terminalbane.core.ArchiveWriterTrace.line() + " " + com.terminalbane.core.Qos.line() + " "
                     + com.terminalbane.core.DeathCard.line() + " " + com.terminalbane.core.StealthMode.line() + " "
-                    + com.terminalbane.core.HolderWard.line() + " " + com.terminalbane.core.CompanionAnchor.line() + " " + com.terminalbane.core.LagLedger.line() + " " + com.terminalbane.core.WardenKeeper.line() + " " + com.terminalbane.client.AgentBridge.line() + " " + RemovalPacket.line() + "｜" + com.terminalbane.core.ForeverBolts.line() + "｜" + com.terminalbane.core.KillFinish.line() + "｜" + com.terminalbane.core.RngHandAudit.line() + "｜" + com.terminalbane.core.Relief.line() + "｜" + com.terminalbane.core.NanFix.line() + "｜" + com.terminalbane.core.SwordNbtGuard.line() + "｜" + com.terminalbane.core.HeldWeaponReport.line() + "｜" + com.terminalbane.core.TypePurge.line() + "｜" + com.terminalbane.core.ClientHalf.line() + "｜" + com.terminalbane.core.ConfigGuard.line() + "｜" + com.terminalbane.core.CounterLevel.line() + "｜" + com.terminalbane.core.ServiceLedger.line() + "｜" + com.terminalbane.core.MixinPresence.line() + "｜" + com.terminalbane.core.WipeSentinel.line() + "｜" + com.terminalbane.core.ChunkIdentityGuard.line() + "｜" + com.terminalbane.core.MethodSentinel.line() + "｜" + com.terminalbane.core.LoadShed.line() + "｜" + com.terminalbane.core.StaticFieldSentinel.line() + "｜" + com.terminalbane.core.ChainMatrix.line() + "｜" + com.terminalbane.core.SilentDeathWatch.line() + "｜" + com.terminalbane.core.NativeProbe.line() + "｜代理驱动=" + com.terminalbane.core.GuardTicker.AGENT_DRIVEN.get()
+                    + com.terminalbane.core.HolderWard.line() + " " + com.terminalbane.core.CompanionAnchor.line() + " " + com.terminalbane.core.LagLedger.line() + " " + com.terminalbane.core.WardenKeeper.line() + " " + clientLine("com.terminalbane.client.AgentBridge") + " " + RemovalPacket.line() + "｜" + com.terminalbane.core.ForeverBolts.line() + "｜" + com.terminalbane.core.KillFinish.line() + "｜" + com.terminalbane.core.RngHandAudit.line() + "｜" + com.terminalbane.core.Relief.line() + "｜" + com.terminalbane.core.NanFix.line() + "｜" + com.terminalbane.core.SwordNbtGuard.line() + "｜" + com.terminalbane.core.HeldWeaponReport.line() + "｜" + com.terminalbane.core.TypePurge.line() + "｜" + clientLine("com.terminalbane.core.ClientHalf") + "｜" + com.terminalbane.core.ConfigGuard.line() + "｜" + com.terminalbane.core.CounterLevel.line() + "｜" + com.terminalbane.core.ServiceLedger.line() + "｜" + com.terminalbane.core.MixinPresence.line() + "｜" + com.terminalbane.core.WipeSentinel.line() + "｜" + clientLine("com.terminalbane.core.ChunkIdentityGuard") + "｜" + com.terminalbane.core.MethodSentinel.line() + "｜" + com.terminalbane.core.LoadShed.line() + "｜" + com.terminalbane.core.StaticFieldSentinel.line() + "｜" + com.terminalbane.core.ChainMatrix.line() + "｜" + com.terminalbane.core.SilentDeathWatch.line() + "｜" + com.terminalbane.core.NativeProbe.line() + "｜代理驱动=" + com.terminalbane.core.GuardTicker.AGENT_DRIVEN.get()
                     + " " + SurfaceSelfProof.line()
                     + " " + BorrowGate.line() + " " + OrbSweep.line()
                     + " ｜ " + FlapGuard.summary()
@@ -152,17 +152,37 @@ public final class GuardPulse {
             new java.util.concurrent.ConcurrentHashMap<String, java.lang.reflect.Method>();
 
     private static String clientSummary(String cls) {
+        return clientSummary(cls, "summary");
+    }
+
+    /** 【2026-10-21 · 评审 P1-3】有些客户端类只提供 line()；用反射读，避免 core 直接符号引用 client 包。 */
+    private static String clientLine(String cls) {
+        return clientSummary(cls, "line");
+    }
+
+    private static String clientSummary(String cls, String method) {
+        // 【2026-10-21 · 评审 P1-3】专用服直接返回空：不要再反射/加载 client 类，
+        //   否则 bus-probe 每秒一条 RuntimeDistCleaner（ClientLevel/LocalPlayer）。
         try {
-            java.lang.reflect.Method m = CS_M.get(cls);
+            if (net.minecraftforge.fml.loading.FMLEnvironment.dist
+                    != net.minecraftforge.api.distmarker.Dist.CLIENT) {
+                return "";
+            }
+        } catch (Throwable ignored) {
+            return "";
+        }
+        try {
+            String key = cls + "#" + method;
+            java.lang.reflect.Method m = CS_M.get(key);
             if (m == null) {
                 Class<?> c = Class.forName(cls, false, GuardPulse.class.getClassLoader());
-                m = c.getMethod("summary");
-                CS_M.put(cls, m);
+                m = c.getMethod(method);
+                CS_M.put(key, m);
             }
             Object v = m.invoke(null);
             // 【修385-W37】契约自检：类已加载成功却拿不到非 null 摘要 ⇒ 疑第三方把调用改成恒返默认值
             if (v == null) {
-                ReflectContract.nonNull(null, cls + ".summary()（类已加载但调用返 null）");
+                ReflectContract.nonNull(null, cls + "." + method + "()（类已加载但调用返 null）");
                 return "";
             }
             return String.valueOf(v);

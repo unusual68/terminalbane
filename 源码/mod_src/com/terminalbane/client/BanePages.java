@@ -2018,13 +2018,13 @@ public final class BanePages {
         host.add(new LabelOption("§7首屏只放总闸：先决定「打多狠 / 保不保命 / 修不修世界」，细节再去各页改。"
                 + "§8 所有总闸都只改已有键，随时可在对应页面细调。"));
         host.add(new CategoryOption("六组总闸（可逆）"));
-        host.add(new BooleanOption("攻击总闸", "左键处决 / 挥剑自瞄 / 无穷湮灭 / 死卡 —— 全开或全关",
+        host.add(new BooleanOption("攻击总闸", "左键处决 / 挥剑自瞄 / 无穷湮灭 / 死卡 / 右键清场 / 蓄力 —— 全开或全关",
                 com.terminalbane.core.MetaSwitches::combat, com.terminalbane.core.MetaSwitches::combat));
         host.add(new BooleanOption("大范围总闸", "64/128/256（开）↔ 16/32/64（关）",
                 com.terminalbane.core.MetaSwitches::range, com.terminalbane.core.MetaSwitches::range));
-        host.add(new BooleanOption("防御总闸", "防御总闸 / 金身 / 免死 / 补剑 / 护剑 / 剑契 —— 全开或全关",
+        host.add(new BooleanOption("防御总闸", "防御总闸 / 金身 / 免死 / 补剑 / 护剑 / 剑契 / 格挡 / 防清包 —— 全开或全关",
                 com.terminalbane.core.MetaSwitches::defense, com.terminalbane.core.MetaSwitches::defense));
-        host.add(new BooleanOption("世界修复总闸", "虚空平台 / 平台下方救援 / 持剑虚空放行",
+        host.add(new BooleanOption("世界修复总闸", "虚空平台 / 平台下方救援（持剑虚空放行是独立开关）",
                 com.terminalbane.core.MetaSwitches::worldRepair, com.terminalbane.core.MetaSwitches::worldRepair));
         host.add(new BooleanOption("观测总闸", "guardPulse / 世界读取 / 世界生成告警（只影响台账与告警）",
                 com.terminalbane.core.MetaSwitches::diagnostics, com.terminalbane.core.MetaSwitches::diagnostics));

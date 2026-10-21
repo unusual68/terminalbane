@@ -51,7 +51,7 @@ public final class SwordSweep {
     public static boolean sweepNow(ServerPlayer sp) {
         try {
             // 【2026-10-20】安全/研究档：不自动选目标、不拆边界容器；研究档要的是普通剑基线。
-            if (BaneConfig.safeMode || BaneConfig.labMode) {
+            if (BaneConfig.safeMode || BaneConfig.labMode || !BaneConfig.combatMaster) {
                 return false;
             }
             if (!BaneConfig.swordSweep || sp == null) {

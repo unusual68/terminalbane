@@ -1,0 +1,29 @@
+# Changelog
+
+## CR71 — 2026-10-21
+
+- 默认档收紧：护盾模式、剑伤害 20、范围 16/64/64、护盾 80、档位 1、地板默认关；实战/护盾预设同步。
+- `ChunkLoadFreezeMixin` 补进 `terminalbane.mixins.json`（此前静默未挂）。
+- `EntityPurge` 客户端半边拆到 `client/EntityPurgeClient`；服务端注册不再加载 client 类。
+- `GuardPulse` 专用服不再反射 client 摘要。
+- 补 `LICENSE`、`CHANGELOG`、Gradle wrapper；装机 CR71（mod `ea23c58f…`）。
+
+## CR70 — 2026-10-21
+
+- 新增 6 条 Forge GameTest：处决、持剑金身、护盾破盾、清包还原、安全模式、研究档基线。
+- 新增 CI 入口：`tools/ci.sh`、`tools/gametest.sh`、`.github/workflows/ci.yml`（self-hosted）。
+- 界面：去掉 `底层键①…⑦ / 设置①…⑫` 数字页签，新增「高级」8+8 语义页。
+- 默认档收紧：护盾模式、剑伤害 20、范围 16/64/64、护盾 80、档位 1、地板默认关。
+- 修复专用服 client 类加载：`BaneCore`（LocalPlayer 反射）、`KlassGuard`（拆出 client 半边）、
+  `InventoryGuard`（Minecraft 反射）、`EntityPurge` 幽灵渲染改为客户端手写注册。
+- 修复 `ChunkLoadFreezeMixin` 未注册（已加入 mixins.json）。
+- 文档：`docs/40`、`docs/20`、`docs/48` 第 9 节。
+
+## CR69 — 2026-10-20
+
+- 统一 ModeGate；安全/研究档全链路让路；安全/研究档不再注册 tick 监听。
+- 配置原子落盘 + 可复现 jar；handler-gate 审计。
+
+## CR66 — 2026-10-20
+
+- 独立评审与第一批修复（见 `docs/48-剑-独立评审-CR66-20261020.md`）。

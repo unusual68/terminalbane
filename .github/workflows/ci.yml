@@ -1,0 +1,18 @@
+name: terminalbane-ci
+
+# 2026-10-21 · 评审 P1-1
+# 本项目依赖 Android 容器/设备上的 Minecraft 缓存、/storage/emulated/0 与 /root/gradle-8.7，
+# 因此 GitHub 托管 runner 跑不了；请用 self-hosted runner（标签按你的设备改）。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run selfcheck + handler gate + GameTest
+        run: bash tools/ci.sh

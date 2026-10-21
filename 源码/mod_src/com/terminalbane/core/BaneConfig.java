@@ -163,9 +163,10 @@ public final class BaneConfig {
     public static boolean voidPlatformFix = true;
     /** 【第31轮修14】虚空出生平台半径（格；原版 16 → 33×33。世界生成期最多按 24 用，更大靠加载后兜底）。 */
     public static int voidPlatformRadius = 16;
-    /** 【修459 总档位】力度总闸门：0=观测 1=常规 2=强硬(默认，关键防线地板拉高) 3=锁死（再拉满一批）。
-     *  学「回响物语2.0.0」的八开关体系：**只提高、不降低**，不碰你手动关掉的普通功能开关。 */
-    public static int counterLevel = 2;
+    /** 【修459 总档位】力度总闸门：0=观测 1=常规(默认) 2=强硬 3=锁死（关键防线地板只升不降）。
+     *  学「回响物语2.0.0」的八开关体系：**只提高、不降低**，不碰你手动关掉的普通功能开关。
+     *  <p>【2026-10-21 · 默认档】默认从 2 降到 1，并把地板默认关掉；要极限请显式选「极限档」。 */
+    public static int counterLevel = 1;
     /** 【第31轮修19】「移动体检」诊断：每秒打一行 客户端/服务端 状态（定位"动不了"用；默认开，查完可关）。 */
     public static boolean moveDiag = true;
     /** 【第31轮修22】虚空救援：超平坦/虚空世界里「半空卡死 4 秒」或「掉出平台」→ 自动拉回平台面。 */
@@ -215,8 +216,8 @@ public final class BaneConfig {
     public static double reachBonus = 2.0D;
     /** 移动速度加成（+x%；0=关）。 */
     public static double speedBonus = 0.25D;
-    /** 范围斩 / 清扫单次上限。 */
-    public static int sweepLimit = 256;
+    /** 范围斩 / 清扫单次上限（默认 64；极限档显式拉到 256）。 */
+    public static int sweepLimit = 64;
     /** 不死必杀：被处决但没死透的目标 → 每 0.4 秒补刀一次、最多 8 次，直到真正从实体表消失。 */
     /** 攻击零冷却：持剑时攻击蓄力始终满格（刀刀满伤害）。 */
     public static boolean zeroCooldown = true;
@@ -368,8 +369,9 @@ public final class BaneConfig {
     // ------------------------------------------------------------------ 接管：神剑
     /** 满配附魔：剑自动补满附魔（9 种 10 级）。 */
     public static boolean swordEnchants = false; // 【第31轮修77】默认关：附魔光效会挡住剑身星空
-    /** 【P3 · 2026-10-20】剑的“面板基础伤害加成”（原写死 999）。研究档可调到 20 左右，让 A/B 能分清数值与链路。 */
-    public static double swordTierDamage = 999.0D;
+    /** 【P3 · 2026-10-20】剑的“面板基础伤害加成”（原写死 999）。
+     *  <p>【2026-10-21 · 默认档】默认 20：明显强于原版剑，但不再一刀 999；极限档显式给 999。 */
+    public static double swordTierDamage = 20.0D;
     /**
      * 【第32轮修83】**剑可以被附魔**：关掉「满配附魔」时**不再清掉**玩家自己附的魔（默认 true）。
      * <p>修77 为了不被 glint 挡住星空，把剑上的附魔一并清掉了 —— 那会导致「附魔台上附了魔，一进背包就没了」。
@@ -488,6 +490,9 @@ public final class BaneConfig {
     // ------------------------------------------------------------------ 攻击 / 防御（剑本体）
     /** 左键直接处决（onLeftClickEntity → 一刀必杀）。 */
     public static boolean leftClickKill = true;
+    /** 【2026-10-21 · 评审 P0-2】攻击总闸：false ⇒ 左键/右键/蓄力/自瞄/连锁/死卡全部让路（原版行为）。
+     *  <p>这是 {@code MetaSwitches.combat(false)} 真正落地的键；只关其中一个子键不会误伤其它路径。 */
+    public static boolean combatMaster = true;
 
     /**
      * 【修402 · 取长补短剑】我方「全返回（All-Return）」开关。
@@ -521,8 +526,8 @@ public final class BaneConfig {
     /** 【P1 · 2026-10-19】挥剑广播的单次最多目标数（保险阀；原实现无上限）。 */
     public static int swordSwingBroadcastMax = 16;
     /** 【P1 · 2026-10-19】蓄力全清的最大半径（格）。原实现写死 500 格 = 每 tick 对全维度实体做 AABB 查询，
-     *  是已知“卡 tick”事故的同族风险；默认收到 64 格，需要更远时自己调大。 */
-    public static double swordYaHoldPurgeRadius = 64.0D;
+     *  是已知“卡 tick”事故的同族风险；默认收到 32 格，需要更远时自己调大（极限档 256）。 */
+    public static double swordYaHoldPurgeRadius = 32.0D;
     /** 【P1 · 2026-10-19】蓄力全清每 tick 的时间预算（ms）。到点就收手，剩下的留给下一 tick（防单 tick 卡死）。 */
     public static int swordPurgeBudgetMs = 2;
     /** 【P1 · 2026-10-19 · 对照模式】剑只当普通武器：不处决、不免疫、不免死、不补剑、不加光环。
@@ -535,10 +540,10 @@ public final class BaneConfig {
     public static double swordPactSeconds = 20.0D;
     /** 【D1】剑契总开关：关掉即退回“只看背包里有没有剑”。 */
     public static boolean swordPact = true;
-    /** 【D2】防御档位：0=金身（现状，全免疫）；1=护盾池（可被打穿，破盾有脆弱期）；2=不免疫（普通武器）。 */
-    public static int damageMode = 0;
-    /** 【D2】护盾池上限（点）。仅在 damageMode=1 生效。 */
-    public static double shieldPoints = 240.0D;
+    /** 【D2】防御档位：0=金身（全免疫）；1=护盾池（默认，可被打穿，破盾有脆弱期）；2=不免疫（普通武器）。 */
+    public static int damageMode = 1;
+    /** 【D2】护盾池上限（点）。仅在 damageMode=1 生效；默认 80，极限档仍可调高。 */
+    public static double shieldPoints = 80.0D;
     /** 【D2】护盾每秒回复（点/秒）。 */
     public static double shieldRegen = 12.0D;
     /** 【D2】破盾后的脆弱期（秒）：这期间金身/护盾**都不生效**，伤害按原版结算。 */
@@ -582,8 +587,8 @@ public final class BaneConfig {
     }
 
     public static CritStrength critStrength = CritStrength.MID;
-    /** 右键范围斩杀半径（普通目标）。 */
-    public static double attackRange = 32.0D;
+    /** 右键范围斩杀半径（普通目标；默认 16，极限档 64）。 */
+    public static double attackRange = 16.0D;
 
     /**
      * 【第31轮修49】**剑自带判定**：不依赖原版命中判定。
@@ -672,8 +677,8 @@ public final class BaneConfig {
 
     /** 自带判定的半径（格）。 */
     public static double sweepRange = 6.0D;
-    /** 右键范围斩杀半径（强敌：Enemy / 高血生物）。 */
-    public static double specialRange = 128.0D;
+    /** 右键范围斩杀半径（强敌：Enemy / 高血生物；默认 64，极限档 128）。 */
+    public static double specialRange = 64.0D;
     /** 潜行 + 松开右键：大范围连坐处决。 */
     public static boolean sneakReleaseSweep = true;
     /** 右键顺手清除半径内的掉落物。 */
@@ -688,11 +693,13 @@ public final class BaneConfig {
      *  （实测：A/B 期间改的两个键被写回，导致实验结论无效）。做实验/改配置时请关掉它。 */
     public static boolean configGuard = true;
 
-    /** 【修626-CS43 · 2026-10-13】**档位"地板"总开关**（默认 false = 保留地板）。
+    /** 【修626-CS43 · 2026-10-13】**档位"地板"总开关**（默认 true = 不启用强制地板）。
      *  <p>为 true 时：{@link CounterLevel} 的强制地板（HARD_FLOOR 43 键 + LOCK_EXTRA）**不生效**
      *  ——即**配置文件里怎么写就怎么生效**（此前 counterLevel≥2 时 43 个键会被强拉回 true，
-     *  在文件里改 false 无效，是 A/B 失效的主因之一）。 */
-    public static boolean counterFloorOff = false;
+     *  在文件里改 false 无效，是 A/B 失效的主因之一）。
+     *  <p>【2026-10-21 · 默认档】改为默认 true：默认不再偷偷把 43 个键拉回 true；
+     *  想要旧行为（档位地板）请显式把本键设 false。 */
+    public static boolean counterFloorOff = true;
     /** 带着剑免疫一切伤害（虚空除外）。 */
     public static boolean immuneDamage = true;
     /** 带着剑免疫死亡。 */
@@ -1124,6 +1131,7 @@ public final class BaneConfig {
         hitLightningUseType = readInt(properties, "hitLightningUseType", hitLightningUseType);
         hitLightningFlashes = readInt(properties, "hitLightningFlashes", hitLightningFlashes); // 【第32轮修136】
         leftClickKill = readBool(properties, "leftClickKill", leftClickKill);
+        combatMaster = readBool(properties, "combatMaster", combatMaster);
         allReturnEnabled = readBool(properties, "allReturnEnabled", allReturnEnabled); // 【修402】
         // 【修423】★用户要求：进游戏默认关闭「全返回」★
         //   代码默认本来就是 false，但**历史配置文件**里被写成 true（实机 config/terminalbane.properties:169
@@ -1696,6 +1704,7 @@ public final class BaneConfig {
         properties.setProperty("hitLightningUseType", Integer.toString(hitLightningUseType));
         properties.setProperty("hitLightningFlashes", Integer.toString(hitLightningFlashes)); // 【第32轮修136】
         properties.setProperty("leftClickKill", Boolean.toString(leftClickKill));
+        properties.setProperty("combatMaster", Boolean.toString(combatMaster));
         properties.setProperty("allReturnEnabled", Boolean.toString(allReturnEnabled)); // 【修402】
         properties.setProperty("allReturnLevel", Integer.toString(allReturnLevel));
         properties.setProperty("leftClickHitAny", Boolean.toString(leftClickHitAny)); // 【第32轮修139】
@@ -1828,13 +1837,43 @@ public final class BaneConfig {
         properties.setProperty("critStrength", critStrength.name());
         try {
             File file = file();
-            File parent = file.getParentFile();
+            if (file == null) {
+                return;
+            }
+            File parent = file.getAbsoluteFile().getParentFile();
             if (parent != null && !parent.isDirectory()) {
                 //noinspection ResultOfMethodCallIgnored
                 parent.mkdirs();
             }
-            try (OutputStream out = new FileOutputStream(file)) {
-                properties.store(out, "TerminalBane v1.0.0 - config (generic / no mod-specific entries)");
+            // 【2026-10-21 · 评审 P1-2】原子落盘：先写 .tmp，再 ATOMIC_MOVE 覆盖；失败退回普通 move。
+            //   原实现直接 FileOutputStream 覆盖 ⇒ 写到一半崩/被杀 = 配置截断（300 键全默认，且可能把危险默认写回）。
+            File tmp = new File(parent, file.getName() + ".tmp");
+            try (OutputStream out = new FileOutputStream(tmp)) {
+                properties.store(out, "TerminalBane v1.0.0 - config");
+            }
+            // 旧文件留一份 .bak（上一版可回滚）；失败不影响主流程。
+            try {
+                if (file.isFile()) {
+                    java.nio.file.Files.copy(file.toPath(), new File(parent, file.getName() + ".bak").toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (Throwable ignored) {
+                /* 允许：备份失败不阻塞保存 */
+            }
+            try {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException amns) {
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                try {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                } catch (Throwable ignored) {
+                    /* 允许：临时文件清理失败不影响保存结果 */
+                }
             }
             // 【修458 · 修457 隐患修正】必须在 store() **之后**重拍快照：
             //   原来插在 store() 之前 ⇒ 快照=旧内容 ⇒ 我们自己每次保存都会被守卫“还原”回去（自伤）。

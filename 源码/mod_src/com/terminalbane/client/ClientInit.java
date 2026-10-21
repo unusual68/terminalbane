@@ -81,8 +81,20 @@ public final class ClientInit {
                     net.minecraftforge.eventbus.api.EventPriority.HIGHEST,
                     false,
                     net.minecraftforge.client.event.RenderNameTagEvent.class,
-                    com.terminalbane.core.EntityPurge::onGhostNameTagHide);
+                    com.terminalbane.client.EntityPurgeClient::onGhostNameTagHide);
+            // 【2026-10-21 · 评审 P1-3】幽灵渲染隐藏也改为客户端手写注册：
+            //   服务端扫描 @SubscribeEvent 时不会再去加载 RenderLivingEvent。
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                    net.minecraftforge.eventbus.api.EventPriority.HIGHEST,
+                    false,
+                    net.minecraftforge.client.event.RenderLivingEvent.Pre.class,
+                    ev -> com.terminalbane.client.EntityPurgeClient.onGhostRenderHide(
+                            (net.minecraftforge.client.event.RenderLivingEvent.Pre<?, ?>) ev));
+            // 客户端 tick 也手写注册（EntityPurge 不再有 @SubscribeEvent 的 client tick）
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                    com.terminalbane.client.EntityPurgeClient::onClientTick);
         } catch (Throwable ignored) {
+            /* 允许：客户端监听注册失败只损失渲染隐藏，不能拖垮客户端初始化 */
         }
     }
 }

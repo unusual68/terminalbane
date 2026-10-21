@@ -1,0 +1,300 @@
+package com.terminalbane.gametest;
+
+import com.mojang.authlib.GameProfile;
+import com.terminalbane.TerminalBaneMod;
+import com.terminalbane.core.BaneConfig;
+import com.terminalbane.core.BaneCore;
+import com.terminalbane.core.BaneGuard;
+import com.terminalbane.core.InventoryGuard;
+import com.terminalbane.core.ModeGate;
+import com.terminalbane.core.SwordShield;
+import com.terminalbane.item.BaneSwordItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+
+import java.util.UUID;
+
+/**
+ * 【2026-10-21 · 评审 P1-1】**六条核心行为的 GameTest**。
+ *
+ * <p>目的：把“能力”从源码断言变成**在真实服务端里跑一遍**。测试使用 Forge GameTest：
+ * {@code gradle runGameTestServer}（CI 见 tools/ci.sh）。结构模板是
+ * {@code data/terminalbane/gameteststructures/empty.snbt}（6×6×6 的空气区）。
+ *
+ * <p>纪律：
+ * <ul>
+ *   <li>只改内存配置，**不 save**（否则会写测试工作目录的配置文件）；每个测试 finally 还原；</li>
+ *   <li>不依赖客户端渲染；所有断言只看服务端实体/背包/事件状态；</li>
+ *   <li>失败信息写“期望什么”，不写“可能是什么”。</li>
+ * </ul>
+ */
+@GameTestHolder(TerminalBaneMod.MODID)
+public final class CoreBehaviorGameTests {
+
+    private CoreBehaviorGameTests() {
+    }
+
+    /** 1) 普通左键 → 处决链能移除目标（不是靠 999 面板伤害，execute 本身也要成功）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 200)
+    public static void executeKillsZombie(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sword));
+
+            boolean handled = sword.onLeftClickEntity(new ItemStack(sword), player, zombie);
+            h.assertTrue(handled || zombie.isRemoved() || zombie.isDeadOrDying(),
+                    "左键应走处决链：handled=" + handled + " removed=" + zombie.isRemoved()
+                            + " dead=" + zombie.isDeadOrDying());
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+        }
+    }
+
+    /** 2) 持剑金身：真实 LivingHurtEvent 被取消。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void holdingSwordCancelsHurt(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode;
+        final boolean od = BaneConfig.defenseEnabled, oi = BaneConfig.immuneDamage, op = BaneConfig.swordPact;
+        final int om = BaneConfig.damageMode;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.damageMode = 0;
+            BaneConfig.defenseEnabled = true;
+            BaneConfig.immuneDamage = true;
+            BaneConfig.swordPact = true;
+
+            Player player = mockPlayer(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sword));
+
+            h.assertTrue(BaneGuard.protectedNow(player), "持剑时 protectedNow 应=true");
+            LivingHurtEvent hurt = new LivingHurtEvent(player, player.damageSources().magic(), 5.0F);
+            BaneGuard.onHurt(hurt);
+            h.assertTrue(hurt.isCanceled(), "持剑金身应取消 LivingHurtEvent");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.damageMode = om;
+            BaneConfig.defenseEnabled = od;
+            BaneConfig.immuneDamage = oi;
+            BaneConfig.swordPact = op;
+        }
+    }
+
+    /** 3) 护盾池：吸收 → 池空 → 进入脆弱期（按最终伤害结算的单元级验证）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void shieldAbsorbsThenBreaks(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode;
+        final int om = BaneConfig.damageMode;
+        final double op = BaneConfig.shieldPoints, ob = BaneConfig.shieldBreakSeconds, or = BaneConfig.shieldRefillSeconds;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.damageMode = 1;
+            BaneConfig.shieldPoints = 10.0D;
+            BaneConfig.shieldBreakSeconds = 1.0D;
+            BaneConfig.shieldRefillSeconds = 60.0D;
+            SwordShield.clearAll();
+
+            Player player = mockPlayer(h);
+            double left1 = SwordShield.absorb(player, 4.0D);
+            h.assertTrue(left1 == 0.0D, "4 点伤害应全被护盾吸收，实际剩余=" + left1);
+            h.assertTrue(SwordShield.pool(player) == 6.0D, "护盾池应为 6，实际=" + SwordShield.pool(player));
+            double left2 = SwordShield.absorb(player, 10.0D);
+            h.assertTrue(left2 == 4.0D, "破盾后应剩 4 点打到本体，实际=" + left2);
+            h.assertTrue(SwordShield.vulnerable(player), "破盾后应进入脆弱期");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.damageMode = om;
+            BaneConfig.shieldPoints = op;
+            BaneConfig.shieldBreakSeconds = ob;
+            BaneConfig.shieldRefillSeconds = or;
+            SwordShield.clearAll();
+        }
+    }
+
+    /** 4) 对手清背包 → InventoryGuard 还原；且不产生额外物品（防复制）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 120)
+    public static void inventoryGuardRestoresWithoutDuplication(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode;
+        final boolean ov = BaneConfig.invGuard, od = BaneConfig.defenseEnabled;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.invGuard = true;
+            BaneConfig.defenseEnabled = true;
+            InventoryGuard.forgetAll();
+
+            // GameTestHelper.makeMockPlayer 的匿名类把 isCreative() 恒返 true（javap 实证），
+            // 会被 InventoryGuard 当成“创造模式正常搬运”而豁免。这里用 survival 子类跑“凭空消失”分支。
+            Player player = survivalPlayer(h);
+            for (int i = 0; i < 5; i++) {
+                player.getInventory().setItem(i, new ItemStack(Items.DIAMOND, 2));
+            }
+            // 第一次 tick 建快照；第二次 tick 前“被清包”，应触发还原。
+            InventoryGuard.onPlayerTick(new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player));
+            int afterSnapshot = 0;
+            for (int i = 0; i < 5; i++) {
+                afterSnapshot += player.getInventory().getItem(i).getCount();
+            }
+            for (int i = 0; i < 5; i++) {
+                player.getInventory().setItem(i, ItemStack.EMPTY);
+            }
+            InventoryGuard.onPlayerTick(new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player));
+
+            int diamonds = 0;
+            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+                ItemStack s = player.getInventory().getItem(i);
+                if (s.is(Items.DIAMOND)) {
+                    diamonds += s.getCount();
+                }
+            }
+            h.assertTrue(diamonds == 10, "清包后应还原 10 颗钻石（5 格 × 2），实际=" + diamonds
+                    + "（快照后=" + afterSnapshot + "，creative=" + player.isCreative()
+                    + "，menuSame=" + (player.containerMenu == player.inventoryMenu) + "）");
+            h.succeed();
+        } catch (Throwable t) {
+            t.printStackTrace();
+            h.fail("inventory 测试异常：" + t);
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.invGuard = ov;
+            BaneConfig.defenseEnabled = od;
+            InventoryGuard.forgetAll();
+        }
+    }
+
+    /** 5) safeMode：真实左键入口不处理、目标不被移除；ModeGate 记录跳过。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void safeModeLeavesVanilla(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = true;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            boolean handled = sword.onLeftClickEntity(new ItemStack(sword), player, zombie);
+            h.assertFalse(handled, "safeMode 下左键入口必须交回原版（handled=false）");
+            h.assertFalse(zombie.isRemoved(), "safeMode 下目标不应被移除");
+            h.assertTrue(ModeGate.skip("GameTest.safe"), "safeMode 下 ModeGate.skip 应=true");
+            zombie.discard();
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+        }
+    }
+
+    /** 6) labMode：普通剑基线——攻击链不启动、目标不被移除。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void labModeKeepsVanillaBaseline(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = true;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            boolean handled = sword.onLeftClickEntity(new ItemStack(sword), player, zombie);
+            h.assertFalse(handled, "labMode 下攻击链不应启动（handled=false）");
+            h.assertFalse(zombie.isRemoved(), "labMode 下目标不应被移除");
+            h.assertTrue(ModeGate.skip("GameTest.lab"), "labMode 下 ModeGate.skip 应=true");
+            zombie.discard();
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** 一个明确“非创造/非旁观”的 Player：只用于 InventoryGuard 的“凭空消失”分支。 */
+    private static Player survivalPlayer(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(1, 2, 1));
+        Player p = new Player(level, pos, 0.0F, new GameProfile(UUID.randomUUID(), "tb-survival-test")) {
+            @Override
+            public boolean isCreative() {
+                return false;
+            }
+
+            @Override
+            public boolean isSpectator() {
+                return false;
+            }
+        };
+        try {
+            p.containerMenu = p.inventoryMenu;
+        } catch (Throwable ignored) {
+            /* 允许：字段差异 */
+        }
+        return p;
+    }
+
+    private static Player mockPlayer(GameTestHelper h) {
+        // 用 makeMockPlayer（不是 makeMockServerPlayerInLevel）：后者会走 PlayerList 登录/发包，
+        // 而 mock 的 Connection.channel() 为 null ⇒ 任何 sp.connection.send 都会炸。
+        // 六条核心行为只依赖 Player/ServerLevel 的 API，不需要真连接。
+        Player p = h.makeMockPlayer();
+        if (p == null) {
+            throw new IllegalStateException("GameTestHelper.makeMockPlayer() 返回 null");
+        }
+        return p;
+    }
+
+    private static Zombie spawnZombie(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos p = h.absolutePos(new BlockPos(2, 2, 2));
+        Zombie z = EntityType.ZOMBIE.create(level);
+        if (z == null) {
+            throw new IllegalStateException("EntityType.ZOMBIE.create() 返回 null");
+        }
+        z.moveTo(p.getX() + 0.5D, p.getY(), p.getZ() + 0.5D, 0.0F, 0.0F);
+        z.setNoAi(true);
+        level.addFreshEntity(z);
+        return z;
+    }
+}

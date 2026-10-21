@@ -28,7 +28,11 @@ public final class HitLightningEvents {
     @SubscribeEvent
     public static void onLivingHurt(LivingHurtEvent event) {
         try {
-            if (!BaneConfig.hitLightning) {
+            // 【2026-10-21 · 评审 P0-1】安全/研究档：不生成闪电实体/粒子。
+            if (ModeGate.skip("HitLightning")) {
+                return;
+            }
+            if (!BaneConfig.combatMaster || !BaneConfig.hitLightning) {
                 return;
             }
             LivingEntity target = event.getEntity();

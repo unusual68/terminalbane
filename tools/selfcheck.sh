@@ -45,6 +45,8 @@ cp 源码/mod_src/com/terminalbane/core/SafeMode.java /tmp/smtest/src/com/termin
 cp tests/TestSafeMode.java /tmp/smtest/src/com/terminalbane/core/
 javac --release 8 -encoding UTF-8 -d /tmp/smtest/classes /tmp/smtest/src/com/terminalbane/core/*.java 2>/dev/null || { echo "❌ SafeMode/TestSafeMode 编译失败"; exit 1; }
 java -Dfile.encoding=UTF-8 -cp /tmp/smtest/classes com.terminalbane.core.TestSafeMode | tail -2 || { echo "❌ 安全模式 marker/系统属性解析回归失败"; exit 1; }
+echo "════ ①h 模式闸覆盖（会改世界/实体/背包/战斗的入口必须先过 ModeGate）════"
+python3 tools/handler-gate-audit.py || { echo "❌ 模式闸覆盖不足 ⇒ 会改世界的入口在 safeMode/labMode 下仍会动手；看上面列出的入口"; exit 1; }
 echo "════ ② 编译 agent ════"
 bash 构建/build-agent.sh 2>&1 | tail -2 || { echo "❌ agent 编译失败 ⇒ 看 out/javac.log"; exit 1; }
 echo "════ ③ 编译 mod ════"

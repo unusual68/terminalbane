@@ -99,10 +99,13 @@ fi
 
 # ④ manifest + 打包（设备端 build.sh 第 144/146 行同款）
 printf 'Manifest-Version: 1.0\nPremain-Class: com.terminalbane.agent.TBAgent\nAgent-Class: com.terminalbane.agent.TBAgent\nCan-Retransform-Classes: true\nCan-Redefine-Classes: true\nImplementation-Title: TerminalBane-Agent\nImplementation-Version: 1.0.0\n' > "$BUILD/manifest.txt"
+# 【2026-10-21 · 评审 P1-2】固定条目时间：同源码两次构建应得到同一份 jar。
+#   注意：jar 的短格式 cfm 不能和 --date 同用，这里改成显式长格式。
+JAR_DATE=${TB_JAR_DATE:-2026-01-01T00:00:00Z}
 if [ "${TB_NO_RELOCATE:-0}" = "1" ]; then
-  jar cfm "$OUT/terminalbane-agent.jar" "$BUILD/manifest.txt" -C "$BUILD/classes" com -C "$BUILD/classes" org
+  jar --date="$JAR_DATE" --create --file "$OUT/terminalbane-agent.jar" --manifest "$BUILD/manifest.txt" -C "$BUILD/classes" com -C "$BUILD/classes" org
 else
-  jar cfm "$OUT/terminalbane-agent.jar" "$BUILD/manifest.txt" -C "$BUILD/relocated" com
+  jar --date="$JAR_DATE" --create --file "$OUT/terminalbane-agent.jar" --manifest "$BUILD/manifest.txt" -C "$BUILD/relocated" com
   # 终检：产物里**不许**再有原名 ASM（这是本次构建改动的验收口径）
   _left=$(unzip -l "$OUT/terminalbane-agent.jar" | grep -c 'org/objectweb/asm/' || true)
   _new=$(unzip -l "$OUT/terminalbane-agent.jar" | grep -c 'com/terminalbane/shaded/asm/' || true)
@@ -120,9 +123,9 @@ ls -l "$OUT/terminalbane-agent.jar"
 md5sum "$OUT/terminalbane-agent.jar"
 
 # ── 刚构建的 vs 已装机的：并排打印，一眼看出"装了没" ──────────────────────────
-# ⚠️ 本项目的 jar **不可复现**：同源两次构建字节数相同、但 md5 不同（已实测）。
-#    所以 md5 只用于确认"这份是不是已经装机的那份"；
-#    **不能**用它比对两轮构建的代码差异 —— 跨构建比对请按 class 条目逐条比（unzip -l / CRC）。
+# ✅ 本 jar 现在**可复现**（2026-10-21）：条目时间固定为 $JAR_DATE、内容不变 ⇒ 同源两次构建 md5 应一致。
+#    如果两次 md5 不同，先查"构建时源码是否真的没变 / 文件顺序是否稳定"，不要再用"打包痕迹"解释过去。
+#    装机比对仍以 md5 为准（同源码 = 同 md5 = 同一份代码）。
 BUILT=$OUT/terminalbane-agent.jar
 INSTALLED=/storage/emulated/0/FCL/terminalbane-agent.jar
 echo "== 装机比对（agent）"
@@ -136,8 +139,8 @@ if [ -f "$INSTALLED" ]; then
   if [ -f "$BUILT" ] && [ "$(md5sum "$BUILT" | awk '{print $1}')" = "$(md5sum "$INSTALLED" | awk '{print $1}')" ]; then
     echo "  ⇒ ✅ 已装机：装机文件与刚构建的 md5 相同。"
   else
-    echo "  ⇒ ⚠️ 装机文件与刚构建的 md5 不同：可能是没装机，也可能只是打包痕迹差异。"
-    echo "      本 jar 不可复现，md5 不同**不代表代码不同**；要比代码请按 class 条目逐条比。"
+    echo "  ⇒ ⚠️ 装机文件与刚构建的 md5 不同：要么没装机，要么装的是另一份源码。"
+    echo "      本 jar 已固定条目时间；先重跑一次构建，若 md5 变了再查源码/顺序。"
   fi
 else
   printf '  %-6s %s\n' '装机版' '（未检测到装机文件）'

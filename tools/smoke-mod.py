@@ -840,6 +840,8 @@ _rw5 = code_only(src(os.path.join(mod, 'core/RebuildWatch.java')))
 _bp5 = code_only(src(os.path.join(mod, 'core/BanePreset.java')))
 _pages5 = code_only(src(os.path.join(mod, 'client/BanePages.java')))
 _ep5 = code_only(src(os.path.join(mod, 'core/EntityPurge.java')))
+# 【2026-10-21】客户端半边已拆到 client/EntityPurgeClient.java；S79 同时看两处
+_epc5 = code_only(src(os.path.join(mod, 'client/EntityPurgeClient.java')))
 _pulse5 = code_only(src(os.path.join(mod, 'core/InventoryPulse.java')))
 _pulse_ev5 = code_only(src(os.path.join(mod, 'core/InventoryPulseEvents.java')))
 _tm5 = code_only(src(os.path.join(mod, 'TerminalBaneMod.java')))
@@ -884,8 +886,8 @@ check('S78 背包脉冲（D7）接线：事件注册 + holding 版本缓存',
       'InventoryPulse 没接线（holding 仍每次重扫）')
 
 check('S79 客户端幽灵清除（A4）名单驱动自适应节流',
-      'GhostRegistry.activeCount()' in _ep5 and 'TypePurge.inCaseCount()' in _ep5
-      and 'lastGhostSweep < 500L' in _ep5,
+      'GhostRegistry.activeCount()' in _epc5 and 'TypePurge.inCaseCount()' in _epc5
+      and 'lastGhostSweep < 500L' in _epc5,
       '客户端清场仍是定频全表扫描')
 
 check('S80 P0 防复制闸贯穿两条补剑链',

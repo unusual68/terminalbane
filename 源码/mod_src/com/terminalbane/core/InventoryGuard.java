@@ -79,6 +79,10 @@ public final class InventoryGuard {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        // 【2026-10-21 · 评审 P0-1】安全/研究档：不拨选中槽、不还原背包（只记账“被模式跳过”）。
+        if (ModeGate.skip("InventoryGuard")) {
+            return;
+        }
         // 第31轮修1：防清包 = 代码对抗组（默认开）
         // 【第32轮修147】开关统一：与 mixin 侧一致（invGuard 可关）。
         if (!BaneConfig.invGuard) {
@@ -403,6 +407,22 @@ public final class InventoryGuard {
      * <li>节流：同一玩家 2 秒一轮；状态摘要不变不重触发（防刷屏）。</li>
      * </ul>
      */
+    /** 客户端本地玩家；专用服/拿不到时返回 null（反射，避免 core 符号引用 client 包）。 */
+    private static Player clientPlayerOrNull() {
+        try {
+            Class<?> mcClass = Class.forName("net.minecraft.client.Minecraft", false,
+                    InventoryGuard.class.getClassLoader());
+            Object mc = mcClass.getMethod("getInstance").invoke(null);
+            if (mc == null) {
+                return null;
+            }
+            Object p = mcClass.getField("player").get(mc);
+            return p instanceof Player ? (Player) p : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static void checkDualSync(Player player, Inventory inventory) {
         try {
             if (!(player instanceof net.minecraft.server.level.ServerPlayer sp)) {
@@ -417,14 +437,10 @@ public final class InventoryGuard {
             // 取客户端副本（单机：Minecraft.getInstance().player 与服务端 player 是同一实体对象——
             // 这里取它的意义在于"双端独立 Inventory 实例"的多人场景；单机下退化为同一引用 ⇒ 恒同步。
             // ⇒ 真正的口子在「客户端 Inventory 被第三方掉包/代理」：hasHijackedList 的客户端侧补刀在下一段）
-            Player cplayer = null;
-            try {
-                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc != null) {
-                    cplayer = mc.player;
-                }
-            } catch (Throwable ignored) {
-            }
+            // 【2026-10-21 · 评审 P1-3】不能直接写 Minecraft.getInstance().player：
+            //   InventoryGuard 在 DEDICATED_SERVER 也会注册，类验证期会把 Minecraft/LocalPlayer 拉进来
+            //   ⇒ Forge RuntimeDistCleaner 报错、监听器注册失败。改反射；拿不到就按“无客户端副本”。
+            Player cplayer = clientPlayerOrNull();
             // ① 客户端侧 NonNullList 掉包检测（修 EntityListHandler.recreateProxy 同族：客户端副本被代理值掉包）
             if (cplayer != null) {
                 Inventory cinv = cplayer.getInventory();
