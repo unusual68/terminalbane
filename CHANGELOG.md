@@ -1,5 +1,25 @@
 # Changelog
 
+## CR85g — 2026-10-22（4.1 拆文件 · 第一刀：AgentConfig 3491 → 1488）
+
+> 路线 4.1 要求「最大文件 < 1500 行、行为零 diff」。本轮只拆 `AgentConfig`，拆完 selfcheck 全绿。
+
+| 文件 | 行数 | 内容 |
+|---|---:|---|
+| `AgentConfig.java` | **1488**（原 3491） | 字段 + 对外 API（薄委托） |
+| `AgentConfigLoader.java` | 1317 | `load()`（约 1100 行）、`readBool/Int/Long`、`stripComment`、`sanitizeConfigFile` |
+| `AgentConfigTemplate.java` | 338 | 默认模板写出 `writeDefault` / `writeKeyManifest` / `join` |
+| `AgentConfigGuard.java` | 238 | 令牌签发/校验、同域调用者校验、关键项降级拦截、差异摘要 |
+| `AgentConfigViews.java` | 310 | 三个只读视图 + 对练靶范围 + mixin 守卫命中 |
+
+- **行为零 diff**：搬的是方法体；`AgentConfig` 保留全部同名 public 方法作薄委托 ⇒ 全工程调用点一处未改。
+- **不搬字段**：字段是兼容面（配置键名/审计脚本都按它数），仍全部留在 `AgentConfig`。
+- 搬动带来的可见性调整三处：`trim`、`sanitizeConfigFile`、`DEFAULT_LOG` 由 `private` 放宽到包内（跨类调用必需）；`sanitizeConfigFile` 另留同名委托，回归测试按反射找的入口不变。
+- **审计脚本同步**（拆文件后仍要能看见同一批事实，而不是放宽）：
+  - `check-defaults.py`：字段(AgentConfig) + 读端(Loader) + 模板(Template) 三处拼起来比；
+  - `smoke-mod.py` S44a 同时读 AgentConfig/Loader；S63 把「点名判据走 NameMatch」的扫描点改到 `AgentConfigViews`；
+  - `catch-baseline.txt` 按新文件重算（总量 1931 未变，只是分布变了）。
+
 ## CR85f — 2026-10-22（属性地基 / 校验预算 / 收尾收窄：路线 4.3）
 
 > 对应 [docs/53-评分提升路线-CR85-20261022.md](docs/53-评分提升路线-CR85-20261022.md) 的 4.3（性能预算）。仍不加攻击开关。

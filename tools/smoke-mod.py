@@ -635,7 +635,9 @@ check('S43 前缀规则存在时，原版宿主必须被定向补课 retransform
       '缺失或没接上看门狗')
 
 # S44：前缀键名必须写对（实机事故 2026-10-17：写成 prefixes= ⇒ 日志"前缀数=0" ⇒ 两轮配置白改）
-_ac6 = src(os.path.join(root, '源码/agent/AgentConfig.java'))
+# 【CR85g】4.1 拆文件后：读取端在 AgentConfigLoader，字段仍在 AgentConfig ⇒ 一起看
+_ac6 = src(os.path.join(root, '源码/agent/AgentConfig.java')) + \
+    src(os.path.join(root, '源码/agent/AgentConfigLoader.java'))
 check('S44a agent 只认 extraPrefixes（写成 prefixes= 会静默无效）',
       'getProperty("extraPrefixes"' in _ac6 and 'getProperty("prefixes"' not in _ac6,
       '读取端键名变了？')
@@ -729,7 +731,12 @@ check('S52b ★唯一宿主判据★贯穿四条封印路（ruleHit/兜底/全�
 #   只查"判据文件"：AgentConfig/BaneTransformer/BytecodeEditor/SealGate。
 #   TableSilence 等处的 sealClasses.contains 是"去重再 add"，不是匹配判据（不在此列）。
 _sc_bad = []
-for _n in ('AgentConfig.java', 'BaneTransformer.java', 'BytecodeEditor.java', 'SealGate.java'):
+# 【CR85g】4.1 拆文件后，AgentConfig 的判据分布在 AgentConfig*.java 里：逐个文件都要走 NameMatch
+_scan = []
+for _n in ('BaneTransformer.java', 'BytecodeEditor.java', 'SealGate.java'):
+    _scan.append(_n)
+_scan += ['AgentConfigViews.java']   # 【CR85g】AgentConfig 的点名判据已搬到这里
+for _n in _scan:
     _f = os.path.join(root, '源码/agent/' + _n)
     if not os.path.isfile(_f):
         continue

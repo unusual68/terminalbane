@@ -7,7 +7,15 @@
 """
 import re, sys
 
-src = open('源码/agent/AgentConfig.java', encoding='utf-8').read()
+# 【CR85g】4.1 拆文件后：字段在 AgentConfig，默认模板写出搬到 AgentConfigTemplate（读端在 Loader）。
+#   三者拼起来看，才能同时校验「字段默认」与「模板写出」——少拼一个就会把整批键误报成「未进模板」。
+src = ""
+for _p in ('源码/agent/AgentConfig.java', '源码/agent/AgentConfigLoader.java',
+           '源码/agent/AgentConfigTemplate.java'):
+    try:
+        src += open(_p, encoding='utf-8').read() + "\n"
+    except OSError:
+        pass
 skipped = []
 keys = set(re.findall(r'public (?:boolean|int|long|float|double|String)\s+([A-Za-z0-9_]+)\s*=', src))
 bad = 0
