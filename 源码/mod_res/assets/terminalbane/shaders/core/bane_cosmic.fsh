@@ -34,7 +34,8 @@ vec3 star(vec4 cu, vec2 uv, float weight) {
 
 void main() {
     vec4 spr = texture(Sampler0, texCoord0);
-    float mask = spr.a;
+    // 【CR85d】mask 兼容两种图：旧图用 alpha 当轮廓；寰宇图是“黑底白剑”不透明图 ⇒ 用亮度。
+    float mask = spr.a * max(spr.r, max(spr.g, spr.b));
     if (mask < 0.02) {
         discard; // 只画星空层贴图轮廓内
     }

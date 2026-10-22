@@ -42,8 +42,15 @@ def check(name, cond, extra=''):
 def src(p):
     return open(p, encoding='utf-8').read()
 
+def cfg_all():
+    """【CR85h】BaneConfig 本体 + 读写实现（拆文件后必须合读，否则"读键/写键"会凭空消失）。"""
+    return code_only(src(os.path.join(mod, 'core/BaneConfig.java'))
+                     + src(os.path.join(mod, 'core/BaneConfigIO.java')))
+
 # ── 准备：字段表 / 读写键 / mixin 清单 ──
-cfg_src = src(cfg)
+# 【CR85h】4.1 拆文件后：字段在 BaneConfig，读/写实现在 BaneConfigIO ⇒ 两处拼起来才看得全
+# 【CR85h】4.1 拆文件后：字段在 BaneConfig，读/写实现在 BaneConfigIO ⇒ 两处拼起来才看得全
+cfg_src = src(cfg) + src(os.path.join(mod, 'core/BaneConfigIO.java')) + src(os.path.join(mod, 'core/BaneConfigIO.java'))
 # 字段：类型可以是基本类型/String/枚举名；且该行必须以 = 或 ; 结束（排除方法签名）
 fields = set(re.findall(
     r'public static (?:volatile\s+)?(?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)',
@@ -343,11 +350,11 @@ check('S27 护命闸（lethalCommandBlock）不被 commandGuard 早退连坐',
       '早退条件必须同时考虑两个开关，否则关掉通用守卫会静默失去护命闸')
 
 # S28：配置读值必须**同口径**（trim + 剥行尾内联注释）—— 否则用户改了被静默回退默认
-_bc = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc = code_only(src(os.path.join(mod, 'core/BaneConfig.java')) + src(os.path.join(mod, 'core/BaneConfigIO.java')))
 def _reader_body(name):
     i = _bc.find(name)
     return _bc[i:i + 700] if i >= 0 else ''
-_rd = _reader_body('private static double readDouble')
+_rd = _reader_body('static double readDouble')   # 【CR85h】拆文件后签名是包内 static
 check('S28 readDouble 与 readBool/readInt 同口径（trim + 剥 # 注释）',
       '.trim()' in _rd and "indexOf('#')" in _rd,
       '否则 `chainRange=6.0 # 注` 会静默回退默认值')
@@ -376,7 +383,7 @@ check('S29 四处前缀信任已封口（含来源校验）', not _s29_bad, '；
 # S30：**名单里的每个键都必须是真字段**（本轮在 GUARD_BOOL_KEYS / FX_MEMBERS 里各抓到一个死项）
 #   死项的两个后果：① 守不住任何东西（安全错觉）；② 反射哨兵每次误报「疑被 reflectstrip」，掩盖真问题。
 import re as _re
-_bc_src = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc_src = cfg_all()
 _declared = set(_re.findall(r'public\s+static\s+(?:volatile\s+)?[A-Za-z0-9_$.<>\[\]]+\s+([A-Za-z0-9_]+)\s*=', _bc_src))
 _dead = []
 for _list_name in ('GUARD_BOOL_KEYS', 'FX_MEMBERS'):   # HARD_FLOOR/LOCK_EXTRA 在 CounterLevel.java（另查）
@@ -408,7 +415,7 @@ for _ln in ('HARD_FLOOR', 'LOCK_EXTRA'):
 check('S30b 档位地板表里的键都是真字段', not _dead2, '；'.join(_dead2))
 
 # S31 / S32：两条"决策已定，别再被改回去"的闸门
-_bc2 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc2 = cfg_all()
 check('S31 令牌机制不得复活（用户决策：删机制改注释）',
       'tbGuardToken' not in _bc2 and 'checkGuardToken' not in _bc2,
       '空壳机制（令牌与被守护键同文件）已删；readGuardBool 现在只做"采信+告警"')
@@ -499,7 +506,7 @@ check('S37d 字段隔离在 clientObjectGuard 早退之前（不连坐）',
       'FieldIsolation=%s clientObjectGuard门=%s' % (_i_fi, _i_gate))
 
 # S38：降噪与"检查工具不许误报"（两条都是本轮实机验收暴露出来的）
-_bc3 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc3 = cfg_all()
 check('S38a 孤儿键检查包含枚举类型（防 lightningColor/critStrength 那类误报）',
       'isEnum()' in _bc3,
       '只认基本类型/String ⇒ 枚举键被误报成孤儿，自检点名真实字段=喊狼来了')
@@ -617,7 +624,7 @@ check('S42f 隐藏线程点名必须真的跳过 JDK 线程（查调用点 jdkTh
       and 'genericThread(nm)' in _tg,
       '缺 JDK 白名单/对手确证分级，或没真的用上')
 # S42g：每个 mod 配置键都必须有人话名（永久防"按钮不说人话"回退）
-_bc4 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc4 = cfg_all()
 _keys4 = set(_re.findall(r'public\s+static\s+(?:final\s+)?[A-Za-z0-9_$.<>\[\]]+\s+([A-Za-z0-9_]+)\s*(?:=|;)', _bc4))
 _keys4 = {k for k in _keys4 if not (k.isupper() and len(k) > 3) and k not in ('MODID', 'LOGGER')}
 _kn4 = code_only(src(os.path.join(mod, 'client/KeyNames.java')))
@@ -769,7 +776,7 @@ check('S65 flushDeferred 只在服务端线程做（防客户端线程改服务�
 # S66：omnimobs 兼容补丁（登录必崩的 accessor 兜底）
 _oc = code_only(src(os.path.join(mod, 'core/OmnimobsCompat.java'))) if os.path.isfile(os.path.join(mod, 'core/OmnimobsCompat.java')) else ''
 _tbm = code_only(src(os.path.join(mod, 'TerminalBaneMod.java')))
-_cfg2 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_cfg2 = cfg_all()
 check('S66 omnimobs 兼容：srv 侧实验开关默认**关**（主修复在 agent 的最小封印）',
       'public static boolean omnimobsCompat = false;' in _cfg2
       and 'OmnimobsCompat.ensureAccessor()' in _tbm,
@@ -939,7 +946,7 @@ check('S84 防御自检有界面入口（断言 + 实弹）',
 # ================= 2026-10-20 P1/P2/P3 修复断言 =================
 _fh5 = code_only(src(os.path.join(mod, 'core/FakeHolderSpawner.java')))
 _ss5 = code_only(src(os.path.join(mod, 'core/StoreSentinel.java')))
-_cfg5 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_cfg5 = cfg_all()
 _sng5 = code_only(src(os.path.join(mod, 'core/SwordNbtGuard.java')))
 _dh5 = code_only(src(os.path.join(mod, 'core/DefenseHeartbeat.java')))
 
@@ -1067,7 +1074,7 @@ check('S98 A1 计量（预置总攻成败/耗时/连续 3 次暂停）',
 
 # ================= 2026-10-21 安全模式三层同源 / 世界修复生命周期 =================
 _safe5 = code_only(src(os.path.join(mod, 'core/SafeMode.java')))
-_cfg5 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_cfg5 = cfg_all()
 _smp5 = code_only(src(os.path.join(mod, 'core/SafeModeMixinPlugin.java')))
 check('S99 安全模式三层同源（marker / 系统属性）',
       'SafeMode.externalRequested()' in _cfg5
@@ -1152,7 +1159,7 @@ check('S111 外观假人可被「移除全部假玩家」清掉且只清标记�
       'SPAWNED_VISUAL' in _fhs5 and 'trackVisual' in _fhs5 and 'removeAllAsync' in _fhs5
       and 'fakeSword' in _fhs5 and 'terminalbane_fake_holder' in _fhs5,
       '旧版只清真·假玩家，清不到 FakeHolder / 掉在地上的剑')
-_bc5 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_bc5 = cfg_all()
 _mg5 = code_only(src(os.path.join(mod, 'core/MixinGate.java')))
 check('S112 拦截档位 0观测/1防御/2标准 且运行期生效',
       'interceptionTier' in _bc5 and 'applyInterceptionTier' in _bc5 and 'tierAllows' in _mg5,

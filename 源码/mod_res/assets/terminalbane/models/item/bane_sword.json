@@ -2,6 +2,7 @@
   "parent": "minecraft:item/handheld",
   "textures": {
     "layer0": "terminalbane:item/bane_sword_2d",
+    "stars": "terminalbane:item/bane_sword_2d_mask",
     "cosmic0": "terminalbane:item/misc/cosmic_0",
     "cosmic1": "terminalbane:item/misc/cosmic_1",
     "cosmic2": "terminalbane:item/misc/cosmic_2",

@@ -1,5 +1,16 @@
 # Changelog
 
+## CR85h — 2026-10-22（4.1 拆文件第二刀：BaneConfig 2065 → 1250）
+
+| 文件 | 行数 | 内容 |
+|---|---:|---|
+| `BaneConfig.java` | **1250**（原 2065） | 302 个配置字段 + 对外 API（`load/save` 薄委托） |
+| `BaneConfigIO.java` | 853 | `load()` / `save()` 与读值工具（readBool/readDouble/readInt/readEnum） |
+
+- 行为零 diff：搬方法体、不搬字段；`BaneConfig.load()/save()` 保留同名委托。
+- 可见性调整：`file()` / `readGuardBool()` / `guardSalt()` / `applyFxLevel()` 由 `private` 放宽到包内（跨类调用必需）。
+- 审计同步：`smoke-mod.py` 新增 `cfg_all()`（BaneConfig + IO 合读），S28 读值签名改包内 `static`；其余引用点统一走 `cfg_all()`；`catch-baseline.txt` 按新文件重算。
+
 ## CR85g — 2026-10-22（4.1 拆文件 · 第一刀：AgentConfig 3491 → 1488）
 
 > 路线 4.1 要求「最大文件 < 1500 行、行为零 diff」。本轮只拆 `AgentConfig`，拆完 selfcheck 全绿。

@@ -158,7 +158,8 @@ TOTAL	1931
 源码/mod_src/com/terminalbane/core/AttributeBaseline.java	1
 源码/mod_src/com/terminalbane/core/AuditLog.java	7
 源码/mod_src/com/terminalbane/core/BaneBytecodeGuard.java	17
-源码/mod_src/com/terminalbane/core/BaneConfig.java	12
+源码/mod_src/com/terminalbane/core/BaneConfig.java	6
+源码/mod_src/com/terminalbane/core/BaneConfigIO.java	6
 源码/mod_src/com/terminalbane/core/BaneCore.java	52
 源码/mod_src/com/terminalbane/core/BaneGuard.java	55
 源码/mod_src/com/terminalbane/core/BaneModRegistry.java	4
