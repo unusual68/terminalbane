@@ -104,7 +104,8 @@ TOTAL	1931
 源码/mod_src/com/terminalbane/client/AnyEntityAttackClient.java	5
 源码/mod_src/com/terminalbane/client/BaneBladeTEISR.java	2
 源码/mod_src/com/terminalbane/client/BaneConfigScreen.java	8
-源码/mod_src/com/terminalbane/client/BanePages.java	31
+源码/mod_src/com/terminalbane/client/BanePages.java	12
+源码/mod_src/com/terminalbane/client/BanePagesExtra.java	19
 源码/mod_src/com/terminalbane/client/BaneSwordClientExtensions.java	1
 源码/mod_src/com/terminalbane/client/BoltColorState.java	1
 源码/mod_src/com/terminalbane/client/BoltRenderSetup.java	2

@@ -55,7 +55,7 @@ public class BaneConfigScreen extends Screen {
             // ① 剑（首屏总闸 → 进攻链：打谁 → 打多远 → 打多狠 → 追到底 → 清场 → 剑自身 → 剑的规则）
             {0, "总闸", "总闸 · 六组元开关 + 四套预设（首屏）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildMetaPage},
             {0, "攻击", "攻击 · 处决与暴击", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildAttackPage},
-            {0, "范围", "范围 · 封印与斩杀半径", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildRangePage},
+            {0, "范围", "范围 · 封印与斩杀半径", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildRangePage},
             {0, "强化", "强化 · 硬实力与补刀", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildStrengthenPage},
             {0, "追猎", "追猎 · 复活压制", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildHuntPage},
             {0, "打什么", "选择要打的目标：其他实体 / 地上的东西 / 方块实体", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildTargetPage},
@@ -63,12 +63,12 @@ public class BaneConfigScreen extends Screen {
             {0, "剑属性", "剑的耐久、自带光环（力量/速度等）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSwordPage},
             {0, "附魔", "附魔", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildEnchantPage},
             {0, "剑特效", "剑的特效与特殊能力", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSwordTechPage},
-            {0, "蓄力斩", "按住右键蓄力后放出的斩击", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSwordTech5Page},
+            {0, "蓄力斩", "按住右键蓄力后放出的斩击", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildSwordTech5Page},
             // ② 防御（被打不亏 → 护体 → 防线 → 出事应急）
             {1, "总开关", "保命功能的开关与生存设置", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildDefensePage},
             {1, "护体", "防对手改我们的类（反注入）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildShieldPage},
             {1, "防踢", "守护我们的东西、不让人踢你", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildLinePage},
-            {1, "应急", "一键进入安全模式（出事时用）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildEmergencyPage},
+            {1, "应急", "一键进入安全模式（出事时用）", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildEmergencyPage},
             // 【车45EH ·修598】持剑神躯（参照「全知之刃」ProtectList：读取层 / 移除层 / 硬免疫）
             {1, "持剑不死", "拿着剑时免伤/免死（核心保命）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildWardPage},
             // ③ 对抗（总开关 → 手段清单 → 底层手段 → 五个专项战场）
@@ -99,10 +99,10 @@ public class BaneConfigScreen extends Screen {
             {7, "规则文本", "高级 · 名单 / 规则文本", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentStrings(s)},
             {7, "数值参数", "高级 · 数值参数", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildAgentNumeric(s)},
             // ⑤ 自检（体检 → 审计 → 情报 → 系统信息）
-            {4, "体检", "各项防线是否正常", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildCheckupPage},
-            {4, "统计", "底层代码的统计数据", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildAuditPage},
+            {4, "体检", "各项防线是否正常", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildCheckupPage},
+            {4, "统计", "底层代码的统计数据", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildAuditPage},
             {4, "情报", "检测到的危险技术与对手画像", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildIntelPage},
-            {4, "系统", "系统信息与诊断", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildInfoPage},
+            {4, "系统", "系统信息与诊断", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildInfoPage},
             // ⑥ 世界（世界规则 → 法则 → MC 生存 → MC 世界 → MC 杂项）
             {5, "世界", "死亡保护与区块护航", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildWorldPage},
             {5, "法则", "法则 · 时间/天气/刷怪", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildLawPage},
@@ -110,7 +110,7 @@ public class BaneConfigScreen extends Screen {
             {5, "世界(原版)", "原版世界相关设置", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildMcWorldPage},
             {5, "杂项(原版)", "原版杂项与特效", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildMcMiscPage},
             // 【修626-R】召唤页：列出其他模组的生物，点击就地生成
-            {5, "召唤/假玩家", "召唤其他模组的生物、生成假玩家", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSpawnPage},
+            {5, "召唤/假玩家", "召唤其他模组的生物、生成假玩家", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildSpawnPage},
             // 【2026-10-21】原「设置①…⑫」是按行数切片的数字页；现在按语义分组，放在「高级」类目。
             {7, "剑与攻击", "高级 · 剑与攻击（按前缀自动枚举）", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 0)},
             {7, "防御保命", "高级 · 防御与保命", (java.util.function.Consumer<BaneConfigScreen>) s -> AutoPages.buildModGroup(s, 1)},
@@ -125,19 +125,19 @@ public class BaneConfigScreen extends Screen {
             {6, "模型着色", "模型与着色器效果", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildVisual2Page},
             // 【修415】审计规则页（吸收永爱 RuleConfigManager/GUI 思路：规则集中、逐项可关）
             {4, "档位", "档位 · 保守/标准/激进/纯靶（一屏决定打多狠）",  (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildPresetPage},
-            {4, "提议", "提议 · agent 想封但先问你（批准后才封印）",  (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildProposalPage},
+            {4, "提议", "提议 · agent 想封但先问你（批准后才封印）",  (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildProposalPage},
             {4, "规则", "审计规则（可逐项开关）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildAuditRulesPage},
             // 【车45DK · 修582】哨兵矩阵 / 嫌疑与一键点名（P1）
             {4, "心跳", "哨兵心跳与过载保护", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSentinelMatrixPage},
             // 【车45EX ·修614】矩阵拆两页：原来 26 行 ≈572px（一屏放不下要滑）⇒ 反制/取证类挪到「矩II」
             {4, "取证", "反制与取证记录", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSentinelMatrix2Page},
-            {4, "嫌疑人", "嫌疑对象与一键点名", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildSuspectsPage},
+            {4, "嫌疑人", "嫌疑对象与一键点名", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildSuspectsPage},
             // 【修626-Y E4】战报页：共享台账 → 一页看清"谁动了什么"
             {4, "战报", "这一局到底发生了什么（一页看完）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildBattleReportPage},
             // 【修626-Z】防线体检：把全部新防线汇成一页
             {4, "防线状态", "新防线一屏看全（封印/包闸/幽灵/清包…）", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildDefenseCheckupPage},
             // 【车45DY · 修591】闸门总览（V3-6）
-            {4, "拦截总览", "各处闸门各挡了多少", (java.util.function.Consumer<BaneConfigScreen>) BanePages::buildGatesPage}
+            {4, "拦截总览", "各处闸门各挡了多少", (java.util.function.Consumer<BaneConfigScreen>) BanePagesExtra::buildGatesPage}
     };
 
     /** 页总数（由页表长度推导，不再手写数字）。 */

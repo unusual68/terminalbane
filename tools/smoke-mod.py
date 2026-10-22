@@ -42,6 +42,11 @@ def check(name, cond, extra=''):
 def src(p):
     return open(p, encoding='utf-8').read()
 
+def pages_all():
+    """【CR85i】BanePages 拆成两个文件后，页面断言必须合读（否则搬走的页面会被判成"没接线"）。"""
+    return code_only(src(os.path.join(mod, 'client/BanePages.java'))
+                     + src(os.path.join(mod, 'client/BanePagesExtra.java')))
+
 def cfg_all():
     """【CR85h】BaneConfig 本体 + 读写实现（拆文件后必须合读，否则"读键/写键"会凭空消失）。"""
     return code_only(src(os.path.join(mod, 'core/BaneConfig.java'))
@@ -91,7 +96,7 @@ check('S5 键名都是已声明字段（或文件专用白名单）', not bad_ke
       f'可疑：{bad_keys[:6]}' if bad_keys else f'{len(fields)} 字段 + 文件专用 {sorted(FILE_ONLY_KEYS)}')
 
 print('【S6】页面引用的字段存在 + 无坏 setter')
-page_src = src(pages)
+page_src = src(pages) + src(os.path.join(mod, 'client/BanePagesExtra.java'))
 refs = set(re.findall(r'BaneConfig\.([A-Za-z0-9_]+)', page_src + src(screen)))
 # 排除嵌套类型（首字母大写）与方法调用（后面跟 '('）
 bad_refs = sorted(r for r in refs if r not in fields and not r[0].isupper()
@@ -331,7 +336,7 @@ check('S25b OptionInstance 的取值/设值带 SRG 名',
       '生产运行期 get=m_231551_()、set=m_231514_(T)；只写 get/set 会静默失效')
 
 # S26：本轮复核修掉的两条**跨线程/越界**问题的防回归闸门
-_bp = code_only(src(os.path.join(mod, 'client/BanePages.java')))
+_bp = pages_all()
 _dc = code_only(src(os.path.join(mod, 'core/DeepCleanup.java')))
 check('S26a 召唤走服务端线程（不再在客户端线程直改 ServerLevel 实体表）',
       'server.execute(' in _bp and 'lvF.addFreshEntity' in _bp,
@@ -448,7 +453,7 @@ check('S34 scrubValues 有名字过滤（max/计时器/计数类不碰）',
 
 # S35：**外部可写文件不得直接驱动破坏性动作**（复核 P1：嫌疑板公共镜像可被任意 App 伪造）
 _sb = code_only(src(os.path.join(mod, 'client/SuspectsBoard.java')))
-_bp2 = code_only(src(os.path.join(mod, 'client/BanePages.java')))
+_bp2 = pages_all()
 _s35 = []
 if 'TRUSTED_FILES' not in _sb or 'isTrusted()' not in _sb:
     _s35.append('SuspectsBoard 缺私有来源判定（TRUSTED_FILES/isTrusted）')
@@ -855,7 +860,7 @@ _ar5 = code_only(src(os.path.join(mod, 'core/AttackRetry.java')))
 _spu5 = code_only(src(os.path.join(mod, 'core/Suppressor.java')))
 _rw5 = code_only(src(os.path.join(mod, 'core/RebuildWatch.java')))
 _bp5 = code_only(src(os.path.join(mod, 'core/BanePreset.java')))
-_pages5 = code_only(src(os.path.join(mod, 'client/BanePages.java')))
+_pages5 = pages_all()
 _ep5 = code_only(src(os.path.join(mod, 'core/EntityPurge.java')))
 # 【2026-10-21】客户端半边已拆到 client/EntityPurgeClient.java；S79 同时看两处
 _epc5 = code_only(src(os.path.join(mod, 'client/EntityPurgeClient.java')))
@@ -1046,7 +1051,7 @@ check('S95 防御档 HUD（安全/研究/金身/护盾池/关闭）',
 
 # ================= 2026-10-20 首屏总闸（O5 配置收敛） =================
 _meta5 = code_only(src(os.path.join(mod, 'core/MetaSwitches.java')))
-_pages5 = code_only(src(os.path.join(mod, 'client/BanePages.java')))
+_pages5 = pages_all()
 check('S96 首屏总闸（六组元开关 + 四套预设）',
       'public static boolean combat()' in _meta5 and 'public static void combat(boolean on)' in _meta5
       and 'public static boolean defense()' in _meta5 and 'public static boolean worldRepair()' in _meta5
