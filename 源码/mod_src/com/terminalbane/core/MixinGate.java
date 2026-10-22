@@ -98,8 +98,15 @@ public final class MixinGate {
             // 【接手轮 · 复核 P2】不再用 `!loaded` 把刷新闩死：每次 allow() 都过一遍
             //   （ensureLoaded 内部按"值是否变化"提前返回，热路径成本 = 一次字符串比较）
             ensureLoaded();
-            if (BaneConfig.safeMode) {
-                return false;   // 安全模式：与其它 mixin 一致，全面停手（不计数，避免刷屏）
+            if (BaneConfig.safeMode || BaneConfig.labMode) {
+                // 安全模式/研究档：与其它 mixin 一致，全面停手（不计数，避免刷屏）。
+                // 研究档要的是“普通剑基线”，任何取消/改写都不该发生。
+                return false;
+            }
+            if (id != null && !tierAllows(id)) {
+                BLOCKED.increment();
+                lastBlocked = id + "（拦截档 " + BaneConfig.interceptionTierLabel() + "）";
+                return false;
             }
             if (id != null && !OFF.isEmpty()) {
                 String low = id.toLowerCase(java.util.Locale.ROOT);
@@ -116,6 +123,27 @@ public final class MixinGate {
             // 出错时保守：不动手（回到原版语义，绝不会比现在更糟）
             BLOCKED.increment();
             return false;
+        }
+    }
+
+    /** 拦截档位：按 id 的类名查 MixinPolicy 类别，攻/防两类受档位限制；观测/core 不受限。 */
+    private static boolean tierAllows(String id) {
+        try {
+            String cls = id;
+            int h = cls.indexOf('#');
+            if (h > 0) {
+                cls = cls.substring(0, h);
+            }
+            String cat = MixinPolicy.categoryOf(cls);
+            if (MixinPolicy.ATTACK.equals(cat)) {
+                return BaneConfig.mixinAttack;
+            }
+            if (MixinPolicy.DEFENSE.equals(cat)) {
+                return BaneConfig.mixinDefense;
+            }
+            return true;
+        } catch (Throwable t) {
+            return true;   // 判定失败放行（不因档位逻辑误伤）
         }
     }
 

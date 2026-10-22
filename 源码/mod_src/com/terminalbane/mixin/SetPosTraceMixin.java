@@ -29,6 +29,9 @@ public class SetPosTraceMixin {
 
     @Inject(method = "m_6034_(DDD)V", at = @At("HEAD"), remap = false, cancellable = true)
     private void tb$setPos(double x, double y, double z, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SetPosTraceMixin#tb$setPos")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SetPosTraceMixin#tb$setPos");
         // 【车45EZ ·修616】傀儡锚定·写入闸：第三方把我方傀儷挪走 ⇒ 直接取消这次位置写入
         if (com.terminalbane.core.CompanionAnchor.blocked(this, x, y, z, "setPos")) {
@@ -40,6 +43,9 @@ public class SetPosTraceMixin {
 
     @Inject(method = "m_20343_(DDD)V", at = @At("HEAD"), remap = false, cancellable = true)
     private void tb$setPosRaw(double x, double y, double z, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SetPosTraceMixin#tb$setPosRaw")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SetPosTraceMixin#tb$setPosRaw");
         if (com.terminalbane.core.CompanionAnchor.blocked(this, x, y, z, "setPosRaw")) { // 【修616】
             ci.cancel();
@@ -50,6 +56,9 @@ public class SetPosTraceMixin {
 
     @Inject(method = "m_20248_(DDD)V", at = @At("HEAD"), remap = false, cancellable = true)
     private void tb$absMoveTo3(double x, double y, double z, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SetPosTraceMixin#tb$absMoveTo3")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SetPosTraceMixin#tb$absMoveTo3");
         if (com.terminalbane.core.CompanionAnchor.blocked(this, x, y, z, "absMoveTo(DDD)")) { // 【修616】
             ci.cancel();
@@ -60,6 +69,9 @@ public class SetPosTraceMixin {
 
     @Inject(method = "m_19890_(DDDFF)V", at = @At("HEAD"), remap = false, cancellable = true)
     private void tb$absMoveTo5(double x, double y, double z, float yaw, float pitch, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SetPosTraceMixin#tb$absMoveTo5")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SetPosTraceMixin#tb$absMoveTo5");
         if (com.terminalbane.core.CompanionAnchor.blocked(this, x, y, z, "absMoveTo(DDDFF)")) { // 【修616】
             ci.cancel();
@@ -92,6 +104,9 @@ public class SetPosTraceMixin {
     /** 【修626-AD】{@code moveTo(double,double,double)}（SRG {@code m_6021_}）：服务端传送常走它 ⇒ 一起过闸。 */
     @Inject(method = "m_6021_(DDD)V", at = @At("HEAD"), remap = false, cancellable = true)
     private void tb$moveTo(double x, double y, double z, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SetPosTraceMixin#tb$moveTo")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SetPosTraceMixin#tb$moveTo");
         if (com.terminalbane.core.CompanionAnchor.blocked(this, x, y, z, "moveTo(DDD)")) {
             ci.cancel();

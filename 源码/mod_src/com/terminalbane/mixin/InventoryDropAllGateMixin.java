@@ -16,6 +16,9 @@ public class InventoryDropAllGateMixin {
 
     @Inject(method = "m_36071_()V", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$dropAllGate(CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("InventoryDropAllGateMixin#terminalbane$dropAllGate")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("InventoryDropAllGateMixin#dropAllGate");
         try {
             Inventory inv = (Inventory) (Object) this;

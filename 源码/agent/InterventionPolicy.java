@@ -78,6 +78,13 @@ final class InterventionPolicy {
                 return new Decision(Act.DO_NOT_TOUCH, "禁封名单（初始化/注册类方法，封了会让实体半成品进世界）");
             }
             String ret = retOf(desc);
+            // 【2026-10-21 · 日志定因】属性注册/读取器：即使方法名没进禁封名单，
+            //   返回 AttributeSupplier/Builder 的方法也绝不能被封成 null/默认值，否则实体无 attributes。
+            if (ret != null && ret.contains("attributes/AttributeSupplier")) {
+                METHOD_BLOCKED.incrementAndGet();
+                lastMethod = (classSlash == null ? "?" : classSlash.replace('/', '.')) + "#" + name;
+                return new Decision(Act.DO_NOT_TOUCH, "属性注册返回值（封了会让实体无 attributes）");
+            }
             // 【修626-BT】★这里原来写成 ("L".equals(ret) || "[".equals(ret)) —— 恒 false ✗
             //   ⇒ "引用返回不封/显示名不解禁"两道保护全部失效 ⇒ 返回 Component 的名字方法被照封
             //   ⇒ 客户端构建物品搜索树时 NPE（2026-10-12 打开创造背包崩溃）。必须用 startsWith。

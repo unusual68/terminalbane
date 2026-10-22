@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+[[mods]]
+modId="tb_fixture"
+version="1.0.0"
+displayName="TerminalBane Fixture"
+description="Production-mapping fixture for TerminalBane integration checks."
+[[dependencies.tb_fixture]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"

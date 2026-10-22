@@ -33,6 +33,9 @@ public final class LoadShed {
     private static volatile long shedStart = 0L;
     private static volatile long lastCheck = 0L;
     private static volatile int lastPct = -1;
+    /** 【2026-10-21】tick 卡顿触发的短时降载截止时刻。 */
+    private static volatile long tickShedUntil = 0L;
+    private static final AtomicLong TICK_SHEDS = new AtomicLong();
 
     private LoadShed() {
     }
@@ -63,6 +66,9 @@ public final class LoadShed {
                 return false;
             }
             long now = TrustedClock.monoMillis();
+            if (now < tickShedUntil) {
+                return true;
+            }
             if (now - lastCheck < CHECK_MS) {
                 return shed;
             }
@@ -92,6 +98,22 @@ public final class LoadShed {
         return shed;
     }
 
+    /**
+     * 【2026-10-21】tick 卡顿 >1s ⇒ 进入 15s 短时降载。
+     * <p>这是硬预算的一部分：卡顿期间不开新的高开销巡检/重活，先让服务端追上。
+     */
+    public static void noteTickLag(long gapMs) {
+        try {
+            if (!BaneConfig.loadShedEnabled || gapMs < 1000L) {
+                return;
+            }
+            tickShedUntil = TrustedClock.monoMillis() + 15000L;
+            TICK_SHEDS.incrementAndGet();
+        } catch (Throwable t) {
+            SilentWatch.count("LoadShed.noteTickLag");
+        }
+    }
+
     /** 记一次"因降载跳过"。 */
     public static void noteSkip() {
         SKIPPED.incrementAndGet();
@@ -109,6 +131,6 @@ public final class LoadShed {
     /** 自证行片段。 */
     public static String line() {
         return "内存降载=" + (shed ? "降载中" : "常态") + "/堆" + lastPct + "%/进" + SHEDS.get()
-                + "/跳" + SKIPPED.get();
+                + "/卡顿降载" + TICK_SHEDS.get() + "/跳" + SKIPPED.get();
     }
 }

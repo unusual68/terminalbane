@@ -63,7 +63,11 @@ public final class ChainMatrix {
 
             long st = GuardTicker.lastTickMs;
             long sp = WipeSentinel.ROUNDS.get();
-            long cl = ClientReflect.clientHalfRounds();
+            // 【2026-10-21 · 评审 P0-1】客户端**存活**与客户端**功能**分开：
+            //   clientHooks=false 只关功能，ClientLiveness 仍由 ClientInit 无条件驱动。
+            //   专用服不监控客户端链（否则第一次采样后永远“停摆”）。
+            boolean hasClient = ClientReflect.isClient();
+            long cl = hasClient ? ClientLiveness.ROUNDS.get() : 0L;
 
             if (st != prevServerTick) {
                 prevServerTick = st;
@@ -73,14 +77,18 @@ public final class ChainMatrix {
                 prevServerPatrol = sp;
                 serverPatrolStamp = now;
             }
-            if (cl != prevClient) {
+            if (!hasClient) {
+                // 专用服没有客户端链可监控：清基准，永不判停摆。
+                prevClient = -1L;
+                clientStamp = 0L;
+            } else if (cl != prevClient) {
                 prevClient = cl;
                 clientStamp = now;
             }
 
             boolean serverDead = serverTickStamp > 0L && (now - serverTickStamp) > STALL_MS;
             boolean patrolDead = serverPatrolStamp > 0L && (now - serverPatrolStamp) > STALL_MS;
-            boolean clientDead = clientStamp > 0L && (now - clientStamp) > STALL_MS;
+            boolean clientDead = hasClient && clientStamp > 0L && (now - clientStamp) > STALL_MS;
 
             if (serverDead || patrolDead || clientDead) {
                 STALLS.incrementAndGet();
@@ -110,8 +118,16 @@ public final class ChainMatrix {
         }
     }
 
-    /** 自证行片段。 */
+    /** 自证行片段（客户端状态单独标出，避免把“功能关”看成“链停”）。 */
     public static String line() {
-        return "链矩阵=停" + STALLS.get() + "/救" + RESCUES.get() + "/巡" + ROUNDS.get();
+        String client;
+        try {
+            client = !ClientReflect.isClient() ? "专用服"
+                    : (BaneConfig.clientHooks ? "在/钩子开" : "在/钩子关");
+        } catch (Throwable t) {
+            client = "?";
+        }
+        return "链矩阵=停" + STALLS.get() + "/救" + RESCUES.get() + "/巡" + ROUNDS.get()
+                + "｜客户端=" + client;
     }
 }

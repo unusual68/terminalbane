@@ -297,11 +297,16 @@ public final class ClientEvents {
             if (mc == null || mc.player == null || mc.gameMode == null || mc.hitResult == null) {
                 return;
             }
+            // 【2026-10-21】创造模式是瞬破，`isDestroying()` 本来就不会为 true；
+            //   旧判据把“已经瞬破”误报成“破坏未开始”，日志刷屏。只诊断生存模式。
+            if (mc.gameMode.getPlayerMode() != net.minecraft.world.level.GameType.SURVIVAL) {
+                return;
+            }
             if (mc.options.keyAttack.isDown()
                     && mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
                     && !mc.gameMode.isDestroying()) {
                 long now = TrustedClock.monoMillis();
-                if (now - MINE_DIAG_LAST > 1000L) {
+                if (now - MINE_DIAG_LAST > 5000L) {
                     MINE_DIAG_LAST = now;
                     net.minecraft.world.item.ItemStack held = mc.player.getMainHandItem();
                     com.terminalbane.TerminalBaneMod.LOGGER.info("[挖掘诊断] 左键按住+准心对方块，但破坏未开始（held={} mode={}）",

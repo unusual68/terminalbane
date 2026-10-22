@@ -478,6 +478,8 @@ public final class BaneConfig {
     public static boolean uiSmooth = true;
     /** 剑的华丽渲染（cosmic 三层：贴图 + 辉光 + 星空）。 */
     public static boolean fancySword = true;
+    /** 【2026-10-21】星空物品皮肤：3D 剑体使用 `stredgeuniverse_star.png`（绿黑星尘），关掉回原蓝色贴图。 */
+    public static boolean starSwordSkin = true;
     /** 【修264 主攻】断罪补显条：HUD 快捷栏被吞槽时帧末层自绘补显（GUI 有剑/HUD 空的保底）。 */
     public static boolean hudRescue = true;
     /** 【修247】着色器懒加载：只注册当前配置真用得上的（剑层按 fancySword、剑闪电按 swordLightning、雷 shader 按 hitLightningUseType）；false=全量注册。 */
@@ -557,6 +559,15 @@ public final class BaneConfig {
     public static double swordPactSeconds = 20.0D;
     /** 【D1】剑契总开关：关掉即退回“只看背包里有没有剑”。 */
     public static boolean swordPact = true;
+    /** 【CR85 · 取长补短】剑契·本局绑定：拿过一次剑 ⇒ 本局一直算“自己人”（HMB FunnyP 的等价物）。
+     *  <p>默认开；关掉退回“最后持剑 N 秒”的旧行为。 */
+    public static boolean swordPactSticky = true;
+    /** 【CR85】右键点实体也走处决入口（HMB 的“任何交互都是入口”）；关掉右键只走原版交互。 */
+    public static boolean swordInteractKill = true;
+    /** 【CR85】收尾·硬移除：补移除包 / EntityLeaveLevelEvent / 假玩家血量包（HMB 的收尾冗余）。 */
+    public static boolean killFinishHard = true;
+    /** 【CR85】收尾·伪造死亡事件：只在非玩家目标上 post LivingDeathEvent（默认关：会惊动其他模组）。 */
+    public static boolean killFinishEcho = false;
     /** 【D2】防御档位：0=金身（全免疫）；1=护盾池（默认，可被打穿，破盾有脆弱期）；2=不免疫（普通武器）。 */
     public static int damageMode = 1;
     /** 【D2】护盾池上限（点）。仅在 damageMode=1 生效；默认 80，极限档仍可调高。 */
@@ -575,6 +586,8 @@ public final class BaneConfig {
     public static boolean attackerLedger = true;
     /** 【第32轮修154】玩家数据写守卫（学 diexv 血量劫持的反面）：第三方写“我方玩家的同步数据” → 取消 + 记账。 */
     public static boolean dataWriteGuard = true;
+    /** 【2026-10-21】HMB 对手攻击兼容：允许 `com.hnhn.hmb.*` 的“写玩家血量”通过（否则 HMB 剑的攻击/回血会被 dataWriteGuard 全拦，测试对手时表现为“没效果”）。 */
+    public static boolean hmbAttackCompat = true;
     /** 【车45CY · 修573】同步槽类型守卫：任何写入者的值类型与槽位声明类型不符 ⇒ 拒写 + 取证；并把已写歪的槽按声明类型复位。 */
     public static boolean syncTypeGuard = true;
     /** 【车45CZ · 修574】Boss 条点名闸：服务端 ServerBossEvent#addPlayer 命中「我方已处决过的目标名」⇒ 取消 + 记账 + 重加取证。 */
@@ -837,6 +850,24 @@ public final class BaneConfig {
     public static boolean mixinAttack = true;
     public static boolean mixinDefense = true;
     public static boolean mixinObserve = true;
+    /** 【2026-10-21 · 拦截档位】0=只观测（攻/防不干预，观测保留）；1=只防御（攻不干预）；2=标准（攻+防+观测）。
+     *  运行期闸门由 {@code MixinGate.allow} 按类别即时判定；类别注入开关仍受启动期决定。 */
+    public static int interceptionTier = 2;
+
+    /** 拦截档位名称（UI/自检用）。 */
+    public static String interceptionTierLabel() {
+        int t = interceptionTier;
+        return t <= 0 ? "0 观测" : (t == 1 ? "1 防御" : "2 标准");
+    }
+
+    /** 切拦截档位：只改 mixin 类别开关，不动剑/防御/世界修复。 */
+    public static void applyInterceptionTier(int tier) {
+        interceptionTier = Math.max(0, Math.min(2, tier));
+        mixinAttack = interceptionTier >= 2;
+        mixinDefense = interceptionTier >= 1;
+        mixinObserve = true;
+        save();
+    }
     /** 【修626-AP】深层容器遍历深度（默认 2；1 = 只做浅层）。 */
     public static int containerSweepDepth = 2;
 
@@ -975,7 +1006,8 @@ public final class BaneConfig {
         Properties properties = new Properties();
         File file = file();
         if (file.isFile()) {
-            try (InputStream in = new FileInputStream(file)) {
+            try (java.io.Reader in = new java.io.InputStreamReader(
+                    new FileInputStream(file), java.nio.charset.StandardCharsets.UTF_8)) {
                 properties.load(in);
             } catch (Throwable ignored) {
             }
@@ -1136,6 +1168,7 @@ public final class BaneConfig {
         vanillaUi = readBool(properties, "vanillaUi", vanillaUi); // 【第32轮修93】
         uiSmooth = readBool(properties, "uiSmooth", uiSmooth); // 【第32轮修86】
         fancySword = readBool(properties, "fancySword", fancySword);
+        starSwordSkin = readBool(properties, "starSwordSkin", starSwordSkin);
         hudRescue = readBool(properties, "hudRescue", hudRescue); // 【修264】
         shaderLazyLoad = readBool(properties, "shaderLazyLoad", shaderLazyLoad); // 【修247】
         swordLightning = readBool(properties, "swordLightning", swordLightning);
@@ -1176,6 +1209,10 @@ public final class BaneConfig {
         // 【D1/D2 · 2026-10-19】剑契 + 防御档位
         swordPact = readBool(properties, "swordPact", swordPact);
         swordPactSeconds = readDouble(properties, "swordPactSeconds", swordPactSeconds);
+        swordPactSticky = readBool(properties, "swordPactSticky", swordPactSticky); // 【CR85】
+        swordInteractKill = readBool(properties, "swordInteractKill", swordInteractKill); // 【CR85】
+        killFinishHard = readBool(properties, "killFinishHard", killFinishHard); // 【CR85】
+        killFinishEcho = readBool(properties, "killFinishEcho", killFinishEcho); // 【CR85】
         damageMode = (int) readDouble(properties, "damageMode", damageMode);
         shieldPoints = readDouble(properties, "shieldPoints", shieldPoints);
         shieldRegen = readDouble(properties, "shieldRegen", shieldRegen);
@@ -1185,6 +1222,7 @@ public final class BaneConfig {
         swordStormShield = readBool(properties, "swordStormShield", swordStormShield); // 【第32轮修153】
         attackerLedger = readBool(properties, "attackerLedger", attackerLedger); // 【第32轮修154】
         dataWriteGuard = readBool(properties, "dataWriteGuard", dataWriteGuard); // 【第32轮修154】
+        hmbAttackCompat = readBool(properties, "hmbAttackCompat", hmbAttackCompat);
         syncTypeGuard = readBool(properties, "syncTypeGuard", syncTypeGuard); // 【车45CY · 修573】
         bossBarGate = readBool(properties, "bossBarGate", bossBarGate); // 【车45CZ · 修574】
         writerTrace = readBool(properties, "writerTrace", writerTrace); // 【车45DE · 修577】
@@ -1281,6 +1319,7 @@ public final class BaneConfig {
         mixinAttack = readBool(properties, "mixinAttack", mixinAttack);
         mixinDefense = readBool(properties, "mixinDefense", mixinDefense);
         mixinObserve = readBool(properties, "mixinObserve", mixinObserve);
+        interceptionTier = readInt(properties, "interceptionTier", interceptionTier);
         containerSweepDepth = (int) readDouble(properties, "containerSweepDepth", containerSweepDepth);
         deathItemSweepMs = (int) readDouble(properties, "deathItemSweepMs", deathItemSweepMs);
         deathItemTokens = properties.getProperty("deathItemTokens", deathItemTokens);
@@ -1601,7 +1640,8 @@ public final class BaneConfig {
         try {
             File prev = file();
             if (prev != null && prev.isFile()) {
-                try (InputStream in = new FileInputStream(prev)) {
+                try (java.io.Reader in = new java.io.InputStreamReader(
+                        new FileInputStream(prev), java.nio.charset.StandardCharsets.UTF_8)) {
                     properties.load(in);
                 }
             }
@@ -1761,6 +1801,7 @@ public final class BaneConfig {
         properties.setProperty("vanillaUi", Boolean.toString(vanillaUi)); // 【第32轮修93】
         properties.setProperty("uiSmooth", Boolean.toString(uiSmooth)); // 【第32轮修86】
         properties.setProperty("fancySword", Boolean.toString(fancySword));
+        properties.setProperty("starSwordSkin", Boolean.toString(starSwordSkin));
         properties.setProperty("hudRescue", Boolean.toString(hudRescue)); // 【修264】
         properties.setProperty("shaderLazyLoad", Boolean.toString(shaderLazyLoad)); // 【修247】
         properties.setProperty("swordLightning", Boolean.toString(swordLightning));
@@ -1791,6 +1832,10 @@ public final class BaneConfig {
         properties.setProperty("labMode", Boolean.toString(labMode)); // 【P1】
         properties.setProperty("swordPact", Boolean.toString(swordPact));
         properties.setProperty("swordPactSeconds", Double.toString(swordPactSeconds));
+        properties.setProperty("swordPactSticky", Boolean.toString(swordPactSticky)); // 【CR85】
+        properties.setProperty("swordInteractKill", Boolean.toString(swordInteractKill)); // 【CR85】
+        properties.setProperty("killFinishHard", Boolean.toString(killFinishHard)); // 【CR85】
+        properties.setProperty("killFinishEcho", Boolean.toString(killFinishEcho)); // 【CR85】
         properties.setProperty("damageMode", Integer.toString(damageMode));
         properties.setProperty("shieldPoints", Double.toString(shieldPoints));
         properties.setProperty("shieldRegen", Double.toString(shieldRegen));
@@ -1800,6 +1845,7 @@ public final class BaneConfig {
         properties.setProperty("swordStormShield", Boolean.toString(swordStormShield)); // 【第32轮修153】
         properties.setProperty("attackerLedger", Boolean.toString(attackerLedger)); // 【第32轮修154】
         properties.setProperty("dataWriteGuard", Boolean.toString(dataWriteGuard)); // 【第32轮修154】
+        properties.setProperty("hmbAttackCompat", Boolean.toString(hmbAttackCompat));
         properties.setProperty("syncTypeGuard", Boolean.toString(syncTypeGuard)); // 【车45CY · 修573】
         properties.setProperty("bossBarGate", Boolean.toString(bossBarGate)); // 【车45CZ · 修574】
         properties.setProperty("writerTrace", Boolean.toString(writerTrace)); // 【车45DE · 修577】
@@ -1867,6 +1913,7 @@ public final class BaneConfig {
         properties.setProperty("mixinAttack", Boolean.toString(mixinAttack));
         properties.setProperty("mixinDefense", Boolean.toString(mixinDefense));
         properties.setProperty("mixinObserve", Boolean.toString(mixinObserve));
+        properties.setProperty("interceptionTier", Integer.toString(interceptionTier));
         properties.setProperty("containerSweepDepth", Integer.toString(containerSweepDepth));
         properties.setProperty("deathItemSweepMs", Integer.toString(deathItemSweepMs));
         properties.setProperty("deathItemTokens", deathItemTokens);

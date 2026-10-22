@@ -22,6 +22,9 @@ public class KickGuardMixin {
     @Inject(method = "m_9942_(Lnet/minecraft/network/chat/Component;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardKick(Component reason, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("KickGuardMixin#terminalbane$guardKick")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("KickGuardMixin#terminalbane$guardKick");
         try {
             // 第31轮修7：通用判定——不看是哪家 mod，只看"是不是第三方发起的断开"

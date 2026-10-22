@@ -112,6 +112,8 @@ public final class BanePreset {
         BaneConfig.swordOmniTool = preset != RESEARCH;
         BaneConfig.swordSwingBroadcast = preset != RESEARCH;
         BaneConfig.swordPact = preset != RESEARCH;
+        BaneConfig.swordPactSticky = preset != RESEARCH; // 【CR85】研究档不保留本局绑定，A/B 才干净
+        BaneConfig.swordInteractKill = preset != RESEARCH; // 【CR85】研究档右键只走原版交互
         BaneConfig.swordStall = preset != RESEARCH;
         // 【2026-10-21 · 评审 P0-2】预设必须能恢复攻击总闸：用户先“攻击=关”再切实战/护盾，不能被 combatMaster 卡住。
         //   研究档仍由 labMode 统一让路，所以这里也置 true（避免预设之后“攻击开/关”显示自相矛盾）。

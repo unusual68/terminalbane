@@ -21,6 +21,9 @@ public class BossHealthOverlayGateMixin {
 
     @Inject(method = "m_93711_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$gateUpdate(net.minecraft.network.protocol.game.ClientboundBossEventPacket packet, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("BossHealthOverlayGateMixin#terminalbane$gateUpdate")) {
+            return;
+        }
         try {
             com.terminalbane.core.AppliedMark.hit("BossHealthOverlayGateMixin#terminalbane$gateUpdate");
             if (com.terminalbane.core.BossBarGate.guardClientPacket(packet)) {

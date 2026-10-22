@@ -23,6 +23,9 @@ public class SectionRemoveGuardTransientMixin<T extends net.minecraft.world.leve
 
     @Inject(method = "m_142472_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardRemove(net.minecraft.world.entity.Entity.RemovalReason reason, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("SectionRemoveGuardTransientMixin#terminalbane$guardRemove")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("SectionRemoveGuardTransientMixin#terminalbane$guardRemove");
         try {
             if (RemoveGuard.shouldGuard(this.f_157668_)) {

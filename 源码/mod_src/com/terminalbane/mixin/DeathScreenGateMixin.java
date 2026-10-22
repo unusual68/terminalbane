@@ -37,6 +37,9 @@ public class DeathScreenGateMixin {
     @Inject(method = "m_91152_(Lnet/minecraft/client/gui/screens/Screen;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$gateDeathScreen(Screen screen, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("DeathScreenGateMixin#terminalbane$gateDeathScreen")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("DeathScreenGateMixin#terminalbane$gateDeathScreen");
         try {
             if (screen == null || !BaneConfig.hudRescue) {

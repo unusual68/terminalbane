@@ -80,7 +80,9 @@ final class PreSealVerify {
                         } else {
                             java.lang.invoke.MethodHandles.publicLookup().findVirtual(cls, m2.getName(), mt);
                         }
-                        break;
+                        // 【2026-10-21 · 评审 P1-1】★不再 break★：
+                        //   JVM 校验按方法惰性触发；只解析第一个方法 = 后面的坏方法能漏过去。
+                        //   这里逐个强制解析；只有“真·字节错误”才 veto，依赖解析失败继续。
                     } catch (Throwable t1) {
                         Throwable bad = firstBytecodeError(t1);
                         if (bad != null) {

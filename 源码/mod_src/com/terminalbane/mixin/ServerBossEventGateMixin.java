@@ -22,6 +22,9 @@ public class ServerBossEventGateMixin {
 
     @Inject(method = "m_6543_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$gateAddPlayer(net.minecraft.server.level.ServerPlayer player, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ServerBossEventGateMixin#terminalbane$gateAddPlayer")) {
+            return;
+        }
         try {
             com.terminalbane.core.AppliedMark.hit("ServerBossEventGateMixin#terminalbane$gateAddPlayer");
             if (com.terminalbane.core.BossBarGate.gateAdd((net.minecraft.world.BossEvent) (Object) this, player)) {

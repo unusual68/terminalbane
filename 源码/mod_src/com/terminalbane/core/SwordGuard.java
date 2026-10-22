@@ -109,8 +109,11 @@ public final class SwordGuard {
 
         boolean had = Boolean.TRUE.equals(HAD_SWORD_IN_MAIN.get(id));
         HAD_SWORD_IN_MAIN.put(id, Boolean.FALSE);
-        if (!had) {
-            return; // 上一轮主手就不是剑 → 不干预
+        // 【CR85 · 取长补短】粘性剑契持有人：本局拿过剑 ⇒ 即使主手早就不是剑，也走补剑
+        //   （HMB 的“每 tick 自动续剑”等价物；仍受 SwordStashGuard 的“可能存起来了”闸约束，防复制）
+        boolean bound = SwordPact.active(player);
+        if (!had && !bound) {
+            return; // 上一轮主手不是剑，且没有剑契 → 不干预
         }
         ItemStack known = LAST_SWORD.get(id);
         if (known == null) {

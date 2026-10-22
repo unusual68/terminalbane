@@ -1,12 +1,15 @@
 package com.terminalbane.gametest;
 
 import com.mojang.authlib.GameProfile;
+import com.tb.gametest.UnkillableZombie;
 import com.terminalbane.TerminalBaneMod;
 import com.terminalbane.core.BaneConfig;
 import com.terminalbane.core.BaneCore;
 import com.terminalbane.core.BaneGuard;
 import com.terminalbane.core.InventoryGuard;
 import com.terminalbane.core.ModeGate;
+import com.terminalbane.core.Suppressor;
+import com.terminalbane.core.SwordPact;
 import com.terminalbane.core.SwordShield;
 import com.terminalbane.item.BaneSwordItem;
 import net.minecraft.core.BlockPos;
@@ -14,6 +17,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
@@ -26,7 +32,7 @@ import net.minecraftforge.gametest.GameTestHolder;
 import java.util.UUID;
 
 /**
- * 【2026-10-21 · 评审 P1-1】**六条核心行为的 GameTest**。
+ * 【2026-10-21 · 评审 P1-1】**十条核心行为/夹具的 GameTest**。
  *
  * <p>目的：把“能力”从源码断言变成**在真实服务端里跑一遍**。测试使用 Forge GameTest：
  * {@code gradle runGameTestServer}（CI 见 tools/ci.sh）。结构模板是
@@ -309,6 +315,138 @@ public final class CoreBehaviorGameTests {
                 "ChunkLoadFreezeMixin 应归 attack 类，实际="
                         + com.terminalbane.core.MixinPolicy.categoryOf("ChunkLoadFreezeMixin"));
         h.succeed();
+    }
+
+    /** 9) 真·不死夹具：hurt/die/remove 全空 ⇒ 处决链仍要把它按进压制名单。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 120)
+    public static void unkillableFixtureIsSuppressed(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+            Suppressor.clear();
+
+            Player player = mockPlayer(h);
+            UnkillableZombie fixture = spawnUnkillable(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sword));
+
+            sword.onLeftClickEntity(new ItemStack(sword), player, fixture);
+            h.assertTrue(Suppressor.isSuppressed(fixture),
+                    "不死夹具应进入压制名单（hurt/die/remove 全空也必须被按住）");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+            Suppressor.clear();
+        }
+    }
+
+    /** 10) 同一夹具在 safeMode 下必须原样留下：处决链不启动、不进压制名单。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 80)
+    public static void safeModeLeavesUnkillableFixture(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = true;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+            Suppressor.clear();
+
+            Player player = mockPlayer(h);
+            UnkillableZombie fixture = spawnUnkillable(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sword));
+
+            sword.onLeftClickEntity(new ItemStack(sword), player, fixture);
+            h.assertFalse(Suppressor.isSuppressed(fixture), "safeMode 下不死夹具不应进入压制名单");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+            Suppressor.clear();
+        }
+    }
+
+    /** 11) 右键实体入口：interactLivingEntity 也走处决链（CR85 全交互入口）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 120)
+    public static void rightClickEntityKillsZombie(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill, oi = BaneConfig.swordInteractKill;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+            BaneConfig.swordInteractKill = true;
+
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            InteractionResult result = sword.interactLivingEntity(
+                    new ItemStack(sword), player, zombie, InteractionHand.MAIN_HAND);
+            h.assertTrue(result == InteractionResult.SUCCESS || zombie.isRemoved() || zombie.isDeadOrDying(),
+                    "右键实体应走处决链：result=" + result + " removed=" + zombie.isRemoved()
+                            + " dead=" + zombie.isDeadOrDying());
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+            BaneConfig.swordInteractKill = oi;
+        }
+    }
+
+    /** 12) 粘性剑契：剑被清掉后仍保护（CR85 本局绑定）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 80)
+    public static void stickyPactSurvivesSwordRemoval(GameTestHelper h) {
+        final boolean op = BaneConfig.swordPact, ost = BaneConfig.swordPactSticky;
+        final double os = BaneConfig.swordPactSeconds;
+        final int om = BaneConfig.damageMode;
+        try {
+            BaneConfig.swordPact = true;
+            BaneConfig.swordPactSticky = true;
+            BaneConfig.swordPactSeconds = 0.0D;
+            BaneConfig.damageMode = 0;
+            SwordPact.clearAll();
+            SwordShield.clearAll();
+
+            Player player = mockPlayer(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(sword));
+            h.assertTrue(BaneGuard.protectedNow(player), "持剑时应保护");
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            player.getInventory().clearContent();
+            h.assertTrue(BaneGuard.protectedNow(player),
+                    "粘性剑契：剑被清空后仍应保护（本局绑定）");
+            h.succeed();
+        } finally {
+            BaneConfig.swordPact = op;
+            BaneConfig.swordPactSticky = ost;
+            BaneConfig.swordPactSeconds = os;
+            BaneConfig.damageMode = om;
+            SwordPact.clearAll();
+            SwordShield.clearAll();
+        }
+    }
+
+    private static UnkillableZombie spawnUnkillable(GameTestHelper h) {
+        BlockPos p = h.absolutePos(new BlockPos(3, 2, 3));
+        UnkillableZombie z = new UnkillableZombie(h.getLevel());
+        z.moveTo(p.getX() + 0.5D, p.getY(), p.getZ() + 0.5D, 0.0F, 0.0F);
+        z.setNoAi(true);
+        h.getLevel().addFreshEntity(z);
+        return z;
     }
 
     // ------------------------------------------------------------------ helpers

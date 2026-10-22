@@ -34,6 +34,11 @@ public final class ClientReflect {
         }
     }
 
+    /** 公共只读判据：当前物理端是否客户端（专用服 false）。ChainMatrix 用它决定是否监控客户端链。 */
+    public static boolean isClient() {
+        return client();
+    }
+
     private static synchronized void init() {
         if (tried) {
             return;

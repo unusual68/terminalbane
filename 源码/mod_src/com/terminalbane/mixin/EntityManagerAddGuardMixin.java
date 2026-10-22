@@ -47,6 +47,9 @@ public abstract class EntityManagerAddGuardMixin {
     @Inject(method = "m_157538_(Lnet/minecraft/world/level/entity/EntityAccess;Z)Z",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$blockAddWithEvent(EntityAccess access, boolean fromLoad, CallbackInfoReturnable<Boolean> cir) {
+        if (!com.terminalbane.core.MixinGate.allow("EntityManagerAddGuardMixin#terminalbane$blockAddWithEvent")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("EntityManagerAddGuardMixin#terminalbane$blockAddWithEvent");
         try {
             if (access instanceof Entity e && Suppressor.shouldReject(e, "实体管理器插入")) {

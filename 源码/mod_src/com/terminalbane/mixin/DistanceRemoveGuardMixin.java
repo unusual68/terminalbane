@@ -42,6 +42,9 @@ public class DistanceRemoveGuardMixin {
     @Inject(method = "m_140828_(Lnet/minecraft/core/SectionPos;Lnet/minecraft/server/level/ServerPlayer;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardMissingSet(SectionPos pos, ServerPlayer player, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("DistanceRemoveGuardMixin#terminalbane$guardMissingSet")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("DistanceRemoveGuardMixin#terminalbane$guardMissingSet");
         try {
             if (pos == null) {

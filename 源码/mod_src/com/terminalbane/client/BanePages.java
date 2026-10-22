@@ -106,8 +106,10 @@ public final class BanePages {
                 }));
         host.add(new ButtonOption("移除全部假玩家", "把本功能生成的真·假玩家全部清掉",
                 "移除", b -> {
-                    int n = com.terminalbane.core.FakeHolderSpawner.removeAll();
-                    b.setMessage(Component.literal("§a已移除 " + n));
+                    // 【2026-10-21】改到服务端线程：旧版在客户端线程直接 discard 服务端实体，
+                    //   假玩家/假人经常清不干净（还会留下手里的剑模型）。
+                    com.terminalbane.core.FakeHolderSpawner.removeAllAsync();
+                    b.setMessage(Component.literal("§a已请求清理（服务端线程）"));
                 }));
         host.add(new ButtonOption("生成可视诱饵（玩家外观的实体）",
                 "生成一个「长得像玩家」的假人（名字「" + BaneConfig.fakeHolderName + "<你的名字>」），手里拿着我们的剑。它只是怪、不是真玩家，"
@@ -278,6 +280,9 @@ public final class BanePages {
         host.add(new CategoryOption("防线体检 · agent 侧"));
         host.add(new LabelOption(shorten(AgentBridge.agentSummary("defenseSelfCheck", "（agent 未接线：A2 防线自检）"))));
         host.add(new LabelOption(shorten(AgentBridge.agentSummary("sealAuditSummary", "（agent 未接线：A1 封印对账单）"))));
+        // 【2026-10-21】静默失败面板：吞掉的异常可计数、可看 Top 点位
+        host.add(new LabelOption(shorten(com.terminalbane.core.SilentWatch.summary())));
+        host.add(new LabelOption("静默最忙=" + shorten(com.terminalbane.core.SilentWatch.topTag())));
         host.add(new CategoryOption("防线体检 · 包闸与幽灵"));
         host.add(new LabelOption(shorten(com.terminalbane.core.NetGates.line())));
         host.add(new LabelOption(shorten(com.terminalbane.core.GhostGate.line())));
@@ -631,6 +636,19 @@ public final class BanePages {
                     "只上报不改行为（追踪类）。关掉 ⇒ 台账变少，行为不受影响。",
                     () -> BaneConfig.mixinObserve, v -> { BaneConfig.mixinObserve = v; BaneConfig.save(); }));
             host.add(new LabelOption(shorten("未分类的 mixin 视为 core（一律保留，只有安全模式能整体跳过）")));
+            host.add(new CategoryOption("拦截档位（运行期即时生效）"));
+            host.add(new ButtonOption("当前档位：" + BaneConfig.interceptionTierLabel(),
+                    "0 观测：攻/防类 mixin 都不动手，只保留观测；1 防御：只保护我方，不主动让对手失效；2 标准：攻+防+观测全开。"
+                            + "只改 Mixin 类别，不动剑/世界修复。",
+                    "循环切换", b -> {
+                        try {
+                            int next = (BaneConfig.interceptionTier + 1) % 3;
+                            BaneConfig.applyInterceptionTier(next);
+                            b.setMessage(Component.literal("§a已切到 " + BaneConfig.interceptionTierLabel()));
+                        } catch (Throwable t) {
+                            b.setMessage(Component.literal("§c切换失败"));
+                        }
+                    }));
         } catch (Throwable ignored) {
         }
         host.add(new CategoryOption("拦截总览 · 谁在动（读实时计数）"));
@@ -939,6 +957,18 @@ public final class BanePages {
         host.add(new DoubleSliderOption("剑契时长（秒）",
                 "0 = 关剑契（退回“背包有剑才算”）。（默认 20）",
                 () -> BaneConfig.swordPactSeconds, v -> BaneConfig.swordPactSeconds = v, 0.0D, 120.0D, 5.0D, true));
+        host.add(new BooleanOption("剑契·本局绑定（粘性）",
+                "【CR85】拿过一次剑 ⇒ 本局一直算“自己人”，剑被清后仍保护并自动补剑（HMB FunnyP 的等价物）。默认开。",
+                () -> BaneConfig.swordPactSticky, v -> BaneConfig.swordPactSticky = v));
+        host.add(new BooleanOption("右键实体·处决入口",
+                "【CR85】右键点生物也走处决链（HMB 的“任何交互都是入口”）；关掉右键只走原版交互。默认开。",
+                () -> BaneConfig.swordInteractKill, v -> BaneConfig.swordInteractKill = v));
+        host.add(new BooleanOption("收尾·硬移除（包/离开事件）",
+                "【CR85】收尾时补移除包 + EntityLeaveLevelEvent + 假玩家血量/经验包（HMB 的收尾冗余）。默认开。",
+                () -> BaneConfig.killFinishHard, v -> BaneConfig.killFinishHard = v));
+        host.add(new BooleanOption("收尾·伪造死亡事件（危险）",
+                "【CR85】收尾后对非玩家目标 post 一次 LivingDeathEvent，让只监听死亡事件的模组也走收尾。默认关（会惊动其他模组）。",
+                () -> BaneConfig.killFinishEcho, v -> BaneConfig.killFinishEcho = v));
         host.add(new DoubleSliderOption("防御档位（0金身 / 1护盾池 / 2关）",
                 "0=全免疫（现状）；1=护盾池（伤害先进池，破盾有 2 秒脆弱期，仍免死但会掉血/有反馈）；2=不免疫（普通武器，会死）。默认 0。",
                 () -> (double) BaneConfig.damageMode,
@@ -1082,6 +1112,9 @@ public final class BanePages {
                 "细节：（第三方写玩家同步数据 → 取消）｜【第32轮修154】学 diexv“血量劫持”的反面：第三方类写“我方玩家的同步数据（SynchedEntityData）”"
                         + "→ 取消 + 记账；原版 / Forge / 我们自己不受影响。§7随代码对抗总开关。",
                 () -> BaneConfig.dataWriteGuard, v -> BaneConfig.dataWriteGuard = v));
+        host.add(new BooleanOption("HMB 对手攻击兼容",
+                "只放行 §ecom.hnhn.hmb.* §7写玩家血量（HMB 剑用 setHealth 做攻击/回血）；其余第三方仍由数据写守卫拦截",
+                () -> BaneConfig.hmbAttackCompat, v -> BaneConfig.hmbAttackCompat = v));
         host.add(new BooleanOption("永爱还原器封印",
                 "细节：（restore 链 → 恒空）｜【第32轮修159】反制它的“类还原”：永爱在加载完成 / 命令里会用 类字节还原器 + WzzNative"
                         + "（仪器接口.redefineClass）把被改的类还原回去。开着：把它的还原入口方法体封成恒返回"
@@ -1703,6 +1736,9 @@ public final class BanePages {
         host.add(new CategoryOption("剑与画面表现"));
         host.add(new BooleanOption("剑的华丽渲染", "128× 高清动画贴图 + 辉光层 + 程序化星空层（附加混合）。关掉就只看原版平面渲染",
                 () -> BaneConfig.fancySword, v -> BaneConfig.fancySword = v));
+        host.add(new BooleanOption("星空剑皮肤",
+                "用星空物品的绿黑星尘色板生成 3D 剑体贴图（stredgeuniverse_star.png）；关掉回原蓝色剑体",
+                () -> BaneConfig.starSwordSkin, v -> BaneConfig.starSwordSkin = v));
         host.add(new BooleanOption("剑身闪电层",
                 "§7仿 ArcaneVortex 的剑闪电：贴图只当**剑身 mask**，电弧（主干+分叉+涌动）由 §b自研 core shader bane_lightning §7程序化算出来"
                         + "§7——青白核心→蓝紫外缘、每秒 8 次重新抖动，附加混合真发光。§8不吃新贴图、手机零成本【第31轮修70】",
@@ -1990,14 +2026,16 @@ public final class BanePages {
             } catch (Throwable ignored) {
             }
             try {
+                // 【2026-10-21】带标记：假玩家死后掉出的剑可被「移除全部假玩家」单独清掉。
                 fh.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
-                        new net.minecraft.world.item.ItemStack(com.terminalbane.TerminalBaneMod.BANE_SWORD.get()));
+                        com.terminalbane.core.FakeHolderSpawner.fakeSword());
             } catch (Throwable ignored) {
             }
             if (!lv.addFreshEntity(fh)) {
                 b.setMessage(Component.literal("§c生成被拒（可能被本体防线拦下）"));
                 return;
             }
+            com.terminalbane.core.FakeHolderSpawner.trackVisual(fh);
             b.setMessage(Component.literal("§a已生成"));
             try {
                 mc.player.displayClientMessage(Component.literal(

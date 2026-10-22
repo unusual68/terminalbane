@@ -18,6 +18,17 @@ public final class BaneBladeRender {
 
     public static final ResourceLocation MODEL_LOC = new ResourceLocation("terminalbane", "model/stredgeuniverse.obj");
     public static final ResourceLocation TEXTURE_LOC = new ResourceLocation("terminalbane", "model/stredgeuniverse.png");
+    /** 【2026-10-21】星空物品皮肤：绿黑星尘版 3D 剑体贴图（由星空物品的色板/星点风格生成）。 */
+    public static final ResourceLocation STAR_TEXTURE_LOC =
+            new ResourceLocation("terminalbane", "model/stredgeuniverse_star.png");
+
+    private static ResourceLocation texture() {
+        try {
+            return com.terminalbane.core.BaneConfig.starSwordSkin ? STAR_TEXTURE_LOC : TEXTURE_LOC;
+        } catch (Throwable t) {
+            return TEXTURE_LOC;
+        }
+    }
 
     private static WavefrontObject MODEL;
     private static boolean LOAD_FAILED;
@@ -50,7 +61,7 @@ public final class BaneBladeRender {
         if (m == null) {
             return;
         }
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE_LOC));
+        VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(texture()));
         m.tessellateOnly(vc, pose, light, 0xFFFFFFFF, group);
     }
 
@@ -60,7 +71,7 @@ public final class BaneBladeRender {
         if (m == null) {
             return;
         }
-        VertexConsumer vc = buffer.getBuffer(RenderType.eyes(TEXTURE_LOC));
+        VertexConsumer vc = buffer.getBuffer(RenderType.eyes(texture()));
         m.tessellateOnly(vc, pose, light, 0xFFFFFFFF, group);
     }
 

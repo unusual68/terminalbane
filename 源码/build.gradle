@@ -42,7 +42,7 @@ tasks.named('processResources', ProcessResources).configure {
             mod_name         : 'TerminalBane',
             mod_version      : project.version,
             mod_authors      : 'terminalbane',
-            mod_description  : '「元设定权柄 · 无解之理」——概念级处决之刃：悖论裁定/形而上否决/叙事删除，词即效果，对模组攻防全链压制。'
+            mod_description  : '观测台 + 秒杀：先看清谁在动，再一刀处决；拦截分档（观测/防御/标准），不做无差别全链压制。'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml']) {

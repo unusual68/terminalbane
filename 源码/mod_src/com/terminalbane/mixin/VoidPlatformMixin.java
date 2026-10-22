@@ -32,6 +32,9 @@ public class VoidPlatformMixin {
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$safeVoidPlatform(FeaturePlaceContext<NoneFeatureConfiguration> ctx,
                                                CallbackInfoReturnable<Boolean> cir) {
+                                                   if (!com.terminalbane.core.MixinGate.allow("VoidPlatformMixin#terminalbane$safeVoidPlatform")) {
+                                                       return;
+                                                   }
         com.terminalbane.core.AppliedMark.hit("VoidPlatformMixin#terminalbane$safeVoidPlatform");
         try {
             if (ctx == null || ctx.level() == null || ctx.origin() == null) {

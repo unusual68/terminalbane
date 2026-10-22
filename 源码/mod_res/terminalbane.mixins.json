@@ -11,9 +11,7 @@
   },
   "mixins": [
     "KickGuardMixin",
-    "AnimatedTextureFreezeMixin",
     "ServerBossEventGateMixin",
-    "BossHealthOverlayGateMixin",
     "AttributeTraceMixin",
     "EffectTraceMixin",
     "ConnectionSendTraceMixin",
@@ -21,16 +19,10 @@
     "CommandTraceMixin",
     "ServerPacketGateMixin",
     "ClientOutboundGateMixin",
-    "ClientDirectGateMixin",
     "InventoryGuardMixin",
     "TeleportGuardMixin",
-    "PacketGuardMixin",
-    "ParticleGuardMixin",
-    "ParticleFreezeMixin",
     "VoidPlatformMixin",
-    "PosTraceMixin",
     "SetPosTraceMixin",
-    "LightningBoltColorMixin",
     "EntityAddGuardMixin",
     "EntityTickGateMixin",
     "LivingEntityTickGateMixin",
@@ -54,13 +46,11 @@
     "ServerCallbacksRemoveGuardMixin",
     "NbtLoadSentinelMixin",
     "TransientEntityAddGuardMixin",
-    "CustomPayloadAuditMixin",
     "EntityRemovedGuardMixin",
     "HolderWardEntityMixin",
     "TargetArmorBreakMixin",
     "ArchiveWriterTraceMixin",
     "ArchiveWriterTracePdsMixin",
-    "MouseInputTraceMixin",
     "LivingWardMixin",
     "MobWardMixin",
     "InventoryDropAllGateMixin",
@@ -68,6 +58,16 @@
     "DistanceRemoveGuardMixin"
   ],
   "client": [
-    "DeathScreenGateMixin"
+    "DeathScreenGateMixin",
+    "AnimatedTextureFreezeMixin",
+    "BossHealthOverlayGateMixin",
+    "ClientDirectGateMixin",
+    "CustomPayloadAuditMixin",
+    "LightningBoltColorMixin",
+    "MouseInputTraceMixin",
+    "PacketGuardMixin",
+    "ParticleFreezeMixin",
+    "ParticleGuardMixin",
+    "PosTraceMixin"
   ]
 }

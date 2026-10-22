@@ -18,6 +18,9 @@ public class PlayerDropGateMixin {
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$dropGate(ItemStack stack, boolean flag, boolean flag2,
                                        CallbackInfoReturnable<net.minecraft.world.entity.item.ItemEntity> cir) {
+                                           if (!com.terminalbane.core.MixinGate.allow("PlayerDropGateMixin#terminalbane$dropGate")) {
+                                               return;
+                                           }
         com.terminalbane.core.AppliedMark.hit("PlayerDropGateMixin#dropGate");
         try {
             if (com.terminalbane.core.SpillGate.shouldBlock((Player) (Object) this)) {

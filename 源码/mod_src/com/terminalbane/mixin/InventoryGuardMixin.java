@@ -18,6 +18,9 @@ public class InventoryGuardMixin {
 
     @Inject(method = "m_6211_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardClear(CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("InventoryGuardMixin#terminalbane$guardClear")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("InventoryGuardMixin#terminalbane$guardClear");
         try {
             // 第31轮修7：通用判定——不看是哪家 mod，只看"是不是第三方发起的清包"
@@ -38,13 +41,15 @@ public class InventoryGuardMixin {
                 }
                 // 【修626-AI】拦下之后**把它的物品从我背包里清出去**（用户需求：断根，别一直拦）
                 try {
-                    net.minecraft.client.Minecraft mc626ai = net.minecraft.client.Minecraft.getInstance();
-                    net.minecraft.world.entity.player.Player pl626ai =
-                            (mc626ai != null && mc626ai.player != null) ? mc626ai.player : null;
-                    if (pl626ai != null) {
-                        com.terminalbane.core.ItemQuarantine.purgeFrom(pl626ai, caller626ah, "清你的背包");
+                    // 【2026-10-21 · 专用服定因】不能符号引用 Minecraft：生产专用服会在 Mixin
+                    //   preprocess 阶段尝试解析 client 类 ⇒ ClassMetadataNotFoundException 崩启动。
+                    //   ClientReflect 在专用服直接返回 null（不加载 client 类）。
+                    Object pl626ai = com.terminalbane.core.ClientReflect.player();
+                    if (pl626ai instanceof net.minecraft.world.entity.player.Player p) {
+                        com.terminalbane.core.ItemQuarantine.purgeFrom(p, caller626ah, "清你的背包");
                     }
                 } catch (Throwable ignored) {
+                    /* 允许：拿不到客户端玩家时只跳过“清物品”，不影响拦包 */
                 }
             }
         } catch (Throwable ignored) {

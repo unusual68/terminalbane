@@ -1,6 +1,7 @@
 package com.terminalbane.core;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,6 +24,8 @@ import net.minecraft.world.entity.player.Player;
 public final class SwordPact {
 
     private static final Map<UUID, Long> UNTIL = new ConcurrentHashMap<>();
+    /** 【CR85 · 取长补短】本局绑定：拿过一次剑就进这个集合（HMB FunnyP 的等价物）。 */
+    private static final Set<UUID> BOUND = ConcurrentHashMap.newKeySet();
 
     private SwordPact() {
     }
@@ -32,6 +35,10 @@ public final class SwordPact {
         try {
             if (!BaneConfig.swordPact || player == null) {
                 return;
+            }
+            // 【CR85】先记本局绑定：粘性契约与“秒数”无关（秒数=0 也能只靠绑定生效）
+            if (BaneConfig.swordPactSticky) {
+                BOUND.add(player.getUUID());
             }
             double sec = BaneConfig.swordPactSeconds;
             if (sec <= 0.0D) {
@@ -53,6 +60,10 @@ public final class SwordPact {
         try {
             if (!BaneConfig.swordPact || player == null) {
                 return false;
+            }
+            // 【CR85】粘性契约：本局绑定过 ⇒ 即使 UNTIL 过期也继续保护（HMB FunnyP 的等价物）
+            if (BaneConfig.swordPactSticky && BOUND.contains(player.getUUID())) {
+                return true;
             }
             Long t = UNTIL.get(player.getUUID());
             if (t == null) {
@@ -86,6 +97,7 @@ public final class SwordPact {
         try {
             if (id != null) {
                 UNTIL.remove(id);
+                BOUND.remove(id);
             }
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响主流程 */
@@ -95,6 +107,7 @@ public final class SwordPact {
     public static void clearAll() {
         try {
             UNTIL.clear();
+            BOUND.clear();
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响主流程 */
         }
@@ -103,8 +116,10 @@ public final class SwordPact {
     /** 自证行片段。 */
     public static String line() {
         try {
-            return "剑契=" + (BaneConfig.swordPact ? "ON/" + (int) BaneConfig.swordPactSeconds + "s" : "OFF")
-                    + "（在案 " + UNTIL.size() + " 人）";
+            return "剑契=" + (BaneConfig.swordPact
+                    ? "ON/" + (int) BaneConfig.swordPactSeconds + "s" + (BaneConfig.swordPactSticky ? "/粘性" : "")
+                    : "OFF")
+                    + "（在案 " + UNTIL.size() + " 人/绑定 " + BOUND.size() + " 人）";
         } catch (Throwable t) {
             return "剑契=?";
         }

@@ -31,6 +31,9 @@ public class ServerCallbacksRemoveGuardMixin {
 
     @Inject(method = "m_141986_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$onDestroyed(net.minecraft.world.entity.Entity e, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ServerCallbacksRemoveGuardMixin#terminalbane$onDestroyed")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("ServerCallbacksRemoveGuardMixin#terminalbane$onDestroyed");
         try {
             if (RemoveGuard.shouldGuard(e)) {
@@ -44,6 +47,9 @@ public class ServerCallbacksRemoveGuardMixin {
     //   行为**不变**（原来就在拦它），只是别再让标签骗人。
     @Inject(method = "m_141983_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$onTickingEnd(net.minecraft.world.entity.Entity e, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ServerCallbacksRemoveGuardMixin#terminalbane$onTickingEnd")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("ServerCallbacksRemoveGuardMixin#terminalbane$onTickingEnd");
         try {
             if (RemoveGuard.shouldGuard(e)) {
@@ -63,6 +69,9 @@ public class ServerCallbacksRemoveGuardMixin {
     @Inject(method = "m_141981_(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"),
             cancellable = true, remap = false)
     private void terminalbane$onTrackingEnd(net.minecraft.world.entity.Entity e, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ServerCallbacksRemoveGuardMixin#terminalbane$onTrackingEnd")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("ServerCallbacksRemoveGuardMixin#terminalbane$onTrackingEnd");
         try {
             if (RemoveGuard.shouldGuard(e)) {

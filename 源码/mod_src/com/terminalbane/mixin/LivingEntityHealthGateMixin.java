@@ -50,8 +50,14 @@ public class LivingEntityHealthGateMixin {
                 // 【接手轮】去掉恒真的 `true &&`（语义不变，只消掉"恒真分支"味道）
                 if (BaneConfig.dataWriteGuard
                         && BaneModRegistry.fromThirdParty(com.terminalbane.core.BaneModRegistry.snapshotStack())) {
-                    ci.cancel();
                     String w626ak = com.terminalbane.core.SpillGate.thirdPartyCaller();
+                    // 【2026-10-21】精确兼容：HMB 的剑用 `setHealth` 做“攻击/回血”，
+                    //   全拦会让对手看起来完全没效果。只放行这一个命名空间，其余第三方照拦。
+                    if (BaneConfig.hmbAttackCompat && w626ak != null
+                            && w626ak.startsWith("com.hnhn.hmb.")) {
+                        return;
+                    }
+                    ci.cancel();
                     GuardEvents.reportThrottled("phealth:" + self.getId(),
                             "玩家写血守卫：拦截一次第三方写玩家血量"
                                     + (w626ak == null ? "" : "（调用者=" + w626ak + "）"));

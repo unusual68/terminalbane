@@ -31,6 +31,9 @@ public class ParticleGuardMixin {
                                             double x, double y, double z,
                                             double vx, double vy, double vz,
                                             CallbackInfoReturnable<Particle> cir) {
+                                                if (!com.terminalbane.core.MixinGate.allow("ParticleGuardMixin#terminalbane$guardParticle")) {
+                                                    return;
+                                                }
         com.terminalbane.core.AppliedMark.hit("ParticleGuardMixin#terminalbane$guardParticle");
         try {
             if (BaneConfig.blockParticles) {

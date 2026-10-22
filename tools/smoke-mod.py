@@ -1112,6 +1112,49 @@ check('S105 A1 三态（击杀/打伤未杀/完全无效）',
       and 'DAMAGE_ONLY' in _ar5 and 'noteDamaged' in _ar5,
       'A1 仍把“打伤”当成功/没有三态记账')
 
+# ================= 2026-10-21 · 评审修复（P0-1/P0-2/P0-3 回归断言） =================
+_cl5 = code_only(src(os.path.join(mod, 'core/ClientLiveness.java')))
+check('S106 客户端存活心跳独立于 clientHooks',
+      'ROUNDS' in _cl5 and 'public static void tick' in _cl5,
+      'ClientLiveness 没接/不是独立心跳')
+_cm5 = code_only(src(os.path.join(mod, 'core/ChainMatrix.java')))
+check('S107 链矩阵用存活心跳 + 专用服不监控客户端链',
+      'ClientLiveness.ROUNDS' in _cm5 and 'ClientReflect.isClient' in _cm5
+      and 'clientHalfRounds' not in _cm5 and '!hasClient' in _cm5,
+      '仍把 ClientHalf 当存活证据 ⇒ clientHooks=false 会永久误报链停')
+_cog5 = code_only(src(os.path.join(mod, 'core/ContainerObjectGuard.java')))
+check('S108 容器基线按玩家分桶且可重置',
+      'BASE_INV' in _cog5 and 'BASE_PLAYER' in _cog5 and 'reset(UUID' in _cog5
+      and 'baseInventory' not in _cog5,
+      '仍是 static 单例基线 ⇒ 重生/多人误报')
+_ci5 = code_only(src(os.path.join(mod, 'client/ClientInit.java')))
+check('S109 存活心跳先于 clientHooks 注册',
+      _ci5.find('ClientLiveness.tick') >= 0
+      and _ci5.find('ClientLiveness.tick') < _ci5.find('BaneConfig.clientHooks'),
+      'clientHooks=false 时连存活心跳都不注册 ⇒ 链矩阵误判')
+
+# ================= 2026-10-21 · 用户报障/目标调整（假玩家剑模型 / 拦截档位 / 观测台） =================
+_fh5 = code_only(src(os.path.join(mod, 'entity/FakeHolder.java')))
+check('S110 假玩家死亡不掉剑（防地上只剩剑模型）',
+      'dropAllDeathLoot' in _fh5, 'FakeHolder 未禁掉落 ⇒ 被第三方打死后会掉剑实体')
+_fhs5 = code_only(src(os.path.join(mod, 'core/FakeHolderSpawner.java')))
+check('S111 外观假人可被「移除全部假玩家」清掉且只清标记剑',
+      'SPAWNED_VISUAL' in _fhs5 and 'trackVisual' in _fhs5 and 'removeAllAsync' in _fhs5
+      and 'fakeSword' in _fhs5 and 'terminalbane_fake_holder' in _fhs5,
+      '旧版只清真·假玩家，清不到 FakeHolder / 掉在地上的剑')
+_bc5 = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
+_mg5 = code_only(src(os.path.join(mod, 'core/MixinGate.java')))
+check('S112 拦截档位 0观测/1防御/2标准 且运行期生效',
+      'interceptionTier' in _bc5 and 'applyInterceptionTier' in _bc5 and 'tierAllows' in _mg5,
+      '只有启动期类别开关，运行期切档不生效')
+_wg5 = code_only(src(os.path.join(mod, 'core/WorldGenGuard.java')))
+check('S113 换世界时重置种子基线（防“新世界=种子被改”误报）',
+      'lastServer' in _wg5 and 'SEED.clear()' in _wg5, '静态种子基线跨世界不重置 ⇒ 每次换世界都误报')
+_ss5 = code_only(src(os.path.join(root, '源码/agent/SealShield.java')))
+check('S114 属性注册方法禁封（防 Yukari 无 attributes）',
+      'onEntityAttributeCreation' in _ss5 and 'createAttributes' in _ss5,
+      '封了属性注册 ⇒ 实体半成品进世界')
+
 print('【S9】本局 Mixin 注入失败计数（需要设备日志）')
 log = os.path.join(root, '运行取证/game-now.log')
 if os.path.isfile(log):

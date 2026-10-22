@@ -60,4 +60,16 @@ public class FakeHolder extends Monster {
         }
         return super.hurt(source, amount);
     }
+
+    /**
+     * 【2026-10-21 · 假玩家剑模型】假玩家被第三方武器打死时**不掉任何东西**。
+     *
+     * <p>实机症状：假玩家模型消失后，地上只剩一把剑模型；界面「移除全部假玩家」
+     * 只清假玩家实体，清不到这个掉落物。这里从源头禁止掉落；旧版已经掉在地上的
+     * 剑由 {@code FakeHolderSpawner.removeAll()} 的标记清理兜底。
+     */
+    @Override
+    protected void dropAllDeathLoot(DamageSource source) {
+        // 假玩家是测试诱饵，不产出战利品/不掉手里的剑。
+    }
 }

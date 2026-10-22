@@ -22,6 +22,9 @@ public class CustomPayloadAuditMixin {
     @Inject(method = "m_7413_(Lnet/minecraft/network/protocol/game/ClientboundCustomPayloadPacket;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$auditPayload(ClientboundCustomPayloadPacket p, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("CustomPayloadAuditMixin#terminalbane$auditPayload")) {
+            return;
+        }
         // 【修626-AS · B】**自定义包闸**：点名对手的自定义通道 / 载荷里带我方实体 UUID 的"复活指令" ⇒ 拒收。
         //   （实机实证：`channel=mcreator_sword_mod:…（复活/重建指令）` —— 旧版只审计不拦。）
         try {

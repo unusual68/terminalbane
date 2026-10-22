@@ -73,10 +73,9 @@ public final class AgentConfig {
     /** 【修299】默认改为 **true**：与 `TBAgent.agentmain` 的**幂等守卫**配套——重复挂载会被检测并直接返回，
      *  因此「自己再挂一次」的通道可以安全常开（用途：运行期自愈/热更新；JVM 无 attach 提供者时只留一条日志）。 */
     /** 【修300 · All-return 接线（B 路线）】对手「守卫 / 表对象」自动哑火开关。
-     *  true（默认）⇒ 用「第三方来源 × 形状[守卫词+容器词]」判据找出对手的 Safe* / Protected* / *Guard* 表类，
-     *  交给现成的「类级封印」管线（非构造方法恒返回默认值）⇒ 对手的表天生就是**空表**（低风险路线）。
-     *  关闭方式：properties 里写 `tableSilence=false`。 */
-    public boolean tableSilence = true;
+     *  【2026-10-21 · 设计哲学 2】默认 **false**：按形状扫全类属于“全面”而非“精准”，
+     *  容易把正常容器/守卫类一起封。要用请显式 `tableSilence=true`，并先看台账命中面。 */
+    public boolean tableSilence = false;
     /** 【修300】命中数超此阈值 ⇒ 只记账不改写（防判据写宽误伤一片；默认 32）。 */
     public int tableSilenceMax = 32;
     /** 【修300】守卫词（逗号分隔；留空用内置默认：safe/protect/guard/shield/seal/clone/copy/twin/mirror/backup/fallback）。 */
@@ -176,8 +175,9 @@ public final class AgentConfig {
 
 
     /** 【接手轮 · 2026-10-17】学到对手特征段后，是否自动套用"结构全返回"（并自动打开 allReturnStructural）。
-     *  关掉 ⇒ 只学不用（只留台账，便于观察）。 */
-    public boolean opponentJarAllReturn = true;
+     *  【2026-10-21 · 设计哲学 2】默认 **false**：只学不用（只留台账），避免“对手整包全返回”；
+     *  要启用请显式 `opponentJarAllReturn=true`，并确认 `structuralTargets` 是点名目标。 */
+    public boolean opponentJarAllReturn = false;
 
     /** 【审查 P0-3】`allReturnStructural` 是否是**用户显式写死**的（显式 false 时 mergeInto 不得覆盖）。 */
     public boolean allReturnStructuralExplicit = false;
@@ -1561,9 +1561,12 @@ public final class AgentConfig {
             java.io.File _pf = new java.io.File(path);
             if (_pf.isFile()) {
                 java.util.Properties _pp = new java.util.Properties();
-                java.io.FileInputStream _pi = new java.io.FileInputStream(_pf);
-                _pp.load(_pi);
-                _pi.close();
+                // 【2026-10-21 · 评审 P1-3】按 UTF-8 读：Properties.load(InputStream) 是 ISO-8859-1，
+                //   中文注释/值会变乱码（实机 heldNsExtra 的乱码 token 就是这个）。
+                try (java.io.Reader _pr = new java.io.InputStreamReader(
+                        new java.io.FileInputStream(_pf), java.nio.charset.StandardCharsets.UTF_8)) {
+                    _pp.load(_pr);
+                }
                 interfere = !"false".equalsIgnoreCase(stripComment(_pp.getProperty("interfereRules", "true")));
             }
         } catch (Throwable ignored) {
@@ -1911,10 +1914,12 @@ public final class AgentConfig {
             File f = new File(path);
             if (f.isFile()) {
                 Properties p = new Properties();
-                FileInputStream in = new FileInputStream(f);
-                p.load(in);
+                // 【2026-10-21 · 评审 P1-3】UTF-8 读（Properties.load(InputStream) 是 ISO-8859-1）。
+                try (java.io.Reader in = new java.io.InputStreamReader(
+                        new FileInputStream(f), java.nio.charset.StandardCharsets.UTF_8)) {
+                    p.load(in);
+                }
                 markLoadActivity(); // 【第32轮修240 e6】配置装载活动戳（GuardDog：2 秒内不算开关漂移）
-                in.close();
                 cfg.enabled = readBool(p, "enabled", cfg.enabled);
                 cfg.exitGuard = readBool(p, "exitGuard", cfg.exitGuard);
                 cfg.threadBlock = readBool(p, "threadBlock", cfg.threadBlock);
@@ -2673,7 +2678,7 @@ return cfg;
             w.println("extraPrefixes=");
             w.println("learnOpponentJars=true");      // 【审查 P0-3】补进默认模板（原来没有 ⇒ 从没被读）
             w.println("omnimobsHandlerSeal=true");   // 【兼容】封印 omnimobs 的 4 个 LivingEntity handler（防登录崩）
-            w.println("opponentJarAllReturn=true");
+            w.println("opponentJarAllReturn=false");
             w.println("mixinSealNeedsAttribution=true");
             w.println("# 在第三方类里被强制“返回默认值”的方法名（逗号分隔）");
             w.println("sealMethods=" + join(DEFAULT_SEAL_METHODS));
@@ -2685,7 +2690,7 @@ return cfg;
             w.println("# 【修300 · All-return 接线 B 路线】对手「守卫/表对象」自动哑火：判据=第三方来源 × 形状[守卫词+容器词]");
             w.println("#   ⇒ 进「类级封印」管线（非构造方法恒返回默认值）⇒ 对手的 Safe*/Protected*/*Guard* 表天生是**空表**（低风险）");
             w.println("#   关法：tableSilence=false（改完重启）。命中数超 tableSilenceMax ⇒ 只记账不改写（防判据写宽）");
-            w.println("tableSilence=true");
+            w.println("tableSilence=false");
             w.println("tableSilenceMax=32");
             w.println("# 【修300】词表可覆盖（逗号分隔；留空=内置默认）。守卫词默认 safe/protect/guard/shield/seal/clone/copy/twin/mirror/backup/fallback");
             w.println("#   容器词默认 map/table/cache/set/list/data/struct/pool/holder/store/...");
@@ -3371,12 +3376,30 @@ return cfg;
                 if (eq > 0) {
                     String k = line.substring(0, eq).trim();
                     String rest = line.substring(eq + 1);
-                    int h = rest.indexOf('#');
+                    // 【2026-10-21 · 评审 P1-3】只把“空白后的 #”当行内注释：
+                    //   Java Properties 不认行内注释（整段都会进 value），列表键（heldNsExtra 等）
+                    //   因此把中文注释粘成了最后一个 token。这里对**所有键**剥离，不再只限 scalar。
+                    int h = -1;
+                    for (int ci = 0; ci < rest.length(); ci++) {
+                        if (rest.charAt(ci) == '#' && (ci == 0 || Character.isWhitespace(rest.charAt(ci - 1)))) {
+                            h = ci;
+                            break;
+                        }
+                    }
                     if (h >= 0 && k.matches("[A-Za-z][A-Za-z0-9_.-]*")) {
                         String val = rest.substring(0, h).trim();
                         String cm = rest.substring(h + 1).trim();
                         boolean scalar = val.isEmpty() || val.matches("(?i)true|false")
                                 || val.matches("-?[0-9]+(\\.[0-9]+)?");
+                        if (!scalar && !val.isEmpty()) {
+                            // 列表/字符串值：把注释移到下一行，值本身原样保留（不拆粘连的 k=v）。
+                            out.add(k + "=" + val);
+                            if (cm.length() > 0) {
+                                out.add("# " + cm);
+                            }
+                            changed = true;
+                            continue;
+                        }
                         if (scalar) {
                             // 粘连修复：注释里若又冒出 `另一个键=…`，切出来继续当值行
                             java.util.regex.Matcher m = java.util.regex.Pattern

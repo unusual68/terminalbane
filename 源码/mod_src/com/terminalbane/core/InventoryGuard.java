@@ -116,6 +116,7 @@ public final class InventoryGuard {
             VoidPlatformGuard.forget(id);
             ChunkTrackingHeal.forget(id);
             WorldHealthCanary.forget(id);
+            ContainerObjectGuard.reset(id); // 【2026-10-21 · 评审 P0-2】登出清容器基线，防跨局误报/引用残留
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响登出 */
         }

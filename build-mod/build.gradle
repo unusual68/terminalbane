@@ -13,6 +13,17 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 minecraft {
     mappings channel: 'official', version: '1.20.1'
     copyIdeResources = true
+
+    // 【2026-10-21 · 评审 P1-1】六条核心行为：GameTest（headless 服务端）
+    //   运行：cd build-mod && gradle runGameTestServer
+    runs {
+        gameTestServer {
+            // ForgeGradle 6 已内置该 run 的 main/args（BootstrapLauncher +
+            // --launchTarget forgegametestserveruserdev）；这里只补命名空间与测试态。
+            property 'forge.enabledGameTestNamespaces', 'terminalbane'
+            jvmArg '-Dtb.test=1'
+        }
+    }
 }
 repositories {
     mavenCentral()
@@ -31,7 +42,7 @@ tasks.named('processResources', ProcessResources).configure {
             mod_name         : 'TerminalBane',
             mod_version      : project.version,
             mod_authors      : 'terminalbane',
-            mod_description  : '「元设定权柄 · 无解之理」——概念级处决之刃：悖论裁定/形而上否决/叙事删除，词即效果，对模组攻防全链压制。'
+            mod_description  : '观测台 + 秒杀：先看清谁在动，再一刀处决；拦截分档（观测/防御/标准），不做无差别全链压制。'
     ]
     inputs.properties replaceProperties
     filesMatching(['META-INF/mods.toml']) {
@@ -51,6 +62,13 @@ jar {
                 "MixinConfigs"          : "terminalbane.mixins.json"
         ])
     }
+}
+
+// 【2026-10-21 · 评审 P1-2】可复现构建：固定条目时间 + 稳定排序。
+//   否则同源码两次构建 md5 不同（条目时间戳/遍历顺序），"源码=jar"只能靠逐 class 手工比。
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }
 
 // 【容器构建补丁】固定源码编码为 UTF-8（官方 MDK 模板本来就有这段）

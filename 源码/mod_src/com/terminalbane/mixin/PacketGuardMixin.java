@@ -25,6 +25,9 @@ public class PacketGuardMixin {
     @Inject(method = "m_5682_(Lnet/minecraft/network/protocol/game/ClientboundPlayerPositionPacket;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardMovePacket(ClientboundPlayerPositionPacket packet, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("PacketGuardMixin#terminalbane$guardMovePacket")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("PacketGuardMixin#terminalbane$guardMovePacket");
         try {
             if (!BaneConfig.packetGuard) {

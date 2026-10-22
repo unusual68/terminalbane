@@ -63,9 +63,9 @@ public final class FreezeDeny {
             if (!condition || kind == null) {
                 return false;
             }
-            if (BaneConfig.safeMode) {
+            if (BaneConfig.safeMode || BaneConfig.labMode) {
                 SKIPPED.incrementAndGet();
-                return false;   // 安全模式：即使 mixin 被注入也不动手（第二道保险）
+                return false;   // 安全模式/研究档：即使 mixin 被注入也不动手（第二道保险）
             }
             COUNT[kind.ordinal()].incrementAndGet();
             return true;

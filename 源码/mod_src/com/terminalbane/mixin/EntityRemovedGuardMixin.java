@@ -29,6 +29,9 @@ public class EntityRemovedGuardMixin {
     @Inject(method = "m_142467_(Lnet/minecraft/world/entity/Entity$RemovalReason;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardSetRemoved(Entity.RemovalReason reason, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("EntityRemovedGuardMixin#terminalbane$guardSetRemoved")) {
+            return;
+        }
             // 【修626-AS · D】行为证据：**第三方来改"我们按住/清掉的实体"的移除状态** ⇒ 投递证据
             try {
                 net.minecraft.world.entity.Entity self626d = (net.minecraft.world.entity.Entity) (Object) this;

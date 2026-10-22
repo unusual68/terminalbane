@@ -44,6 +44,9 @@ public class ServerLevelFreezeMixin {
 
     @Inject(method = "m_184096_()V", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$freezeWeather(CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ServerLevelFreezeMixin#terminalbane$freezeWeather")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("ServerLevelFreezeMixin#terminalbane$freezeWeather");
         try {
             if (TimeStall.isActive()) {

@@ -22,6 +22,9 @@ public class ClientDirectGateMixin {
 
     @Inject(method = "m_6455_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$gateEntityData(net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket packet, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ClientDirectGateMixin#terminalbane$gateEntityData")) {
+            return;
+        }
         try {
             com.terminalbane.core.AppliedMark.hit("ClientDirectGateMixin#terminalbane$gateEntityData");
             if (com.terminalbane.client.ClientDirectGate.guardSetEntityData(packet.id())) {
@@ -33,6 +36,9 @@ public class ClientDirectGateMixin {
 
     @Inject(method = "m_7277_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$gateEquipment(net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket packet, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("ClientDirectGateMixin#terminalbane$gateEquipment")) {
+            return;
+        }
         try {
             com.terminalbane.core.AppliedMark.hit("ClientDirectGateMixin#terminalbane$gateEquipment");
             if (com.terminalbane.client.ClientDirectGate.guardSetEquipment(packet.getEntity())) {
@@ -86,6 +92,9 @@ public class ClientDirectGateMixin {
     private void terminalbane$removeEntitiesGate(
             net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket packet,
             CallbackInfo ci) {
+                if (!com.terminalbane.core.MixinGate.allow("ClientDirectGateMixin#terminalbane$removeEntitiesGate")) {
+                    return;
+                }
         com.terminalbane.core.AppliedMark.hit("ClientDirectGateMixin#removeEntitiesGate");
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -144,6 +153,9 @@ public class ClientDirectGateMixin {
     private void terminalbane$fakeKillGate(
             net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket packet,
             CallbackInfo ci) {
+                if (!com.terminalbane.core.MixinGate.allow("ClientDirectGateMixin#terminalbane$fakeKillGate")) {
+                    return;
+                }
         com.terminalbane.core.AppliedMark.hit("ClientDirectGateMixin#fakeKillGate");
         try {
             net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
@@ -168,6 +180,9 @@ public class ClientDirectGateMixin {
     private void terminalbane$addEntityAudit(
             net.minecraft.network.protocol.game.ClientboundAddEntityPacket packet,
             CallbackInfo ci) {
+                if (!com.terminalbane.core.MixinGate.allow("ClientDirectGateMixin#terminalbane$addEntityAudit")) {
+                    return;
+                }
         com.terminalbane.core.AppliedMark.hit("ClientDirectGateMixin#addEntityAudit");
         try {
             if (packet == null) {

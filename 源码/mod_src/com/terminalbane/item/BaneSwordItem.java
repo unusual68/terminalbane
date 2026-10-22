@@ -4,8 +4,10 @@ import com.terminalbane.core.TrustedClock;
 import com.terminalbane.core.BaneConfig;
 import com.terminalbane.core.BaneCore;
 import com.terminalbane.core.BaneGuard;
+import com.terminalbane.core.SwordEntry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -126,6 +128,15 @@ public class BaneSwordItem extends SwordItem {
         if (!BaneConfig.combatMaster) {
             return true;
         }
+        // 【CR85 · 顺手修】`hurtEnemy` 原来不读 leftClickKill：关掉“左键必杀”后，
+        //   onLeftClickEntity 返回 false → 原版 hurt 仍会走到这里 → 仍然处决。现在与入口同口径。
+        if (!BaneConfig.leftClickKill) {
+            return true;
+        }
+        // 【CR85 · 取长补短】同一 tick 内 leftClick/hurtEnemy/右键实体 可能都进来 ⇒ 只放行一次
+        if (!SwordEntry.claim(attacker instanceof Player p ? p : null, target, "hurtEnemy")) {
+            return true;
+        }
         BaneCore.hitBolts(target); // 【第31轮修71】命中即劈彩色闪电（仿 ArcaneVortex）
         BaneCore.execute(target, attacker instanceof Player player ? player : null);
         // 暴击表现（击退 0.8 + 上抛 0.2 + 20 粒子 + 暴击音效）
@@ -187,7 +198,8 @@ public class BaneSwordItem extends SwordItem {
         if (entity instanceof net.minecraftforge.entity.PartEntity<?> part) {
             try {
                 Entity parent = part.getParent();
-                if (parent != null && parent != player) {
+                if (parent != null && parent != player
+                        && SwordEntry.claim(player, parent, "partEntity")) {
                     BaneCore.hitBolts(parent);
                     BaneCore.execute(parent, player);
                     BaneGuard.simulateCritical(player, parent);
@@ -201,12 +213,46 @@ public class BaneSwordItem extends SwordItem {
             notifyChain(player);
             return true;
         }
+        // 【CR85】全交互去重：左键 + hurtEnemy 同 tick 只打一条链
+        if (!SwordEntry.claim(player, entity, "leftClick")) {
+            return true;
+        }
         BaneCore.hitBolts(entity); // 【第31轮修71】命中即劈彩色闪电（左键处决路径）
         boolean handled = BaneCore.execute(entity, player);
         BaneGuard.simulateCritical(player, entity);
         notifyChain(player);
         // true = "这次攻击我处理完了"，vanilla 不再走默认伤害流程
         return handled;
+    }
+
+    /**
+     * 【CR85 · 取长补短】右键点实体也走处决入口（HMB 的“任何交互都是入口”）。
+     * <p>HMB 在 {@code interactLivingEntity} 里直接 {@code ObjectDestroy.doInteract}；我们补上这条入口，
+     * 但保留 TerminalBane 的闸：安全/研究档、攻击总闸关、配置关 ⇒ 完全交回原版交互。
+     * <p>去重：同一 tick 已经由左键/hurtEnemy 处理过 ⇒ 直接返回 SUCCESS，不再杀第二遍。
+     */
+    @Override
+    public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
+        if (BaneConfig.safeMode || BaneConfig.labMode || !BaneConfig.combatMaster
+                || !BaneConfig.swordInteractKill) {
+            return InteractionResult.PASS;
+        }
+        if (player == null || target == null || target == player) {
+            return InteractionResult.PASS;
+        }
+        if (!SwordEntry.claim(player, target, "rightClickEntity")) {
+            return InteractionResult.SUCCESS;
+        }
+        try {
+            BaneCore.hitBolts(target);
+            boolean handled = BaneCore.execute(target, player);
+            BaneGuard.simulateCritical(player, target);
+            notifyChain(player);
+            return handled ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        } catch (Throwable t) {
+            com.terminalbane.core.SilentWatch.note("BaneSwordItem.interactLivingEntity", t);
+            return InteractionResult.PASS;
+        }
     }
     /**
      * 【第32轮修146】照抄「永爱之刃」左键（onEntitySwing）：

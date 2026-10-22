@@ -47,6 +47,8 @@ javac --release 8 -encoding UTF-8 -d /tmp/smtest/classes /tmp/smtest/src/com/ter
 java -Dfile.encoding=UTF-8 -cp /tmp/smtest/classes com.terminalbane.core.TestSafeMode | tail -2 || { echo "❌ 安全模式 marker/系统属性解析回归失败"; exit 1; }
 echo "════ ①h 模式闸覆盖（会改世界/实体/背包/战斗的入口必须先过 ModeGate）════"
 python3 tools/handler-gate-audit.py || { echo "❌ 模式闸覆盖不足 ⇒ 会改世界的入口在 safeMode/labMode 下仍会动手；看上面列出的入口"; exit 1; }
+echo "════ ①i 行为型 mixin 运行期闸门（每个 cancel/setReturnValue handler 必须有 safeMode/labMode 闸）════"
+python3 tools/mixin-gate-audit.py || { echo "❌ 有行为型 handler 缺运行期闸门 ⇒ 运行中切 safeMode 仍会动手；给 handler 加 MixinGate.allow"; exit 1; }
 echo "════ ② 编译 agent ════"
 bash 构建/build-agent.sh 2>&1 | tail -2 || { echo "❌ agent 编译失败 ⇒ 看 out/javac.log"; exit 1; }
 echo "════ ③ 编译 mod ════"
@@ -90,6 +92,18 @@ if true; then   # 【修626-CS14】资产已在开头统一校验过，这里不
   cp -f 运行取证/cfg-live.properties /tmp/cfg_live.properties 2>/dev/null
   javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestYukariRepro.java 2>/dev/null || { echo "❌ javac 编译失败：javac --release 17 -encoding UTF-8 -cp b…"; exit 1; }
   java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes com.terminalbane.agent.TestYukariRepro /tmp/cfg_live.properties /tmp/fsb.jar | tail -1 || { echo "❌ 引用返回封印回归失败（sealed getter 会 NPE 崩游戏）"; exit 1; }
+fi
+
+echo "════ ④m 封印前校验覆盖全部方法（治只解析第一个方法 ⇒ 后面的坏方法漏过）════"
+if true; then
+  javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestPreSealVerify.java tests/TestWardSealHelper.java 2>/dev/null || { echo "❌ javac 编译失败：TestPreSealVerify"; exit 1; }
+  java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes com.terminalbane.agent.TestPreSealVerify "$SRG" | tail -2 || { echo "❌ 封印前校验多方法回归失败（坏方法不在第一个就会漏过）"; exit 1; }
+fi
+
+echo "════ ④n 配置自救：列表值行内注释拆分 + UTF-8（治 heldNsExtra 乱码 token）════"
+if true; then
+  javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestConfigSanitize.java 2>/dev/null || { echo "❌ javac 编译失败：TestConfigSanitize"; exit 1; }
+  java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestConfigSanitize | tail -2 || { echo "❌ 配置自救回归失败（列表值行内注释/UTF-8）"; exit 1; }
 fi
 
 echo "════ ④e 自动封印过提议制（治「audit-first 承诺在自动链路上不成立」）════"
@@ -136,6 +150,8 @@ python3 tools/effective-switch-audit.py | tail -4 || { echo "❌ 有白名单外
 
 echo "════ ⑧ 产物审计（治「装错包」：dev jar / 产物 vs 已装机）════"
 python3 tools/artifact-audit.py | tail -3 || { echo "❌ 产物审计失败（例如装的是未 reobf 的 dev jar ⇒ 一启动就 NoSuchFieldError）"; exit 1; }
+echo "════ ⑧b reobf 产物里的运行期闸门（源码有 allow ≠ jar 里有）════"
+python3 tools/mixin-gate-bytecode-audit.py | tail -3 || { echo "❌ reobf jar 缺运行期闸门 ⇒ 装上去运行中切 safeMode 仍可能动手"; exit 1; }
 
 echo "════ ⑩ 取证污染审计（治「容器自检写进手机的实机日志/台账」：污染行与实机行内容不可区分）════"
 python3 tools/pollution-audit.py | tail -6 || { echo "❌ 本次自检往实机取证文件里写了测试内容 ⇒ 见上方行；修法与背景见 tools/pollution-audit.py 与 交接材料/事故-证据污染-容器自检写进设备取证文件.md"; exit 1; }

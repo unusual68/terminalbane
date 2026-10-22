@@ -75,6 +75,19 @@ public final class ClientInit {
      */
     @SubscribeEvent
     public static void onClientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        // 【2026-10-21 · 评审 P0-1】★存活心跳先注册，不受 clientHooks 管辖★：
+        //   clientHooks=false 只表示“客户端功能关”，不表示“客户端死了”。
+        //   旧版 ChainMatrix 把 ClientHalf.ROUNDS 当存活证据 ⇒ 关掉功能就永久误判链停摆。
+        try {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                    (net.minecraftforge.event.TickEvent.ClientTickEvent ev) -> {
+                        if (ev.phase == net.minecraftforge.event.TickEvent.Phase.END) {
+                            com.terminalbane.core.ClientLiveness.tick();
+                        }
+                    });
+        } catch (Throwable t) {
+            com.terminalbane.core.SilentWatch.note("ClientInit.liveness", t);
+        }
         if (!com.terminalbane.core.BaneConfig.clientHooks) { return; } // 【车45CF 修565】
         try {
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(

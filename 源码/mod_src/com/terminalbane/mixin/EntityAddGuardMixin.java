@@ -27,6 +27,9 @@ public class EntityAddGuardMixin {
     @Inject(method = "m_7967_(Lnet/minecraft/world/entity/Entity;)Z",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$blockAddFresh(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        if (!com.terminalbane.core.MixinGate.allow("EntityAddGuardMixin#terminalbane$blockAddFresh")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("EntityAddGuardMixin#terminalbane$blockAddFresh");
         try {
             // 【车45DN · 修584】加入链取证（观测；不改行为）：2s 节流 + 仅第三方才记「谁在加」
@@ -73,6 +76,9 @@ public class EntityAddGuardMixin {
     @Inject(method = "m_143334_(Lnet/minecraft/world/entity/Entity;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$blockAddEntity(Entity entity, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("EntityAddGuardMixin#terminalbane$blockAddEntity")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("EntityAddGuardMixin#terminalbane$blockAddEntity");
         try {
             if (Suppressor.shouldReject(entity, "实体加入(levelAdd)")) {

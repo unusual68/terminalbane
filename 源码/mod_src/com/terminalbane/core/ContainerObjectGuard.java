@@ -1,5 +1,7 @@
 package com.terminalbane.core;
 
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -26,11 +28,17 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ContainerObjectGuard {
 
     private static final AtomicLong SWAPS = new AtomicLong();
-    private static volatile long lastCheck = 0L;
     private static volatile String lastNote = "";
     private static volatile int swordNbtKinds = 0;
-    private static Object baseInventory;
-    private static Object baseInvMenu;
+    // 【2026-10-21 · 评审 P0-2】★基线必须按玩家分桶★：
+    //   旧版是 static 单例 ⇒ 重生后新 ServerPlayer/Inventory 被永久判“同类型实例被换”；
+    //   多人时第二个玩家必然误报。这里按 UUID 存，并在玩家对象/维度变化时清空。
+    private static final java.util.Map<UUID, Object> BASE_INV = new ConcurrentHashMap<UUID, Object>();
+    private static final java.util.Map<UUID, Object> BASE_MENU = new ConcurrentHashMap<UUID, Object>();
+    private static final java.util.Map<UUID, net.minecraft.server.level.ServerPlayer> BASE_PLAYER =
+            new ConcurrentHashMap<UUID, net.minecraft.server.level.ServerPlayer>();
+    private static final java.util.Map<UUID, String> BASE_DIM = new ConcurrentHashMap<UUID, String>();
+    private static final java.util.Map<UUID, Long> LAST_CHECK = new ConcurrentHashMap<UUID, Long>();
     private static final java.util.Set<String> NBT_SHAPES = new java.util.HashSet<String>();
 
     private ContainerObjectGuard() {
@@ -43,10 +51,25 @@ public final class ContainerObjectGuard {
                 return;
             }
             long now = TrustedClock.monoMillis();
-            if (now - lastCheck < 2000L) {
+            UUID id = sp.getUUID();
+            Long last = LAST_CHECK.get(id);
+            if (last != null && now - last.longValue() < 2000L) {
                 return;
             }
-            lastCheck = now;
+            LAST_CHECK.put(id, Long.valueOf(now));
+            // 重生/换维度/换 ServerPlayer 实例 ⇒ 旧基线立即作废（这是正常生命周期，不是“被掉包”）。
+            String dim;
+            try {
+                dim = sp.level().dimension().location().toString();
+            } catch (Throwable t) {
+                dim = "?";
+            }
+            net.minecraft.server.level.ServerPlayer prevPlayer = BASE_PLAYER.put(id, sp);
+            String prevDim = BASE_DIM.put(id, dim);
+            if (prevPlayer != sp || !dim.equals(prevDim)) {
+                BASE_INV.remove(id);
+                BASE_MENU.remove(id);
+            }
             String hit = null;
             // ---- ① 物品栏 ----
             try {
@@ -55,9 +78,8 @@ public final class ContainerObjectGuard {
                     hit = "inventory=" + inv.getClass().getName();
                     BaneGuard.tryUnswap(inv, net.minecraft.world.entity.player.Inventory.class);
                 } else if (inv != null) {
-                    if (baseInventory == null) {
-                        baseInventory = inv;
-                    } else if (inv != baseInventory) {
+                    Object base = BASE_INV.putIfAbsent(id, inv);
+                    if (base != null && inv != base) {
                         hit = "inventory 实例被换（同类型）";
                     }
                 }
@@ -71,9 +93,8 @@ public final class ContainerObjectGuard {
                     hit = (hit == null ? "" : hit + "; ") + "inventoryMenu=" + im.getClass().getName();
                     BaneGuard.tryUnswap(im, net.minecraft.world.inventory.InventoryMenu.class);
                 } else if (im != null) {
-                    if (baseInvMenu == null) {
-                        baseInvMenu = im;
-                    } else if (im != baseInvMenu) {
+                    Object base = BASE_MENU.putIfAbsent(id, im);
+                    if (base != null && im != base) {
                         hit = (hit == null ? "" : hit + "; ") + "inventoryMenu 实例被换（同类型）";
                     }
                 }
@@ -108,8 +129,8 @@ public final class ContainerObjectGuard {
             if (hit != null) {
                 SWAPS.incrementAndGet();
                 lastNote = hit;
-                GuardEvents.reportThrottled("containerobj363",
-                        "[修363-W29 容器对象守护] 物品栏 / 菜单对象被掉包 ⇒ 已尝试反换回：" + hit
+                GuardEvents.reportThrottled("containerobj363:" + id,
+                        "[修363-W29 容器对象守护] 物品栏 / 菜单对象被掉包 ⇒ 已按需反换回：" + hit
                                 + "（否则补剑 / 回滚 / 强同步会「调用成功但无效」）");
             }
         } catch (Throwable t) {
@@ -120,6 +141,27 @@ public final class ContainerObjectGuard {
     /** 被掉包累计次数。 */
     public static long swaps() {
         return SWAPS.get();
+    }
+
+    /** 清掉某玩家的基线（重生/换维度/登出时调用；tick 也会按玩家对象变化自动清）。 */
+    public static void reset(UUID id) {
+        if (id == null) {
+            return;
+        }
+        BASE_INV.remove(id);
+        BASE_MENU.remove(id);
+        BASE_PLAYER.remove(id);
+        BASE_DIM.remove(id);
+        LAST_CHECK.remove(id);
+    }
+
+    /** 测试/换局用：清全部基线（不动累计计数）。 */
+    public static void resetAll() {
+        BASE_INV.clear();
+        BASE_MENU.clear();
+        BASE_PLAYER.clear();
+        BASE_DIM.clear();
+        LAST_CHECK.clear();
     }
 
     /** 一行摘要（自检行 / 页 11 用）。 */

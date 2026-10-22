@@ -32,6 +32,8 @@ final class SealShield {
             "set", "m_135381_",
             // —— 属性/能力注册 ——
             "createAttributes", "m_142109_", "applyAttributes", "registerAbilities",
+            // 【2026-10-21 · 日志定因】Forge 实体属性注册入口：封了 ⇒ 实体无 attributes（Yukari 案例）。
+            "onEntityAttributeCreation", "getDefaultAttributes", "createLivingAttributes",
             "getMaxHealth", "m_21233_",
             // —— 存档读写（构造/加载期可能被调用）——
             "readAdditionalSaveData", "m_7378_", "addAdditionalSaveData", "m_7380_",

@@ -3,6 +3,9 @@
 /build-mod/build/
 /build-mod/.gradle/
 /build-mod/src/
+/integration-server/
+/integration-fixture/build/
+/integration-fixture/.gradle/
 /构建/build/
 /构建/mod-修626/
 /out/

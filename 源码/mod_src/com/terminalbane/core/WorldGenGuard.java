@@ -26,6 +26,9 @@ public final class WorldGenGuard {
     private static final AtomicLong GEN_CHANGES = new AtomicLong();
     private static volatile long lastCheck = 0L;
     private static volatile String lastNote = "";
+    /** 【2026-10-21 · 日志定因】换世界/重开存档会换种子；不重置基线就会把"新世界"误报成"种子被改"。 */
+    private static volatile Object lastServer;
+    private static volatile String lastWorldName;
     private static final java.util.Map<String, Long> SEED = new java.util.concurrent.ConcurrentHashMap<String, Long>();
     private static final java.util.Map<String, Object> GEN = new java.util.concurrent.ConcurrentHashMap<String, Object>();
     private static final java.util.Map<String, String> GEN_CLS = new java.util.concurrent.ConcurrentHashMap<String, String>();
@@ -44,6 +47,19 @@ public final class WorldGenGuard {
                 return;
             }
             lastCheck = now;
+            String worldName = "?";
+            try {
+                worldName = server.getWorldData().getLevelName();
+            } catch (Throwable ignored) {
+                /* 允许：读不到世界名时按 server 身份判换世界 */
+            }
+            if (server != lastServer || (lastWorldName != null && !lastWorldName.equals(worldName))) {
+                SEED.clear();
+                GEN.clear();
+                GEN_CLS.clear();
+                lastServer = server;
+                lastWorldName = worldName;
+            }
             for (net.minecraft.server.level.ServerLevel lv : server.getAllLevels()) {
                 if (lv == null) {
                     continue;

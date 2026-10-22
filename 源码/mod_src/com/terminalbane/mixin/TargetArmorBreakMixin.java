@@ -22,6 +22,9 @@ public class TargetArmorBreakMixin {
             at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$armorBreakInvuln(net.minecraft.world.damagesource.DamageSource source,
                                               CallbackInfoReturnable<Boolean> cir) {
+                                                  if (!com.terminalbane.core.MixinGate.allow("TargetArmorBreakMixin#terminalbane$armorBreakInvuln")) {
+                                                      return;
+                                                  }
         com.terminalbane.core.AppliedMark.hit("TargetArmorBreakMixin#terminalbane$armorBreakInvuln");
         try {
             if (ArmorBreak.active((Entity) (Object) this)) {

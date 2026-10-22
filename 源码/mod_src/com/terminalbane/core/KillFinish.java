@@ -1,12 +1,20 @@
 package com.terminalbane.core;
 
+import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket;
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -32,6 +40,16 @@ public final class KillFinish {
     public static final AtomicLong FINISHED = new AtomicLong();
     /** 连带清掉的重复实例数。 */
     public static final AtomicLong DUP_CLEARED = new AtomicLong();
+    /** 【CR85】伪造死亡事件时的递归闸（避免我们自己的 onDeath 再调回 finish）。 */
+    private static final ThreadLocal<Boolean> ECHO = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    public static boolean isEchoing() {
+        try {
+            return Boolean.TRUE.equals(ECHO.get());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
 
     private KillFinish() {
     }
@@ -182,6 +200,40 @@ public final class KillFinish {
         }
         if (n > 0) {
             DUP_CLEARED.addAndGet(n);
+        }
+        // 【CR85 · 取长补短】HMB 的收尾冗余：移除包 + 离开事件 + 假玩家血量/经验包。
+        //   只在服务端、且 killFinishHard 开时做；真玩家在上面就被保护链拦掉了，这里再加一道保险。
+        if (BaneConfig.killFinishHard) {
+            try {
+                Level lv = target.level();
+                if (lv != null && !lv.isClientSide()) {
+                    RemovalPacket.broadcast(lv, target);
+                    MinecraftForge.EVENT_BUS.post(new EntityLeaveLevelEvent(target, lv));
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("KillFinish.hardRemove", t);
+            }
+            try {
+                if (target instanceof ServerPlayer sp && sp.connection != null) {
+                    sp.setGameMode(GameType.SURVIVAL);
+                    sp.connection.send(new ClientboundSetHealthPacket(0.0F, 0, 0.0F));
+                    sp.connection.send(new ClientboundSetExperiencePacket(0.0F, 0, 0));
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("KillFinish.hardPackets", t);
+            }
+        }
+        // 【CR85】可选：伪造一次死亡事件，让只监听 LivingDeathEvent 的模组也走收尾。
+        //   默认关；只对非玩家目标；ECHO 闸防止我们自己的 onDeath 递归。
+        if (BaneConfig.killFinishEcho && target instanceof LivingEntity le && !(target instanceof Player)) {
+            ECHO.set(Boolean.TRUE);
+            try {
+                MinecraftForge.EVENT_BUS.post(new LivingDeathEvent(le, le.damageSources().genericKill()));
+            } catch (Throwable t) {
+                SilentWatch.note("KillFinish.echoDeath", t);
+            } finally {
+                ECHO.set(Boolean.FALSE);
+            }
         }
         FINISHED.incrementAndGet();
         try {

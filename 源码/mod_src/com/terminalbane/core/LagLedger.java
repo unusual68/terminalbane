@@ -81,6 +81,8 @@ public final class LagLedger {
             if (lastTickMs != 0L) {
                 long gap = now - lastTickMs;
                 if (gap > 0L) {
+                    // 【2026-10-21】硬预算：tick 卡顿 >2s 立即进入 15s 降载，先保 tick
+                    com.terminalbane.core.LoadShed.noteTickLag(gap);
                     winN++;
                     winSum += gap;
                     if (gap > winPeak) {

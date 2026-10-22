@@ -433,8 +433,12 @@ public final class VoidPlatformGuard {
                             double z = sp.getZ();
                             double[] last = LAST_MOVE.get(sp.getUUID());
                             if (last == null) {
-                                // 【修 · 2026-10-18】首次见到该玩家：立刻补齐"看得见、站得下"的平台。
-                                ensureUnderPlayer(level, sp, y);
+                                // 【2026-10-21】首次见到时不再无条件在脚下补平台：
+                                //   玩家可能只是站在平台上方跳跃/飞行，y > 平台面 ⇒ 补出来的只是
+                                //   “半空石板”，会变成新的隐形墙。只在已跌到平台面或以下时补。
+                                if (y <= py) {
+                                    ensureUnderPlayer(level, sp, y);
+                                }
                                 LAST_MOVE.put(sp.getUUID(), new double[]{x, y, z, now});
                                 continue;
                             }
@@ -656,6 +660,12 @@ public final class VoidPlatformGuard {
                         }
                     }
                     if (sp.getY() >= 0.0D || sp.isSpectator() || sp.isPassenger() || sp.getAbilities().flying) {
+                        continue;
+                    }
+                    // 【2026-10-21】只修“已经跌到平台面或以下”的玩家；玩家在平台上方跳跃/飞行时
+                    //   脚下是空气，旧逻辑会每 20 tick 在 y-1 铺一块新石板 ⇒ 越垫越高、变成隐形墙。
+                    double platformTop = level.getMinBuildHeight() + PLATFORM_Y + 1;
+                    if (sp.getY() > platformTop) {
                         continue;
                     }
                     BlockPos below = sp.blockPosition().below();

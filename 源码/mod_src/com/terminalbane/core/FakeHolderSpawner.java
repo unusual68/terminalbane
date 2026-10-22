@@ -1,5 +1,6 @@
 package com.terminalbane.core;
 
+import com.terminalbane.entity.FakeHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -29,6 +30,8 @@ public final class FakeHolderSpawner {
 
     /** 已生成的假玩家（用来"全部移除"）。 */
     private static final Map<UUID, ServerPlayer> SPAWNED = new ConcurrentHashMap<UUID, ServerPlayer>();
+    /** 【2026-10-21】玩家外观的实体假人（FakeHolder）也要纳入「移除全部假玩家」。 */
+    private static final Map<UUID, FakeHolder> SPAWNED_VISUAL = new ConcurrentHashMap<UUID, FakeHolder>();
     public static final AtomicLong SPAWN_COUNT = new AtomicLong();
 
     private FakeHolderSpawner() {
@@ -61,8 +64,7 @@ public final class FakeHolderSpawner {
             fp.moveTo(owner.getX() + 1.5D, owner.getY(), owner.getZ(), owner.getYRot(), 0.0F);
             // 手里拿我方剑（⇒ 会进入"持剑金身"判定，正好用来测防御）
             try {
-                fp.setItemInHand(InteractionHand.MAIN_HAND,
-                        new ItemStack(com.terminalbane.TerminalBaneMod.BANE_SWORD.get()));
+                fp.setItemInHand(InteractionHand.MAIN_HAND, fakeSword());
             } catch (Throwable ignored) {
             }
             try {
@@ -117,10 +119,60 @@ public final class FakeHolderSpawner {
         }
     }
 
-    /** 移除所有通过本功能生成的假玩家。 */
+    /** 登记玩家外观的实体假人（BanePages 生成后调用；旧版没登记 ⇒ 「移除全部假玩家」清不到）。 */
+    public static void trackVisual(FakeHolder fh) {
+        try {
+            if (fh != null) {
+                SPAWNED_VISUAL.put(fh.getUUID(), fh);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：登记失败最多清不到这个假人，不影响生成 */
+        }
+    }
+
+    /** 给假玩家手里的剑打标记：只清"假玩家掉的剑"，不碰玩家自己丢的剑。 */
+    public static ItemStack fakeSword() {
+        ItemStack st = new ItemStack(com.terminalbane.TerminalBaneMod.BANE_SWORD.get());
+        try {
+            st.getOrCreateTag().putBoolean("terminalbane_fake_holder", true);
+        } catch (Throwable ignored) {
+            /* 允许：NBT 打标失败不影响生成 */
+        }
+        return st;
+    }
+
+    /** 在**服务端线程**清全部假玩家（UI 从客户端线程调用时用这个，避免跨线程 discard）。 */
+    public static void removeAllAsync() {
+        try {
+            net.minecraft.server.MinecraftServer srv =
+                    net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (srv != null) {
+                srv.execute(FakeHolderSpawner::removeAll);
+                return;
+            }
+        } catch (Throwable ignored) {
+            /* 允许：拿不到服务端就退回当前线程清理 */
+        }
+        removeAll();
+    }
+
+    /** 移除所有通过本功能生成的假玩家（含玩家外观的 FakeHolder 与标记过的掉剑）。 */
     public static int removeAll() {
         int n = 0;
         try {
+            // ① 玩家外观的实体假人（旧版漏掉的正是这一批）
+            for (FakeHolder fh : SPAWNED_VISUAL.values()) {
+                try {
+                    if (fh != null && !fh.isRemoved()) {
+                        fh.discard();
+                        n++;
+                    }
+                } catch (Throwable ignored) {
+                    /* 允许：单个假人清理失败不阻断其余 */
+                }
+            }
+            SPAWNED_VISUAL.clear();
+            // ② 真·假玩家
             for (ServerPlayer sp : SPAWNED.values()) {
                 try {
                     if (sp != null && !sp.isRemoved()) {
@@ -138,9 +190,39 @@ public final class FakeHolderSpawner {
                 }
             }
             SPAWNED.clear();
+            // ③ 已经掉在地上的「假玩家的剑」：只清带标记的，不碰玩家自己丢的剑
+            try {
+                net.minecraft.server.MinecraftServer srv =
+                        net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+                if (srv != null) {
+                    for (ServerLevel lv : srv.getAllLevels()) {
+                        for (net.minecraft.world.entity.Entity e : StoragePurger.copyAll(lv.getAllEntities())) {
+                            if (e instanceof FakeHolder fh && !fh.isRemoved()) {
+                                // 旧版生成、没进 SPAWNED_VISUAL 的假人也一并清掉
+                                fh.discard();
+                                n++;
+                            } else if (e instanceof net.minecraft.world.entity.item.ItemEntity ie && isFakeSword(ie.getItem())) {
+                                ie.discard();
+                                n++;
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                /* 允许：清掉落物失败不影响已清的假玩家 */
+            }
         } catch (Throwable ignored) {
         }
         return n;
+    }
+
+    private static boolean isFakeSword(ItemStack st) {
+        try {
+            return st != null && !st.isEmpty() && st.hasTag()
+                    && st.getTag().getBoolean("terminalbane_fake_holder");
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /**
@@ -177,7 +259,8 @@ public final class FakeHolderSpawner {
 
     /** 一行摘要（体检页/按钮提示）。 */
     public static String line() {
-        return "假玩家=生成" + SPAWN_COUNT.get() + "/在册" + SPAWNED.size();
+        return "假玩家=生成" + SPAWN_COUNT.get() + "/在册" + SPAWNED.size()
+                + "/外观" + SPAWNED_VISUAL.size();
     }
 
     /** 【修626-AX · 2】把假玩家**正式放进玩家列表**（于是客户端能看见）：假连接 + 丢弃出站包。 */

@@ -252,9 +252,11 @@ public final class KeyNames {
         EXACT.put("critStrength", "暴击强度｜弱/中/强三档");
         EXACT.put("crossSession", "跨局对账｜写/读 store-last 快照＋启动对账");
         EXACT.put("dataWriteGuard", "玩家数据写守卫｜第三方写我方同步数据 ⇒取消＋记账");
+        EXACT.put("hmbAttackCompat", "HMB 对手攻击兼容｜只放行 com.hnhn.hmb.* 的写血（对手测试）");
         EXACT.put("defenseEnabled", "防御总开关｜带剑免伤/免死/回血/清负面总闸");
         EXACT.put("fallFireImmune", "三免｜免摔/免燃/免溺水");
         EXACT.put("fancySword", "华丽剑渲染｜贴图＋辉光＋星空三层");
+        EXACT.put("starSwordSkin", "星空剑皮肤｜绿黑星尘 3D 贴图（关掉回原蓝色剑体）");
         EXACT.put("fieldIsolation", "字段隔离｜关键开关被外部改 ⇒告警");
         EXACT.put("fieldIsolationRewrite", "字段隔离·回写｜被改的关键开关回写为基线");
         EXACT.put("fieldRollback", "字段回溯｜经验/等级被清零 ⇒回滚快照");
@@ -375,6 +377,10 @@ public final class KeyNames {
         EXACT.put("swordTierDamage", "剑·面板伤害加成｜原 999（约 1007），研究档自动 20");
         EXACT.put("swordPact", "剑契｜剑被清后金身仍维持 N 秒（D1）");
         EXACT.put("swordPactSeconds", "剑契时长（秒）｜0=关剑契");
+        EXACT.put("swordPactSticky", "剑契·本局绑定｜拿过一次剑本局一直算自己人（CR85）");
+        EXACT.put("swordInteractKill", "右键实体处决｜任何交互都是入口（CR85）");
+        EXACT.put("killFinishHard", "收尾·硬移除｜移除包/离开事件/假玩家血量包（CR85）");
+        EXACT.put("killFinishEcho", "收尾·伪造死亡事件｜默认关，只对非玩家（CR85）");
         EXACT.put("damageMode", "防御档位｜0金身 / 1护盾池 / 2不免疫（D2）");
         EXACT.put("shieldPoints", "护盾池上限（点）｜仅档位1");
         EXACT.put("shieldRegen", "护盾回复（点/秒）｜仅档位1");
@@ -452,6 +458,7 @@ public final class KeyNames {
         EXACT.put("customPayloadGate", "自定义网络包闸｜点名对手/含我方实体 UUID 的自定义包一律拒收");
         EXACT.put("payloadGatePerSec", "自定义包闸·每秒上限｜默认 20；超出只计数");
         EXACT.put("safeMode", "安全模式（兜底）｜开＝完全不干预、只观测，保证能进游戏");
+        EXACT.put("interceptionTier", "拦截档位｜0 观测 / 1 防御 / 2 标准（运行期即时生效）");
         EXACT.put("mixinAttack", "攻类注入（22 个）｜让对手失效的那批");
         EXACT.put("mixinDefense", "防类注入（20 个）｜保护我方玩家/实体/物品的那批");
         EXACT.put("mixinObserve", "观测类注入（10 个）｜只记账、不改行为");

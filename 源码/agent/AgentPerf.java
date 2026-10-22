@@ -30,6 +30,9 @@ public final class AgentPerf {
     private static volatile Object mcInstance;
     private static volatile Field fpsField;
     private static volatile boolean resolved;
+    // 【2026-10-21 · 评审 P1-4】连续失败上限：拿不到 Minecraft 时不再每 60 秒重试一辈子。
+    private static volatile int fpsFailures;
+    private static volatile boolean fpsGaveUp;
 
     private AgentPerf() {
     }
@@ -45,6 +48,9 @@ public final class AgentPerf {
             }
             if (mcLoader == null) {
                 mcLoader = loader;
+                // 迟到的 Minecraft 类 ⇒ 解除“放弃”状态，重新尝试一次。
+                fpsFailures = 0;
+                fpsGaveUp = false;
                 start();
             }
         } catch (Throwable ignored) {
@@ -91,6 +97,9 @@ public final class AgentPerf {
     /** 反射读 {@code Minecraft.fps}（SRG/mojmap 两种名字都试）。拿不到返回 -1。 */
     private static long readFps() {
         try {
+            if (fpsGaveUp) {
+                return -1L;
+            }
             if (!resolved) {
                 // 【接手轮 · 复核 P2-10】★不再一进来就置位★：原来 `resolved = true;` 紧跟 if 之后，
                 //   而下面任何一步失败（拿不到类加载器 / 类名解析失败）就 return -1
@@ -104,10 +113,7 @@ public final class AgentPerf {
                     }
                 }
                 if (cl == null) {
-                    if (shouldReport()) {
-                        AgentLog.warn("[fpsrec] " + "拿不到游戏类加载器（transformer 未见过 Minecraft / 游戏线程 TCCL 为空）");
-                    }
-                    return -1L;
+                    return noteFpsFailure("拿不到游戏类加载器（transformer 未见过 Minecraft / 游戏线程 TCCL 为空）");
                 }
                 Class<?> mc = Class.forName("net.minecraft.client.Minecraft", false, cl);
                 AgentLog.warn("[fpsrec] " + "已解析到 Minecraft 类（loader=" + cl.getClass().getName() + "）");
@@ -142,7 +148,7 @@ public final class AgentPerf {
             Object inst = mcInstance;
             Field f = fpsField;
             if (inst == null || f == null) {
-                return -1L;
+                return noteFpsFailure("Minecraft 实例/fps 字段为空");
             }
             Object v = f.get(inst);
             long out = (v instanceof Integer) ? ((Integer) v).longValue() : -1L;
@@ -151,11 +157,25 @@ public final class AgentPerf {
             }
             return out;
         } catch (Throwable t) {
-            if (shouldReport()) {
-                AgentLog.warn("[fpsrec] " + "解析失败：" + t.getClass().getSimpleName() + " " + t.getMessage());
+            return noteFpsFailure(t.getClass().getSimpleName() + " " + t.getMessage());
+        }
+    }
+
+    /** 记录一次 fps 解析失败；连续 3 次就放弃（不再每小时刷日志/重复 Class.forName）。 */
+    private static long noteFpsFailure(String why) {
+        int n = ++fpsFailures;
+        if (n >= 3) {
+            if (!fpsGaveUp) {
+                fpsGaveUp = true;
+                AgentLog.warn("[fpsrec] 连续 " + n + " 次取不到 fps（最近：" + why
+                        + "）⇒ 放弃采样，不再重试（不影响游戏；需要时重启 agent 再试）");
             }
             return -1L;
         }
+        if (shouldReport()) {
+            AgentLog.warn("[fpsrec] 解析失败（" + n + "/3）：" + why);
+        }
+        return -1L;
     }
 
     /** 诊断信息最多每 60 秒写一条，避免刷日志。 */

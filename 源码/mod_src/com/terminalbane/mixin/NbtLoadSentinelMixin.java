@@ -32,6 +32,9 @@ public class NbtLoadSentinelMixin {
     private static void terminalbane$dropRevivedFromNbt(CompoundTag tag, Level level,
                                                         Function<Entity, Entity> fn,
                                                         CallbackInfoReturnable<Entity> cir) {
+        if (!com.terminalbane.core.MixinGate.allow("NbtLoadSentinelMixin#terminalbane$dropRevivedFromNbt")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("NbtLoadSentinelMixin#terminalbane$dropRevivedFromNbt");
         try {
             Entity e = cir.getReturnValue();

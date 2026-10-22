@@ -30,6 +30,14 @@ SIDES = [
     ('mod', '运行取证/modcfg-live.properties'),
 ]
 
+# 【2026-10-21 · 评审 P1-2】设备可读时**优先读实机配置**：
+#   仓库快照是 10-12 的，设备早已是 10-20；只读快照会让“保护键被关”报告过期。
+#   设备不可读（CI/别的机器）才回退到快照 —— 回退时标题会写明来源。
+LIVE_DEVICE = {
+    'agent': '/storage/emulated/0/FCL/terminalbane-agent.properties',
+    'mod': '/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/config/terminalbane.properties',
+}
+
 # 生成部分的起始哨兵：既给读者看，也是"手写正文到哪为止"的分界（重新生成时按它截断）。
 SENTINEL = '<!-- ▼ 以下由 tools/gen-dangerous.py 生成（勿手改）▼ -->'
 
@@ -71,9 +79,13 @@ def handwritten_head(text):
 
 def side_tables(side, rel_live):
     """该侧的两张表（markdown 行）。返回 (标题行列表, 是否检测到配置文件)。"""
-    live = parse_live(os.path.join(ROOT, rel_live))
+    live_path = LIVE_DEVICE.get(side)
+    live = parse_live(live_path) if live_path and os.path.isfile(live_path) else None
+    source = live_path if live is not None else rel_live
+    if live is None:
+        live = parse_live(os.path.join(ROOT, rel_live))
     defs, where = parse_bool_defaults(side)
-    title = f'### {side} 侧（`{rel_live}`）'
+    title = f'### {side} 侧（`{source}`）'
     if live is None:
         return [title, '',
                 f'> ⚠️ **未检测到 `{rel_live}`** —— 跳过该侧。先拉一份实机配置：',

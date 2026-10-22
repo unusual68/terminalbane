@@ -15,6 +15,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,8 +139,10 @@ public final class BaneGuard {
 
     // ------------------------------------------------------------------ 伤害 / 死亡
 
-    /** 取消伤害（虚空除外）。 */
-    @SubscribeEvent
+    /** 取消伤害（虚空除外）。
+     *  <p>【CR85 · 取长补短】提到 HIGHEST（学 HMB）：先于大多数普通订阅者跑，避免被别人的
+     *  “先取消/先改金额”抢在前面；同优先级时仍由注册顺序决定。 */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAttack(LivingAttackEvent event) {
         try {
             // 【P1 · 2026-10-19 · 对照模式】剑当普通武器：不取消伤害、不反杀、不断言金身
@@ -298,7 +301,7 @@ public final class BaneGuard {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST) // 【CR85】同 onAttack：先手判定
     public static void onHurt(LivingHurtEvent event) {
         try {
             // 【P1 · 对照模式】同上：受击一律交原版；安全模式同样零干预。
@@ -359,7 +362,7 @@ public final class BaneGuard {
      * 玩家体感“护盾怎么这么快就破了”。{@code LivingDamageEvent} 在减伤之后、真正扣血之前，
      * 用它吸池才是“这一刀实际打掉多少”的口径。
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST) // 【CR85】护盾池先于普通减伤/扣血订阅者
     public static void onLivingDamage(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
         try {
             if (BaneConfig.labMode || BaneConfig.safeMode || BaneConfig.damageMode != 1) {
@@ -598,9 +601,13 @@ public final class BaneGuard {
         }
     }
     /** 免死：取消死亡事件并把血拉满。 */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST) // 【CR85】先于普通死亡处理
     public static void onDeath(LivingDeathEvent event) {
         try {
+            // 【CR85】KillFinish 伪造的“收尾死亡事件”不再回流到免死/复活链（防递归）
+            if (KillFinish.isEchoing()) {
+                return;
+            }
             // 【P1 · 对照模式】不做免死接管（研究档必须能正常死，才能对照）
             // 【2026-10-20】安全模式也不接管。
             if (BaneConfig.labMode || BaneConfig.safeMode) {

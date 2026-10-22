@@ -20,6 +20,9 @@ public class TeleportGuardMixin {
 
     @Inject(method = "m_6034_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$guardTeleport(double x, double y, double z, CallbackInfo ci) {
+        if (!com.terminalbane.core.MixinGate.allow("TeleportGuardMixin#terminalbane$guardTeleport")) {
+            return;
+        }
         com.terminalbane.core.AppliedMark.hit("TeleportGuardMixin#terminalbane$guardTeleport");
         try {
             if (!BaneConfig.teleportGuard) {

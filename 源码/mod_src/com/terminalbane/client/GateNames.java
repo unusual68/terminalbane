@@ -113,6 +113,79 @@ public final class GateNames {
         // ── 动态贴图 ──
         put("AnimatedTextureFreezeMixin#freeze",
                 "冻结动态贴图｜关掉：水/岩浆/传送门的动画继续跑（卡顿时开它省性能）");
+
+        // ── 2026-10-21 · 评审 P0-3：行为型 handler 全部纳入单项关闭清单（补人话名）──
+        put("BossHealthOverlayGateMixin#terminalbane$gateUpdate",
+                "Boss 血条·隐藏被处决目标｜关掉：残留 Boss 血条会继续显示");
+        put("ClientDirectGateMixin#terminalbane$addEntityAudit",
+                "客户端入站包·新增实体审计｜关掉：只停止审计，不改变拦截");
+        put("ClientDirectGateMixin#terminalbane$fakeKillGate",
+                "客户端入站包·假死/击杀闸｜关掉：对手伪造的击杀同步会生效");
+        put("ClientDirectGateMixin#terminalbane$gateEntityData",
+                "客户端入站包·实体数据闸｜关掉：对手可改写实体同步数据");
+        put("ClientDirectGateMixin#terminalbane$gateEquipment",
+                "客户端入站包·装备同步闸｜关掉：对手可伪造装备同步");
+        put("ClientDirectGateMixin#terminalbane$removeEntitiesGate",
+                "客户端入站包·移除实体闸｜关掉：对手可把已清实体从客户端摘掉/伪造移除");
+        put("CustomPayloadAuditMixin#terminalbane$auditPayload",
+                "自定义负载审计｜关掉：只停止审计，不改变拦截");
+        put("DeathScreenGateMixin#terminalbane$gateDeathScreen",
+                "死亡界面救援｜关掉：对手强制死亡界面/踢出时不再兜底");
+        put("DistanceRemoveGuardMixin#terminalbane$guardMissingSet",
+                "区块追踪·空集合护栏｜关掉：负 Y/登录移动可能触发 removePlayer NPE");
+        put("EntityAddGuardMixin#terminalbane$blockAddEntity",
+                "实体加入闸（level add）｜关掉：被压制实体可被重新加回世界");
+        put("EntityAddGuardMixin#terminalbane$blockAddFresh",
+                "实体加入闸（addFreshEntity）｜关掉：被压制实体可被重新加回世界");
+        put("EntityManagerAddGuardMixin#terminalbane$blockAddWithEvent",
+                "实体管理器加入闸｜关掉：对手可把实体塞回管理器");
+        put("EntityRemovedGuardMixin#terminalbane$guardSetRemoved",
+                "实体 removed 状态闸｜关掉：对手可伪造 removed 状态");
+        put("InventoryDropAllGateMixin#terminalbane$dropAllGate",
+                "清包·dropAll 闸｜关掉：第三方 dropAll 会清空背包");
+        put("InventoryGuardMixin#terminalbane$guardClear",
+                "背包·clear 闸｜关掉：第三方 clear 会清空背包");
+        put("KickGuardMixin#terminalbane$guardKick",
+                "防踢/防断｜关掉：第三方发起的断连会生效");
+        put("NbtLoadSentinelMixin#terminalbane$dropRevivedFromNbt",
+                "存档/NBT 重生哨兵｜关掉：已隔离目标可从 NBT 复活");
+        put("PacketGuardMixin#terminalbane$guardMovePacket",
+                "客户端移动包审计｜关掉：停止移动包审计/守卫");
+        put("ParticleGuardMixin#terminalbane$guardParticle",
+                "粒子闸｜关掉：对手粒子刷屏会生效");
+        put("PlayerDropGateMixin#terminalbane$dropGate",
+                "玩家丢弃闸｜关掉：第三方强制丢弃会生效");
+        put("SectionRemoveGuardPersistentMixin#terminalbane$guardRemove",
+                "实体分区移除闸（持久）｜关掉：第三方可从持久分区摘除我方实体");
+        put("SectionRemoveGuardTransientMixin#terminalbane$guardRemove",
+                "实体分区移除闸（瞬态）｜关掉：第三方可从瞬态分区摘除我方实体");
+        put("ServerBossEventGateMixin#terminalbane$gateAddPlayer",
+                "Boss 事件闸｜关掉：对手可伪造 Boss 血条/事件");
+        put("ServerCallbacksRemoveGuardMixin#terminalbane$onDestroyed",
+                "服务端实体回调·销毁闸｜关掉：第三方可从销毁回调摘除我方实体");
+        put("ServerCallbacksRemoveGuardMixin#terminalbane$onTickingEnd",
+                "服务端实体回调·tick 表移除闸｜关掉：第三方可把我方实体移出 tick 表");
+        put("ServerCallbacksRemoveGuardMixin#terminalbane$onTrackingEnd",
+                "服务端实体回调·追踪结束闸｜关掉：第三方可停止追踪我方实体");
+        put("ServerLevelFreezeMixin#terminalbane$freezeWeather",
+                "天气冻结｜关掉：时序删去不再冻结天气");
+        put("SetPosTraceMixin#tb$absMoveTo3",
+                "位置写入闸·absMoveTo(3)｜关掉：不再拦第三方改我方位置");
+        put("SetPosTraceMixin#tb$absMoveTo5",
+                "位置写入闸·absMoveTo(5)｜关掉：不再拦第三方改我方位置");
+        put("SetPosTraceMixin#tb$moveTo",
+                "位置写入闸·moveTo｜关掉：不再拦第三方改我方位置");
+        put("SetPosTraceMixin#tb$setPos",
+                "位置写入闸·setPos｜关掉：不再拦第三方改我方位置");
+        put("SetPosTraceMixin#tb$setPosRaw",
+                "位置写入闸·setPosRaw｜关掉：不再拦第三方改我方位置");
+        put("TargetArmorBreakMixin#terminalbane$armorBreakInvuln",
+                "拆甲·无敌窗口｜关掉：对手无敌窗口不再被拆");
+        put("TeleportGuardMixin#terminalbane$guardTeleport",
+                "传送闸｜关掉：第三方传送/拉扯会生效");
+        put("VoidPlatformMixin#terminalbane$safeVoidPlatform",
+                "虚空平台兜底｜关掉：虚空世界不再自动补平台");
+
     }
 
     /** 人话名（取「名字」那半）。 */
