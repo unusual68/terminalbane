@@ -65,11 +65,14 @@ public final class TrustedClock {
             long dw = wall - lastWallMs;
             long dn = nanoMs - lastNanoMs;
             if (lastWallMs != 0L) {
-                if (dw < -2000L) {
-                    note("墙钟倒退 " + (-dw) + "ms");
-                } else if (dw > 60000L) {
-                    note("墙钟前跳 " + dw + "ms");
-                } else if (Math.abs(dw - dn) > 1000L) {
+                // 【#3b · 2026-10-22】与 mod 侧同口径：比"墙钟增量 − nanoTime 增量"，不是裸的墙钟增量。
+                //   实机每 60 秒一条「墙钟前跳 60031ms」是 tick 本身 60 秒一轮的正常流逝被误判。
+                long skew = dw - dn;
+                if (skew < -2000L) {
+                    note("墙钟倒退 " + (-skew) + "ms（墙钟 " + dw + " vs nano " + dn + "）");
+                } else if (skew > 60000L) {
+                    note("墙钟前跳 " + skew + "ms（墙钟 " + dw + " vs nano " + dn + "）");
+                } else if (Math.abs(skew) > 1000L) {
                     note("双源不一致 " + Math.abs(dw - dn) + "ms（nanoTime " + dn + " vs 墙钟 " + dw + "）");
                 }
             }

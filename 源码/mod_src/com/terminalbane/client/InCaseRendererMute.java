@@ -103,6 +103,8 @@ public final class InCaseRendererMute {
             int hits = 0;
             int hitsByClass = 0;
             int hitsByName = 0;
+            int ctxMissing = 0;
+            int hidden = 0;
             int swapped = 0;
             for (Object key : new java.util.ArrayList<Object>(map.keySet())) {
                 try {
@@ -138,6 +140,10 @@ public final class InCaseRendererMute {
                     }
                     EntityRenderer<Entity> blank = blankRenderer(cur);
                     if (blank == null) {
+                        // 【修303c · 22:36 实机】命中到了但"换 0 个"：blankRenderer 需要 EntityRendererProvider.Context，
+                        //   而对手的渲染器拿不到 context 字段 ⇒ 构造不出来。这里**明说原因**，别再让"命中 N/换 0"看起来像没干活；
+                        //   真正的隐藏交给下面的隐身旁路（entitiesForRendering 里逐个 setInvisible）。
+                        ctxMissing++;
                         continue;
                     }
                     map.put(key, blank);
@@ -150,7 +156,9 @@ public final class InCaseRendererMute {
                 GuardEvents.reportThrottled("rendermute:" + hits,
                         "【修303 渲染器哑火】在案类型命中 " + hits + " 个（类名" + hitsByClass
                                 + "/注册名" + hitsByName + "）⇒ 已换成空渲染器 " + swapped
-                                + " 个（累计 " + muted + " 次；模型不再绘制，出案后自动还原）");
+                                + " 个" + (ctxMissing > 0 ? "（" + ctxMissing + " 个拿不到 Context，走隐身旁路 "
+                                + hidden + " 个）" : "")
+                                + "（累计 " + muted + " 次；模型不再绘制，出案后自动还原）");
             }
             // 【车45ET · 修610】★自检（60 秒一条）★：把"为什么命中 0"摊开——
             //   表规模 / 其中 EntityType 键数 / 在案数 / 键与在案的**样例**（类名直接可比对）。
@@ -193,6 +201,7 @@ public final class InCaseRendererMute {
                     }
                     if (inCase.contains(cn)) {
                         e.setInvisible(true);
+                        hidden++;
                         MADE_INVISIBLE.put(e, Boolean.TRUE); // 【车45CU ·修571】记账，出案/解禁时复原
                     }
                 }

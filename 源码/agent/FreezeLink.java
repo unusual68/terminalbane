@@ -112,6 +112,12 @@ public final class FreezeLink {
     }
 
     private static Class<?> resolve(String cn) {
+        // 【C8b · 2026-10-22】我方后台线程不得触发**首次**类加载（实机 22:33:19 仍有一次
+        //   "Could not find parent … Checkbox" 落在 late-sweep 线程：Forge 的 EventSubclassTransformer
+        //   用 AppClassLoader 解析父类，首次加载由我们发起就打不过）。后台线程只查已加载类。
+        if (isBackgroundThread()) {
+            return findLoadedOnly(cn);
+        }
         ClassLoader[] cl = new ClassLoader[]{
                 Thread.currentThread().getContextClassLoader(),
                 FreezeLink.class.getClassLoader(),
@@ -125,6 +131,36 @@ public final class FreezeLink {
                 return Class.forName(cn, false, cl[i]);
             } catch (Throwable t) { AgentLog.count("FreezeLink 静默异常");
             }
+        }
+        return null;
+    }
+
+    private static boolean isBackgroundThread() {
+        try {
+            String n = Thread.currentThread().getName();
+            return n != null && n.startsWith("terminalbane-");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 只在已加载类里找（不触发首次加载；拿不到 Instrumentation 就返回 null）。 */
+    private static Class<?> findLoadedOnly(String cn) {
+        try {
+            String dot = cn.indexOf('/') >= 0 ? cn.replace('/', '.') : cn;
+            java.lang.instrument.Instrumentation in = TBAgent.instRef();
+            if (in == null) {
+                return null;
+            }
+            Class<?>[] all = in.getAllLoadedClasses();
+            for (int i = 0; i < all.length; i++) {
+                Class<?> c = all[i];
+                if (c != null && dot.equals(c.getName())) {
+                    return c;
+                }
+            }
+        } catch (Throwable ignored) {
+            // 允许：查不到就当「还没加载」
         }
         return null;
     }

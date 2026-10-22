@@ -1,10 +1,7 @@
 package com.terminalbane.mixin;
 
 import com.terminalbane.client.HandRenderProbe;
-import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,14 +18,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = ItemInHandRenderer.class, remap = false)
 public class ItemInHandProbeMixin {
 
+    // 【修 · 22:32 实机】第一版写了完整形参列表 ⇒ Mixin apply failed（形参/描述符对不上整条失效）。
+    //   现在只收 CallbackInfo（Mixin 允许不声明目标形参），物品名从客户端玩家主手取。
     @Inject(method = "m_109367_", at = @At("HEAD"), remap = false)
-    private void terminalbane$probeEnter(AbstractClientPlayer player, float partialTicks, float pitch,
-                                         InteractionHand hand, float swingProgress, ItemStack stack,
-                                         float equippedProgress, CallbackInfo ci) {
+    private void terminalbane$probeEnter(CallbackInfo ci) {
         String path = null;
         try {
-            if (stack != null && !stack.isEmpty()) {
-                path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc != null && mc.player != null) {
+                net.minecraft.world.item.ItemStack st = mc.player.getMainHandItem();
+                if (st != null && !st.isEmpty()) {
+                    path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+                }
             }
         } catch (Throwable ignored) {
             // 允许：取物品名失败不影响计数
@@ -37,9 +38,7 @@ public class ItemInHandProbeMixin {
     }
 
     @Inject(method = "m_109367_", at = @At("RETURN"), remap = false)
-    private void terminalbane$probeComplete(AbstractClientPlayer player, float partialTicks, float pitch,
-                                            InteractionHand hand, float swingProgress, ItemStack stack,
-                                            float equippedProgress, CallbackInfo ci) {
+    private void terminalbane$probeComplete(CallbackInfo ci) {
         HandRenderProbe.complete();
     }
 }

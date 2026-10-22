@@ -1,5 +1,16 @@
 # Changelog
 
+## CR85o — 2026-10-22（第三局实测后的三项修正）
+
+> 依据 `运行取证/rz-20261022-2236`（22:32–22:37，新包第一局）逐项核过再改。
+
+- **#1b 渲染哑火「命中 N / 换 0」定因**：实机 `命中 3（类名0/注册名3）⇒ 换成空渲染器 0 个` —— 注册名匹配已生效，但 `blankRenderer()` 需要 `EntityRendererProvider.Context`，对手渲染器取不到该字段 ⇒ 构造不出空渲染器。现在**明说原因并计数**（N 个拿不到 Context / 隐身兜底 M 个），隐身旁路也单独计数。
+- **D14 探针修复**：第一版 handler 写了完整形参 ⇒ `Mixin apply failed … ItemInHandProbeMixin`（整条失效，日志里只有旧的 266 探针）。改为**只收 CallbackInfo**（Mixin 允许不声明目标形参），物品名从客户端玩家主手取。
+- **#3b agent 侧墙钟同口径**：`agent/TrustedClock` 里还是「裸墙钟增量 >60s」⇒ 每 60 秒一条「墙钟前跳 60031ms」（本局 5 条）。改成与 mod 侧一致的「墙钟增量 − nanoTime 增量」。
+- **C8b 后台线程再收紧**：`FreezeLink.resolve()` 也加「terminalbane-* 线程只查已加载类」闸（本局仍有 1 条 `Could not find parent … Checkbox` 落在 late-sweep 线程）。
+
+验证：selfcheck 全绿；GameTest 20/20；已装机（mod `cee1bd71…` / agent `f0864af0…`，回滚点 `preCR85o-20261022-150531`）。
+
 ## CR85n — 2026-10-22（实机回归第二批：#1 渲染哑火 / #8 死键 / #6b mixin 自证 / #2 空窗计量 / #7 自attach / #3 时钟假跳 + D14 探针）
 
 - **#1 渲染器哑火两段式匹配**：实机自检 `在案=flashfur...Silverlight` vs `表内样例基类=net.minecraft.world.entity.Entity` ⇒ 只比类名永远 0 命中。新增 `matchKind()`：①具体类名；②基类被泛化成 Entity/Mob 时用「注册名末段 vs 类简名」归一化比对；日志分开报「类名N/注册名M」。
