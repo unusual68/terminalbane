@@ -1,5 +1,38 @@
 # Changelog
 
+## CR85p — 2026-10-23（CR85o 首局实测：D14 探针 SRG 名写错定因 + 审计「假绿灯」收紧）
+
+> 依据 `运行取证/rz-20261023-0054`（00:54–00:58 一局，CR85o 装机后第一次进世界；取证含 agent.log / game.log / actions.log / stats）。
+
+### CR85o 四项实机结论
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| #3b agent 墙钟同口径 | ✅ **成立**：整局 0 条「墙钟前跳」（上一局 5 条） | stats `trustedClock=时间源=正常` |
+| #1b 渲染哑火「命中 N / 换 0」 | ✅ 会说原因了：`1 个拿不到 Context`（不再静默 0）；但空渲染器仍 0、**隐身兜底也 0** ⇒ 这条链本局仍无实际效果，只是"不再说谎" | game.log 00:57:49/00:58:00 |
+| D14 探针 | ❌ **仍 apply failed**：`could not find any targets matching 'm_109367_'` ⇒ CR85o 修的形参只是表层，**名字本身写错** | game.log 00:55:22 |
+| C8b 后台线程闸 | ⚠️ **残留 1 次**：`Could not find parent … Checkbox` 仍在 `terminalbane-late-sweep-Worker`；FreezeLink 的闸管不到「retransform → Forge 重建 event handler」这条路 | game.log 00:56:24 |
+
+### 修
+
+1. **`ItemInHandProbeMixin` 目标名 `m_109367_` → `m_109371_`**。1.20.1 SRG jar 里 `ItemInHandRenderer` **没有** `m_109367_`；`renderArmWithItem` 的真名是
+   `m_109371_(AbstractClientPlayer,float,float,InteractionHand,float,ItemStack,float,PoseStack,MultiBufferSource,int)`（javap 实查，非记忆）。
+2. **`MixinTargetAudit` 不再对「原版 jar 里没有」无条件降级**。旧逻辑：查不到 ⇒ 记「可能是 Forge 新增方法（待运行时确认）」⇒ selfcheck 全绿，实机才炸（本次事故）。
+   现在只有**白名单**（`PersistentEntitySectionManager#addNewEntityWithoutEvent`）能降级，其余一律 `✗ 失败`、`exit 2`。
+
+### 验证
+
+- `tools/selfcheck.sh` 全绿：mixin 注入点审计 **58 个 mixin / 112 个点 ⇒ 失败 0**（白名单待确认 1）、mod 冒烟 147/147、④ 系列回归全过。
+- 反向验证过闸门真的会响：把探针名临时改回 `m_109367_` ⇒ 审计报 `✗ 2 处`。
+- 装机：mod `9017ca3e…`（变了）/ agent `f0864af0…`（未变），回滚点 `preCR85p-20261022-171639`（容器时钟 UTC）。
+- `docs/40-代码地图.md` 由 `tools/gen-codemap.py` 重新生成。
+
+### 未决（下一局看）
+
+- D14 探针能否真跑起来（`HandRenderProbe` 的 entered/completed 计数）——这决定「手上空」卡在哪一段。
+- 空渲染器的 `Context` 获取（`EntityRendererProvider.Context` 造不出来）；隐身旁路为何 0 个。
+- C8b：`retransform` 前把 TCCL 换成**目标类自己的 loader**，或跳过会被 Forge 重建 handler 的第三方类。
+
 ## CR85o — 2026-10-22（第三局实测后的三项修正）
 
 > 依据 `运行取证/rz-20261022-2236`（22:32–22:37，新包第一局）逐项核过再改。

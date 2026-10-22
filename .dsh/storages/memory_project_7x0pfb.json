@@ -1,0 +1,75 @@
+{
+  "unit": {
+    "name": "memory_project_7x0pfb",
+    "version": 1
+  },
+  "global": null,
+  "tables": {
+    "blocks": {
+      "f4a8bc85-4d22-403e-b696-26d0c3412db7": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc：改 BaneConfig 配置字段的声明修饰符（如加 volatile）会牵动三个审计脚本的字段正则 —— tools/smoke-mod.py、tools/audit-pages.py、tools/effective-switch-audit.py。不同步就会表现为「字段从审计里消失」（S3/S4/S30b 假绿）或「诊断计数器被要求配读写键」（S3/S4 误红）。CR85e 已让三处正则接受 public static volatile，并把 coverageMissing/coverageMissingKeys 加进 smoke 的 RUNTIME_ONLY_FIELDS。",
+        "keywords": [
+          "baneconfig",
+          "volatile",
+          "smoke-mod",
+          "audit-pages",
+          "effective-switch-audit",
+          "字段正则",
+          "配置键",
+          "审计脚本",
+          "dshamc",
+          "s3",
+          "s30b"
+        ],
+        "createdAt": 1792644058309,
+        "updatedAt": 1792644058309
+      },
+      "35289f92-3450-44d8-80ba-c8671e474bdf": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": true,
+        "source": "agent",
+        "injectedAuto": false,
+        "content": "用户在 dshamc（TerminalBane）授权：git 提交与否由助手自行判断，不必每次询问。2026-10-22 用户原话「以后你自己决定提交还是不提交」。默认做法：每完成一个可验证的阶段（selfcheck 绿 + GameTest 通过）就提交一次，便于逐文件回滚；不要提交未确认的二进制资产（如待确认的贴图）。",
+        "keywords": [
+          "提交",
+          "git commit",
+          "自行决定",
+          "授权",
+          "terminalbane",
+          "dshamc",
+          "回滚",
+          "checkpoint"
+        ],
+        "createdAt": 1792646871594,
+        "updatedAt": 1792646871594
+      },
+      "69578756-8d53-4811-9468-1868e76ff84e": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": true,
+        "source": "agent",
+        "injectedAuto": false,
+        "content": "dshamc 铁律：**构建完就装机**，不要只构建就交付。用户 2026-10-22 明确要求「以后记得装机」。做法：`bash tools/install.sh <回滚标签>`（默认取 build-mod/build/reobfJar/output.jar + out/terminalbane-agent.jar，会先建 .pre<标签>-时间戳 回滚点、再覆盖、最后 STRICT_MD5_CHECK）。装机前先确认没有游戏进程（`adb-shell \"ps -A\"` 里无 java/FCL），避免替换正在跑的 jar；装完把本地/设备 md5 与回滚点路径记进交付说明。",
+        "keywords": [
+          "装机",
+          "install.sh",
+          "部署",
+          "mod jar",
+          "agent jar",
+          "md5",
+          "回滚点",
+          "dshamc",
+          "terminalbane",
+          "构建后部署"
+        ],
+        "createdAt": 1792679438982,
+        "updatedAt": 1792679438982
+      }
+    }
+  }
+}

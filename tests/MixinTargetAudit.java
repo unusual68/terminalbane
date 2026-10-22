@@ -21,6 +21,22 @@ import java.util.zip.*;
  */
 public class MixinTargetAudit {
 
+    /**
+     * 【CR85p · 2026-10-23】已知的 **Forge 新增方法**白名单。
+     *
+     * <p>历史事故（当日实机）：{@code ItemInHandProbeMixin} 把 SRG 名写成 {@code m_109367_}（真名
+     * {@code m_109371_}）⇒ 本审计发现「原版 jar 里没有」，却**无条件**降级成「可能是 Forge 新增方法」
+     * ⇒ selfcheck 全绿，实机 {@code Mixin apply failed … could not find any targets}，探针静默失效。
+     *
+     * <p>规则从此改严：**只有白名单里的（类#方法）才允许降级**；其余一律记失败（exit 2），
+     * 逼作者去核对 SRG 名，而不是靠运行期日志兜。新增条目必须写明来源（Forge patch 出的方法）。
+     */
+    private static final java.util.Set<String> FORGE_ADDED = new java.util.HashSet<String>(
+            java.util.Arrays.asList(
+                    // Forge 1.20.1 patch：PersistentEntitySectionManager 新增的“不发事件加实体”入口
+                    "net.minecraft.world.level.entity.PersistentEntitySectionManager#addNewEntityWithoutEvent"
+            ));
+
     public static void main(String[] args) throws Exception {
         // 参数（全 ASCII 路径，避开 Java 中文路径 bug）：
         // 0=mixins.json 1=mixin 源目录 2=client 源目录 3=SRG jar
@@ -123,17 +139,24 @@ public class MixinTargetAudit {
             for (String spec : specs) {
                 injected++;
                 if (!exists(methods, spec)) {
-                    // 【修626-BX】原版 SRG jar 里没有 ⇒ 可能是 **Forge 新增方法**（如 addNewEntityWithoutEvent）
-                    //   不能算失败；记为"待运行时确认"（运行时日志 S9：Mixin apply failed = 0 即证明它存在 ✓）
-                    System.out.println("  - " + mx + " → " + target + " ：原版 jar 里没有「" + spec
-                            + "」⇒ 可能是 Forge 新增方法（待运行时确认，S9 兜）");
-                    pending++;
+                    // 【CR85p】原版 SRG jar 里没有 ⇒ 只有**白名单里的 Forge 新增方法**才能降级为待确认；
+                    //   其余一律算失败（历史事故：m_109367_ 写错被降级 ⇒ 假绿灯，实机探针静默失效）。
+                    String key = target + "#" + spec.replaceAll("\\(.*$", "");
+                    if (FORGE_ADDED.contains(key)) {
+                        System.out.println("  - " + mx + " → " + target + " ：「" + spec
+                                + "」不在 SRG jar、在 Forge 新增白名单里（待运行时确认，S9 兜）");
+                        pending++;
+                    } else {
+                        System.out.println("  ✗ " + mx + " → " + target + " ：原版 SRG/Forge 都没有「" + spec
+                                + "」⇒ SRG 名写错（运行期 Mixin apply failed / 功能静默失效）");
+                        bad++;
+                    }
                 }
             }
         }
         System.out.println();
         System.out.println("== mixin 注入点审计：查 " + checked + " 个 mixin / " + injected + " 个注入点 ⇒ 失败 "
-                + bad + "，待运行时确认 " + pending + "（原版 jar 没有，通常=Forge 新增方法），跳过 " + skipped + " ==");
+                + bad + "，待运行时确认 " + pending + "（仅白名单内的 Forge 新增方法），跳过 " + skipped + " ==");
         System.out.println("== @Shadow 字段审计：查 " + fieldsChecked + " 个字段 ⇒ 失败 " + fieldsBad
                 + "，跳过 " + fieldsSkipped + "（非原版目标/无字段表，运行期 S9 兜）==");
         if (bad > 0 || fieldsBad > 0) {
