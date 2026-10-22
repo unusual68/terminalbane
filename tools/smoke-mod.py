@@ -42,6 +42,11 @@ def check(name, cond, extra=''):
 def src(p):
     return open(p, encoding='utf-8').read()
 
+def bt_all():
+    """【CR85j】4.1 拆文件后：transform 主体搬到了 BanePipeline，改写判据两个文件都要看。"""
+    return code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java'))
+                     + src(os.path.join(root, '源码/agent/BanePipeline.java')))
+
 def pages_all():
     """【CR85i】BanePages 拆成两个文件后，页面断言必须合读（否则搬走的页面会被判成"没接线"）。"""
     return code_only(src(os.path.join(mod, 'client/BanePages.java'))
@@ -665,7 +670,7 @@ check('S44b 设备配置里没有无效的 prefixes= 行（必须用 extraPrefix
 # S45：红队加固① 按来源/伪装特征归类对手（不依赖名字）
 _oj = code_only(src(os.path.join(root, '源码/agent/OpponentJars.java')))
 _tba2 = code_only(src(os.path.join(root, '源码/agent/TBAgent.java')))
-_bt2 = code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java')))
+_bt2 = bt_all()
 check('S45a 特征段只从 net/minecraft 学、段长≥4（子串匹配防误伤，实测 asm 会误伤）',
       '\"net\".equals(p[0])' in _oj and 'seg.length() < 4' in _oj,
       '框架前缀判据缺失')
@@ -693,13 +698,13 @@ check('S47 总线被拔必须升为一级事件（计数+降级+台账+恢复解
       and 'infraBusYank' in _bg and 'infraLine()' in _gp,
       '缺计数/降级/台账/自证')
 _oj2 = code_only(src(os.path.join(root, '源码/agent/OpponentJars.java')))
-_bt3 = code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java')))
+_bt3 = bt_all()
 check('S48 学到的对手整包"永远算命中"（不再依赖名字规则）',
       'public static boolean matches(' in _oj2 and 'OpponentJars.matches(className)' in _bt3,
       'hit 判据没接对手整包')
 
 # S49：学到的对手必须绕过"就绪前静默"，并在就绪后补课（实机：被静默挡 3853 次 ⇒ 全返回 0 条）
-_bt4 = code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java')))
+_bt4 = bt_all()
 _tba3 = code_only(src(os.path.join(root, '源码/agent/TBAgent.java')))
 check('S49a 就绪前静默豁免学到的对手', '!OpponentJars.matches(className)))' in _bt4,
       '静默闸没豁免对手')
@@ -756,7 +761,7 @@ for _n in _scan:
     # 只要求"这四处都走 NameMatch"（`sealClasses.contains(x)` 用于去重 add 是合法的，不在禁令内）
     if 'NameMatch.' not in _t:
         _sc_bad.append(_n)
-_bt = code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java')))
+_bt = bt_all()
 check('S63 点名判据单源（四处判据都走 NameMatch）',
       os.path.isfile(os.path.join(root, '源码/agent/NameMatch.java'))
       and not _sc_bad
@@ -789,12 +794,13 @@ check('S66 omnimobs 兼容：srv 侧实验开关默认**关**（主修复在 age
 
 # S67：agent 的最小封印（只封 4 个 handler，且产物先过校验）
 _os = code_only(src(os.path.join(root, '源码/agent/OmnimobsSeal.java'))) if os.path.isfile(os.path.join(root, '源码/agent/OmnimobsSeal.java')) else ''
-_bt3 = code_only(src(os.path.join(root, '源码/agent/BaneTransformer.java')))
+_bt3 = bt_all()
 _ac8 = code_only(src(os.path.join(root, '源码/agent/AgentConfig.java')))
 check('S67 omnimobs handler 最小封印（独立于门 + PreSealVerify + 开关默认开）',
       'TARGET_CLASS' in _os and '$addModSyncedData' in _os and '$defineSyncedDataIds' not in _os
       and 'OmnimobsSeal.seal(classfileBuffer)' in _bt3
-      and 'PreSealVerify.ok(cfg, loader, className, sealedOmni)' in _bt3
+      # 【CR85j】搬进 pipeline 后形参是 owner：只要求"用 sealedOmni 过校验"，不锁死变量名
+      and re.search(r'PreSealVerify\.ok\([^)]*loader[^)]*sealedOmni\)', _bt3) is not None
       and 'omnimobsHandlerSeal = true' in _ac8,
       '最小封印缺失/没接线/或没校验（登录崩会回来）')
 

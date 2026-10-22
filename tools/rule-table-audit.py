@@ -24,7 +24,8 @@ from java_text import code_only   # ★ 可信注释剥离（朴素正则会把 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENT = os.path.join(ROOT, '源码/agent')
 
-DECL = re.compile(r'private\s+static\s+final\s+RuleTable\.Rule\s+(R_[A-Z0-9_]+)\s*=\s*\n?\s*RuleTable\.rule\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)')
+# 【CR85j】4.1 拆文件后：接线搬到 BanePipeline，声明包内可见即可（可见性不是本闸门要守的事实）
+DECL = re.compile(r'(?:private\s+|protected\s+|public\s+)?static\s+final\s+RuleTable\.Rule\s+(R_[A-Z0-9_]+)\s*=\s*\n?\s*RuleTable\.rule\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*\)')
 USE = re.compile(r'\b(R_[A-Z0-9_]+)\.test\(')
 
 

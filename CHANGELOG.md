@@ -1,5 +1,29 @@
 # Changelog
 
+## CR85j — 2026-10-22（4.1 拆文件第四刀：BaneTransformer 2751 → 1318）
+
+| 文件 | 行数 | 内容 |
+|---|---:|---|
+| `BaneTransformer.java` | **1318**（原 2751） | 配置字段 / 统计 / 判据 / 规则表声明 / 小工具方法 |
+| `BanePipeline.java` | 1459 | `transform()` 的 1437 行主体（JVMTI 顺序流水线） |
+
+- 搬法：**方法体整体搬出**，`BaneTransformer.transform` 只留一行委托；流水线内部按 `owner.xxx` 访问实例成员、`BaneTransformer.xxx` 访问静态成员。逻辑一行未改。
+- 可见性：为跨文件协作，BaneTransformer 的成员改为包内可见（同包协作，行为不变）；14 条 `RuleTable.Rule` 声明同样放宽，规则表体检的声明正则随之接受非 private。
+- 审计同步（搬家后仍要看得见同一批事实）：
+  - `preseal-veto-audit.py`：扫 BanePipeline + BaneTransformer 两处调用点（否则会因搬家而误报「没有 process 调用点」）；
+  - `smoke-mod.py`：新增 `bt_all()`，S45d/S48/S49a/S67 等改写判据合读两个文件；S67 不再锁死变量名；
+  - `rule-table-audit.py`：声明正则接受包内可见；
+  - `catch-baseline.txt` 按新文件重算。
+
+**4.1 完成：四个大文件全部 < 1500 行。**
+
+| 原文件 | 原行数 | 现在 |
+|---|---:|---:|
+| AgentConfig.java | 3491 | 1493 |
+| BaneTransformer.java | 2751 | 1318 |
+| BanePages.java | 2271 | 1459 |
+| BaneConfig.java | 2065 | 1250 |
+
 ## CR85i — 2026-10-22（4.1 拆文件第三刀：BanePages 2271 → 1459）
 
 | 文件 | 行数 | 内容 |

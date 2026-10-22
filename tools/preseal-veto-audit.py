@@ -28,10 +28,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():
-    p = os.path.join(ROOT, '源码/agent/BaneTransformer.java')
-    # ⚠️ 必须先剥注释与字面量：否则**注释里**提到的 `BytecodeEditor.process()` 会被当成调用点
-    #    （实测误报过一次：我写的说明性注释把闸门自己骗了）。
-    text = code_only(io.open(p, encoding='utf-8').read(), keep_strings=False)
+    # 【CR85j】4.1 拆文件后：transform 主体搬到了 BanePipeline ⇒ 两处都要扫，
+    #   否则"每个 process 前必须先 take"的闸门会因为搬家而**看不见调用点**（假绿）。
+    parts = []
+    for rel in ('源码/agent/BanePipeline.java', '源码/agent/BaneTransformer.java'):
+        p = os.path.join(ROOT, rel)
+        if os.path.isfile(p):
+            # ⚠️ 必须先剥注释与字面量：否则**注释里**提到的 `BytecodeEditor.process()` 会被当成调用点
+            parts.append(code_only(io.open(p, encoding='utf-8').read(), keep_strings=False))
+    text = "\n".join(parts)
 
     def all_idx(needle):
         out = []
