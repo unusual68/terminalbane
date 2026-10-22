@@ -48,8 +48,9 @@ public final class VoidPlatformGuard {
 
     private static final Logger LOG = LoggerFactory.getLogger("TerminalBane");
 
-    /** 【修 · 2026-10-20】已经补过 updatePlayerStatus(true) 的 维度:UUID（防重复补）。 */
-    private static final java.util.Set<String> TRACKED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // 【B7 · 2026-10-22】原来的 TRACKED（维度:UUID "已补过 updatePlayerStatus"）已删：
+    //   补登记的唯一入口是 ChunkTrackingHeal（它自己的 HEALED 就是幂等标记），两套集合各认一次
+    //   正是"同玩家同坐标 1 秒打两条"的成因。留两套 = 迟早再分叉。
 
     /** 原版 PLATFORM_POS 的 y：平台高度 = 特征原点 y + 3。 */
     private static final int PLATFORM_Y = 3;
@@ -283,7 +284,6 @@ public final class VoidPlatformGuard {
             return;
         }
         try {
-            TRACKED.removeIf(k -> k != null && k.endsWith(":" + id));
             ENSURED_PLAYER.remove(id);
             LAST_MOVE.remove(id);
             STUCK193.remove(id);
@@ -300,8 +300,6 @@ public final class VoidPlatformGuard {
         try {
             ENSURED.remove(dim);
             ENSURED_WORLD.remove(dim);
-            String prefix = dim + ":";
-            TRACKED.removeIf(k -> k != null && k.startsWith(prefix));
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响维度重载 */
         }
@@ -313,7 +311,6 @@ public final class VoidPlatformGuard {
             ENSURED.clear();
             ENSURED_WORLD.clear();
             ENSURED_PLAYER.clear();
-            TRACKED.clear();
             LAST_MOVE.clear();
             STUCK193.clear();
             lastRescueTick = Long.MIN_VALUE;
@@ -631,33 +628,10 @@ public final class VoidPlatformGuard {
                         } catch (Throwable ignored) {
                             /* 允许：追踪刷新失败不影响救援 */
                         }
-                        // 【修 · 2026-10-20】**补登录/追踪调用**：ChunkMap.updatePlayerStatus(player, true)
-                        //   才是“把玩家放进 PlayerMap/DistanceManager 并排区块发送”的入口；
-                        //   ChunkMap.move 只做 section 迁移。实机：客户端 0,0 区块一直空、DistanceManager 无记录，
-                        //   就是这一句从来没跑。每维度每玩家补一次（幂等，失败重试）。
-                        try {
-                            String key = level.dimension().location() + ":" + sp.getUUID();
-                            if (!TRACKED.contains(key)) {
-                                Object cs = level.getChunkSource();
-                                java.lang.reflect.Field f = cs.getClass().getDeclaredField("f_8325_");
-                                f.setAccessible(true);
-                                Object cm = f.get(cs);
-                                if (cm != null) {
-                                    java.lang.reflect.Method m;
-                                    try {
-                                        m = cm.getClass().getDeclaredMethod("m_140192_", ServerPlayer.class, boolean.class);
-                                    } catch (NoSuchMethodException ns) {
-                                        m = cm.getClass().getDeclaredMethod("updatePlayerStatus", ServerPlayer.class, boolean.class);
-                                    }
-                                    m.setAccessible(true);
-                                    m.invoke(cm, sp, Boolean.TRUE);
-                                    TRACKED.add(key);
-                                    LOG.info("[区块追踪] 已补 updatePlayerStatus(true)：{} @ {}", sp.getName().getString(), sp.blockPosition());
-                                }
-                            }
-                        } catch (Throwable t) {
-                            LOG.warn("[区块追踪] 补 updatePlayerStatus 失败：{}", t.toString());
-                        }
+                        // 【B7 · 2026-10-22】这里原来**又**补了一次 ChunkMap.updatePlayerStatus 并单独打日志
+                        //   ⇒ 实机同玩家同坐标 1 秒内出现两条「已补 updatePlayerStatus(true)」（两套幂等集合各认一次）。
+                        //   现在补登记只有一处：上面 ChunkTrackingHeal.heal(sp)（自带 HEALED 幂等 + 失败降级直发）。
+                        //   本块只保留 ChunkMap.move（section 迁移），不再重复补登记、不再重复打日志。
                     }
                     if (sp.getY() >= 0.0D || sp.isSpectator() || sp.isPassenger() || sp.getAbilities().flying) {
                         continue;

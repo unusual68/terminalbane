@@ -1,5 +1,16 @@
 # Changelog
 
+## CR85m — 2026-10-22（实机回归修复：C8 / C11 / B7 / A1）
+
+> 依据 19:45–19:52 那局的三份日志（`运行取证/rz-20261022-1945/`）逐条核过再改的。
+
+- **C8 · 后台线程不再触发首次类加载（自伤）**：实机 `terminalbane-late-sweep-Worker` 触发 `flashfur/omnimobs/screen/EntityRemoverCheckbox` **首次**加载 ⇒ Forge `EventSubclassTransformer` 用 AppClassLoader 解析父类 `Checkbox` 失败（`Could not find parent…` + `An error occurred building event handler`），对手界面类加载被污染。现在 `TBAgent.tryLoad` 在 `terminalbane-*` 线程上**只查已加载类**（`findLoadedOnly`），查不到就返回 null（调用方按“还没出现”处理）。
+- **C11 · 自定义包闸按通道退避**：同一通道 10 秒内被拒 ≥20 次 ⇒ 该通道**静默 5 秒**（照样拒收，只记一次“进入静默”），台账/告警不再逐条刷。实测那局 66 秒 143 条同通道记录。摘要行加 `静默` 计数。
+- **B7 · 区块补登记单一来源**：`VoidPlatformGuard` 里原来**又**补了一次 `ChunkMap.updatePlayerStatus` 并单独打日志（两套幂等集合各认一次 ⇒ 同玩家同坐标 1 秒两条）。现在补登记只在 `ChunkTrackingHeal`（自带 HEALED 幂等 + 失败降级），`TRACKED` 整套删除；`VoidPlatformGuard` 只保留 `ChunkMap.move`。
+- **A1 · 客户端幽灵清除加冷却**：同一 UUID 连续清 8 次仍在 ⇒ 冷却 30 秒再试（服务端被对手拦住、不发移除包时不再忙等）。实测那局 6 分钟同一只幽灵被“已摘”到 180 次。
+
+验证：selfcheck 全绿；GameTest 20/20。
+
 ## CR85k — 2026-10-22（4.2 第一批：GameTest 16 → 20）
 
 新增 4 条 GameTest，全部在真服务端跑通（`All 20 required tests passed`）：

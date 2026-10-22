@@ -261,6 +261,14 @@ public final class EntityPurgeClient {
     private static long lastInCaseSweep327 = 0L;
     /** 累计清掉的幽灵实体数（日志看得到）。 */
     private static int ghostPurged = 0;
+    // ── 【A1 · 2026-10-22】同 UUID 反复清不掉时的**冷却**：实机 6 分钟里同一只幽灵被"已摘"到 180 次
+    //   （服务端被对手拦住、不发移除包 ⇒ 客户端一直看得见它 ⇒ 我们每轮再抹一次，纯烧 CPU）。
+    //   现在：同一 UUID 连续清 8 次仍出现 ⇒ 冷却 30 秒（这期间不再 DeepCleanup/抹除），到点再试。
+    private static final int GHOST_MAX_TRIES = 8;
+    private static final long GHOST_COOL_MS = 30_000L;
+    private static final java.util.Map<java.util.UUID, Long> GHOST_COOL =
+            new java.util.concurrent.ConcurrentHashMap<java.util.UUID, Long>();
+
     /** 【第32轮修210】每个 UUID 被清除的次数（识别“清了又回来/清不掉”的客户端残留）。 */
 /** 幽灵复活计数（【修413】套容器保护壳：防对手清零后无限复活）。 */
     private static final java.util.Map<java.util.UUID, Integer> GHOST_TRIES =
@@ -379,6 +387,19 @@ public final class EntityPurgeClient {
         }
         for (Entity en : ghosts) {
             try {
+                // 【A1】同 UUID 已连续清 GHOST_MAX_TRIES 次仍在 ⇒ 说明服务端被拦住（对手不发移除包）
+                //   ⇒ 冷却 GHOST_COOL_MS，期间不再清理（避免 180 次/6 分钟的忙等）。
+                if (en.getUUID() != null) {
+                    long nowA1 = System.currentTimeMillis();
+                    Long coolUntil = GHOST_COOL.get(en.getUUID());
+                    if (coolUntil != null) {
+                        if (nowA1 < coolUntil.longValue()) {
+                            continue;
+                        }
+                        GHOST_COOL.remove(en.getUUID());
+                        GHOST_TRIES.put(en.getUUID(), Integer.valueOf(0));
+                    }
+                }
                 DeepCleanup.onRemoved(en); // 【第32轮修96】顺手深度清理（共享静态名单 / 血条 / 补移除包）
                 StoragePurger.purge(level, en);
                 // 【第32轮修210】字段直写“已移除”（对手把 setRemoved 架空也能让它进入移除态）
@@ -398,6 +419,17 @@ public final class EntityPurgeClient {
                 ghostPurged++;
                 // 【第32轮修210】同 UUID 反复出现 = 没清干净 → 计数并落日志（专查“模型还在”）
                 int tries8 = GHOST_TRIES.merge(en.getUUID(), 1, Integer::sum);
+                // 【A1】到阈值 ⇒ 进冷却并只报一次（"清不掉"是服务端被拦住的事实，不是我方的失败循环）
+                if (tries8 == GHOST_MAX_TRIES) {
+                    try {
+                        GHOST_COOL.put(en.getUUID(), Long.valueOf(System.currentTimeMillis() + GHOST_COOL_MS));
+                        GuardEvents.reportThrottled("ghostcool:" + en.getUUID(),
+                                "客户端幽灵清除：同一 UUID 已清 " + tries8 + " 次仍在（服务端被拦/不发移除包）"
+                                        + " ⇒ 冷却 " + (GHOST_COOL_MS / 1000) + " 秒后再试");
+                    } catch (Throwable ignored) {
+                        SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
+                    }
+                }
                 if (ghostPurged <= 5 || ghostPurged % 20 == 0 || tries8 == 3 || tries8 % 10 == 0) {
                     GuardEvents.report("客户端幽灵清除：已摘掉 " + ghostPurged
                             + " 次（" + en.getType().getDescription().getString()

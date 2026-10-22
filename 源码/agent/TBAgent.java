@@ -2560,11 +2560,60 @@ public final class TBAgent {
      * （{@code net/minecraft/server/MinecraftServer}）⇒ 这里统一转成点号名。
      * 之前没转 ⇒ 主动反注入那 12 个类**一个都 load 不到**（功能静默空转）。
      */
+    /**
+     * 【C8 · 2026-10-22】**我方后台线程绝不触发首次类加载**。
+     *
+     * <p>实机证据（19:47:49）：{@code terminalbane-late-sweep-Worker} 触发了
+     * {@code flashfur/omnimobs/screen/EntityRemoverCheckbox} 的**首次**加载，Forge 的
+     * {@code EventSubclassTransformer} 用 AppClassLoader 解析父类 {@code Checkbox} 失败 ⇒
+     * 「Could not find parent net/minecraft/client/gui/components/Checkbox …」+「An error occurred building event handler」，
+     * 该类的加载/转换过程被污染（对手的界面类可能因此半残）。
+     *
+     * <p>对策：**后台线程只查"已加载的类"**（拿 Instrumentation 白名单，不触发加载）；
+     * 需要首次加载的路径交回游戏线程（正文明令：只有非 terminalbane-* 线程才允许 forName）。
+     */
+    private static boolean isOurBackgroundThread() {
+        try {
+            String n = Thread.currentThread().getName();
+            return n != null && n.startsWith("terminalbane-");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 只在**已加载**类里按名字找（绝不触发首次加载）。 */
+    private static Class<?> findLoadedOnly(String dot) {
+        try {
+            Instrumentation in = INST;
+            if (in == null || dot == null) {
+                return null;
+            }
+            Class<?>[] all = in.getAllLoadedClasses();
+            for (int i = 0; i < all.length; i++) {
+                Class<?> c = all[i];
+                if (c != null && dot.equals(c.getName())) {
+                    return c;
+                }
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:TBAgent");
+        }
+        return null;
+    }
+
     private static Class<?> tryLoad(String name) {
         if (name == null || name.length() == 0) {
             return null;
         }
         String dot = name.indexOf('/') >= 0 ? name.replace('/', '.') : name;
+        // 【C8】后台线程：只认已加载类。查不到就返回 null（调用方按"还没出现"处理），别把类加载拉到自己线程上。
+        if (isOurBackgroundThread()) {
+            Class<?> loaded = findLoadedOnly(dot);
+            if (loaded == null) {
+                AgentLog.count("silent:tryLoadDeferred");
+            }
+            return loaded;
+        }
         try {
             ClassLoader gl = GAME_LOADER; // 【第31轮修64】游戏类在这个 loader 里（ModLauncher 的子加载器）
             ClassLoader[] loaders = new ClassLoader[]{
