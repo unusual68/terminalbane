@@ -1,5 +1,17 @@
 # Changelog
 
+## CR85n — 2026-10-22（实机回归第二批：#1 渲染哑火 / #8 死键 / #6b mixin 自证 / #2 空窗计量 / #7 自attach / #3 时钟假跳 + D14 探针）
+
+- **#1 渲染器哑火两段式匹配**：实机自检 `在案=flashfur...Silverlight` vs `表内样例基类=net.minecraft.world.entity.Entity` ⇒ 只比类名永远 0 命中。新增 `matchKind()`：①具体类名；②基类被泛化成 Entity/Mob 时用「注册名末段 vs 类简名」归一化比对；日志分开报「类名N/注册名M」。
+- **#8 死键清理**：`save()` 落盘前摘掉 8 个确知死键（typeBanVanilla/allowDowngrade/sealVanilla/fix610Applied/codeDefense/immortalSlay/selfCheckSnap/lootImmortal），并留一行`已移除 N 个死键`；其它未知键照旧保留。
+- **#6b mixin 自证换口径**：不再用 `Class.forName` 数 mixin（应用后 Mixin 会把类标 invalid ⇒ 每局「0/46」假警报），改为 **AppliedMark 注入点自证** 为唯一口径；真的一个都没跑过才报警。
+- **#2 transformer 空窗可计量**：每次重挂记录「本次空窗 ms / 累计次数 / 累计 ms / 最长 ms」，失败时也报连续空窗时长。
+- **#7 自 attach 一次为限**：attach 能力是**进程级事实**，首次不可用即记 verdict 并停手（不再每局白试、白刷日志）。
+- **#3 墙钟假跳变**：检测口径从「墙钟增量 >60s」改成「墙钟增量 − nano 增量 >60s」——原来 tick 每 60 秒跑一次就必然触发一次假`前跳 60133ms`（实机一局几十条）。
+- **D14 探针**：新增 `HandRenderProbe` + `ItemInHandProbeMixin`（只计数、不 cancel），把 `ItemInHandRenderer.renderArmWithItem` 的进入/完成分开计数 ⇒ 能判定`手上空`卡在「没进方法 / 进了没走完 / 走完了但没画出来」三段中的哪一段；每 10 秒一条摘要。
+
+验证：selfcheck 全绿；mod 冒烟 147/147；GameTest 20/20。
+
 ## CR85m — 2026-10-22（实机回归修复：C8 / C11 / B7 / A1）
 
 > 依据 19:45–19:52 那局的三份日志（`运行取证/rz-20261022-1945/`）逐条核过再改的。

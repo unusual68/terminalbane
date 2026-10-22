@@ -18,9 +18,26 @@ import java.security.CodeSource;
  */
 public final class SelfAttach {
 
+    /** 【#7 · 2026-10-22】本进程是否已经试过（attach 能力是**进程级事实**，失败重试没有意义）。 */
+    private static volatile boolean TRIED;
+    /** 结论（成功/不可用原因）：只留一条，供自检行读。 */
+    private static volatile String VERDICT = null;
+
+    /** 自检行用：本进程的 attach 结论。 */
+    public static String verdict() {
+        return VERDICT == null ? "未尝试" : VERDICT;
+    }
+
     public static void install(AgentConfig cfg) {
+        // 【#7】只试一次：实机每局都会打一条「未执行/不可用：ClassNotFoundException VirtualMachine」
+        //   （Android/FCL 运行时没有 attach 提供者）。这是**环境事实**，不是每轮可恢复的错误 ⇒
+        //   第二次起直接返回，别再白试、别再白刷日志。
+        if (TRIED) {
+            return;
+        }
         try {
             if (cfg == null || !cfg.selfAttach) {
+                VERDICT = "关闭（selfAttach=false）";
                 return;
             }
             String pid = pid();
@@ -30,6 +47,7 @@ public final class SelfAttach {
             Object vm = vmC.getMethod("attach", String.class).invoke(null, pid);
             try {
                 vmC.getMethod("loadAgent", String.class).invoke(vm, jar);
+                VERDICT = "成功（再挂通道已打通）";
                 AgentLog.info("[修291 自attach] loadAgent 成功（再挂通道已打通）");
             } finally {
                 try {
@@ -38,7 +56,10 @@ public final class SelfAttach {
                 }
             }
         } catch (Throwable t) {
-            AgentLog.info("[修291 自attach] 未执行/不可用：" + t);
+            VERDICT = "不可用（本进程不再重试）：" + t;
+            AgentLog.info("[修291 自attach] 未执行/不可用：" + t + " ⇒ 本进程不再重试（attach 能力是进程级事实）");
+        } finally {
+            TRIED = true;
         }
     }
 

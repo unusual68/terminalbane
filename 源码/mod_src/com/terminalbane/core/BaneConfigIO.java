@@ -739,6 +739,17 @@ public static void save() {
         properties.setProperty("hitCounter", Boolean.toString(BaneConfig.hitCounter));
         properties.setProperty("critStrength", BaneConfig.critStrength.name());
         try {
+            // 【#8 · 2026-10-22】落盘前摘掉**确知死键**（实机 19:47:58：8 个键不属于任何字段 ⇒ 改了无效）。
+            //   只摘这一批；其它未知键照旧保留（修619 的"不丢用户数据"不变）。
+            try {
+                int dropped = dropDeadKeys(properties);
+                if (dropped > 0) {
+                    org.slf4j.LoggerFactory.getLogger("TerminalBane").info(
+                            "[TerminalBane] [配置清理] 已从配置里移除 {} 个死键（改它们无效；清单见 docs/70）", dropped);
+                }
+            } catch (Throwable ignored) {
+                /* 允许：清理失败不影响保存 */
+            }
             File file = BaneConfig.file();
             if (file == null) {
                 return;
@@ -786,6 +797,34 @@ public static void save() {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * 【#8】已知死键：文件里有、代码里**没有对应字段**（旧版遗留 / 已合并 / 隐藏）。
+     * 清掉它们，用户才不会"以为在调参"；清单与 docs/70-键的合并与隐藏清单.md 对齐。
+     * <p>边界：**只删这一批**；其它未知键保持原样（不吃掉未来版本的键）。
+     */
+    private static final String[] DEAD_KEYS = {
+            "typeBanVanilla",   // → typeAutoBan（修622 改名）
+            "allowDowngrade",   // 旧降级闸
+            "sealVanilla",      // → vanillaHostSeal
+            "fix610Applied",    // 内部状态（不该出现在配置里）
+            "codeDefense",      // → bytecodeGuardEnabled
+            "immortalSlay",     // → killFinish 系列
+            "selfCheckSnap",    // 内部状态（快照）
+            "lootImmortal",     // → killFinish 掉落策略
+    };
+
+    /** @return 实际摘掉的键数 */
+    private static int dropDeadKeys(Properties properties) {
+        int n = 0;
+        for (String k : DEAD_KEYS) {
+            if (properties.getProperty(k) != null) {
+                properties.remove(k);
+                n++;
+            }
+        }
+        return n;
     }
 
 static boolean readBool(Properties properties, String key, boolean fallback) {

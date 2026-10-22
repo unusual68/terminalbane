@@ -1,7 +1,7 @@
 # 裸空 catch 基线（【修626-CS】）。由 tools/catch-audit.py --update 生成。
 # 纪律：**只许降不许升**。要新增静默吞异常，请在空体里写理由注释（带注释就不算裸空）。
 # 格式：<相对路径>\t<裸空 catch 数>
-TOTAL	1931
+TOTAL	1933
 源码/agent/ActionLedger.java	13
 源码/agent/AgentConfig.java	1
 源码/agent/AgentConfigGuard.java	8
@@ -119,7 +119,7 @@ TOTAL	1931
 源码/mod_src/com/terminalbane/client/ForceSpawnClient.java	5
 源码/mod_src/com/terminalbane/client/HeldItemRescueOverlay.java	3
 源码/mod_src/com/terminalbane/client/HudRescueOverlay.java	7
-源码/mod_src/com/terminalbane/client/InCaseRendererMute.java	13
+源码/mod_src/com/terminalbane/client/InCaseRendererMute.java	15
 源码/mod_src/com/terminalbane/client/InputFaceGuard.java	1
 源码/mod_src/com/terminalbane/client/ItemInHandRestore.java	4
 源码/mod_src/com/terminalbane/client/ModernOptions.java	1

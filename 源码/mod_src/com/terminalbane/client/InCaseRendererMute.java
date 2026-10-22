@@ -101,6 +101,8 @@ public final class InCaseRendererMute {
                 return;
             }
             int hits = 0;
+            int hitsByClass = 0;
+            int hitsByName = 0;
             int swapped = 0;
             for (Object key : new java.util.ArrayList<Object>(map.keySet())) {
                 try {
@@ -109,8 +111,19 @@ public final class InCaseRendererMute {
                     }
                     EntityType<?> type = (EntityType<?>) key;
                     String cn = baseClassName(type);
-                    if (cn == null || !inCase.contains(cn)) {
+                    // 【修303b · 2026-10-22】**两段式匹配**（实机 19:48:44 自检：在案=flashfur...Silverlight，
+                    //   表内样例基类=net.minecraft.world.entity.Entity ⇒ 直接比类名永远 0 命中）。
+                    //   ① 直接比具体类名（原逻辑，通用注册的类型走这里）；
+                    //   ② 基类被"泛化"成 Entity/Mob/LivingEntity 时，改用**注册名末段 vs 类简名**归一化比对
+                    //      （omnimobs:silverlight ↔ Silverlight），并在自检里分开计数，避免"改好了也看不出来"。
+                    int how = matchKind(cn, type, inCase);
+                    if (how == 0) {
                         continue;
+                    }
+                    if (how == 2) {
+                        hitsByName++;
+                    } else {
+                        hitsByClass++;
                     }
                     hits++;
                     Object cur = map.get(key);
@@ -135,7 +148,8 @@ public final class InCaseRendererMute {
             }
             if (swapped > 0 || muted <= 3 || muted % 20 == 0) {
                 GuardEvents.reportThrottled("rendermute:" + hits,
-                        "【修303 渲染器哑火】在案类型命中 " + hits + " 个 ⇒ 已换成空渲染器 " + swapped
+                        "【修303 渲染器哑火】在案类型命中 " + hits + " 个（类名" + hitsByClass
+                                + "/注册名" + hitsByName + "）⇒ 已换成空渲染器 " + swapped
                                 + " 个（累计 " + muted + " 次；模型不再绘制，出案后自动还原）");
             }
             // 【车45ET · 修610】★自检（60 秒一条）★：把"为什么命中 0"摊开——
@@ -161,7 +175,9 @@ public final class InCaseRendererMute {
                     GuardEvents.reportThrottled("rendermute610selfcheck",
                             "【修610 渲染哑火自检】表 " + map.size() + " 项（EntityType 键 " + typeKeys + " 个）｜在案 "
                                     + inCase.size() + " 个（样例=" + inCaseSample + "）｜命中 " + hits
-                                    + " / 换 " + swapped + "｜表内样例类=" + keySample + "｜非EntityType键样例=" + notTypeKey);
+                                    + "（类名" + hitsByClass + "/注册名" + hitsByName + "）"
+                                    + " / 换 " + swapped + "｜表内样例类=" + keySample
+                                    + "｜非EntityType键样例=" + notTypeKey);
                 }
             } catch (Throwable ignored) {
             }
@@ -276,6 +292,68 @@ public final class InCaseRendererMute {
     }
 
     /** EntityType 的实体类名（用于与在案类型名比对）。 */
+    /**
+     * 【修303b】匹配方式：0=不命中 / 1=具体类名 / 2=注册名末段 vs 类简名（泛化基类兜底）。
+     *
+     * <p>为什么需要第 2 段：很多模组用 {@code EntityType.Builder.of(...)} 但把实体类藏在泛型里，
+     * {@code getBaseClass()} 返回 {@code Entity}/{@code Mob} ⇒ 只比类名永远不命中（实机 0/4 就是这样）。
+     * 第 2 段只在基类确实被泛化时启用，且要求**末段与简名归一化后完全相等**，
+     * 不会像 {@code isAssignableFrom} 那样把整张 144 项的表都算命中。
+     */
+    private static int matchKind(String baseName, EntityType<?> type, Set<String> inCase) {
+        try {
+            if (baseName != null && inCase.contains(baseName)) {
+                return 1;
+            }
+            String base = baseName == null ? "" : baseName;
+            boolean generic = "net.minecraft.world.entity.Entity".equals(base)
+                    || "net.minecraft.world.entity.LivingEntity".equals(base)
+                    || "net.minecraft.world.entity.Mob".equals(base)
+                    || base.isEmpty();
+            if (!generic) {
+                return 0;
+            }
+            String idPath = null;
+            try {
+                net.minecraft.resources.ResourceLocation rl =
+                        net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
+                idPath = rl == null ? null : rl.getPath();
+            } catch (Throwable ignored) {
+            }
+            if (idPath == null || idPath.isEmpty()) {
+                return 0;
+            }
+            String idNorm = normalize(idPath);
+            for (String cn : inCase) {
+                if (cn == null || cn.isEmpty()) {
+                    continue;
+                }
+                String simple = cn.substring(cn.lastIndexOf('.') + 1);
+                if (idNorm.equals(normalize(simple))) {
+                    return 2;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    /** 归一化：小写 + 去下划线/连字符/空格（omni_flashfur ↔ OmniFlashfur 视为同一）。 */
+    private static String normalize(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '_' || c == '-' || c == ' ') {
+                continue;
+            }
+            sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString();
+    }
+
     private static String baseClassName(EntityType<?> type) {
         try {
             Class<?> c = type.getBaseClass();

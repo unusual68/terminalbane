@@ -1208,14 +1208,35 @@ public final class TBAgent {
                                                 + (healed ? "（已用 jar 原字节顶回自身字节）"
                                                 : "（自身字节自证未发现差异）")
                                                 + " → 尝试重新注册");
+                                if (HB_MISS_SINCE == 0L) {
+                                    HB_MISS_SINCE = TrustedClock.monoMillis();
+                                }
                                 try {
                                     in.addTransformer(proxyRef(), true);
-                                    // 【修333-W1】补回成功要留证（红队演练要求：空窗必须可观测）
+                                    // 【#2 · 2026-10-22】空窗必须**可计量**：记起止、累计次数与最长一次。
+                                    long w = 0L;
+                                    if (HB_MISS_SINCE > 0L) {
+                                        w = Math.max(0L, TrustedClock.monoMillis() - HB_MISS_SINCE);
+                                        HB_MISS_SINCE = 0L;
+                                        HB_WINDOWS.incrementAndGet();
+                                        HB_WINDOW_TOTAL_MS.addAndGet(w);
+                                        long mx = HB_WINDOW_MAX_MS.get();
+                                        if (w > mx) {
+                                            HB_WINDOW_MAX_MS.compareAndSet(mx, w);
+                                        }
+                                    }
                                     AgentLog.throttled("hb-rereg",
-                                            "[修333-W1] 我方 transformer 已重新注册，空窗已补回");
+                                            "[修333-W1] 我方 transformer 已重新注册，空窗已补回"
+                                                    + "（本次 " + w + "ms；累计 " + HB_WINDOWS.get()
+                                                    + " 次/共 " + HB_WINDOW_TOTAL_MS.get() + "ms/最长 "
+                                                    + HB_WINDOW_MAX_MS.get() + "ms）");
                                 } catch (Throwable rt333) {
                                     // 原来这里是静默吞异常 ⇒ 「补不回来」这件事没人知道
-                                    AgentLog.warn("[修333-W1] 重新注册失败：" + rt333 + " ⇒ 下一轮心跳继续重试");
+                                    long stuck = HB_MISS_SINCE == 0L ? 0L
+                                            : Math.max(0L, TrustedClock.monoMillis() - HB_MISS_SINCE);
+                                    AgentLog.warn("[修333-W1] 重新注册失败：" + rt333
+                                            + " ⇒ 下一轮心跳继续重试（已连续空窗 " + stuck + "ms，累计 "
+                                            + HB_WINDOWS.get() + " 次）");
                                 }
                             } else {
                                 AgentLog.warn("[心跳] 检测到 transformer 重复注册（delta=" + delta + "）→ 去重");
@@ -2600,6 +2621,14 @@ public final class TBAgent {
         }
         return null;
     }
+
+    // ── 【#2 · 2026-10-22】transformer 空窗计量（每次心跳发现"我方 transformer 不在/不响应" ⇒ 记一次窗口）
+    private static volatile long HB_MISS_SINCE = 0L;
+    static final java.util.concurrent.atomic.AtomicLong HB_WINDOWS = new java.util.concurrent.atomic.AtomicLong();
+    static final java.util.concurrent.atomic.AtomicLong HB_WINDOW_TOTAL_MS =
+            new java.util.concurrent.atomic.AtomicLong();
+    static final java.util.concurrent.atomic.AtomicLong HB_WINDOW_MAX_MS =
+            new java.util.concurrent.atomic.AtomicLong();
 
     private static Class<?> tryLoad(String name) {
         if (name == null || name.length() == 0) {

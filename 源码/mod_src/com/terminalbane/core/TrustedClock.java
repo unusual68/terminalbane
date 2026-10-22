@@ -82,11 +82,16 @@ public final class TrustedClock {
             long dw = wall - lastWallMs;
             long dn = nanoMs - lastNanoMs;
             if (lastWallMs != 0L) {
-                // ① 墙钟单调性：倒退 >2s 或前跳 >60s
-                if (dw < -2000L) {
-                    note("墙钟倒退 " + (-dw) + "ms（疑 System.currentTimeMillis 被改）");
-                } else if (dw > 60000L) {
-                    note("墙钟前跳 " + dw + "ms（疑时间源被拨快）");
+                // ① 墙钟单调性：**比的是“墙钟增量 vs nanoTime 增量”的差**，不是裸的墙钟增量。
+                //    【#3 · 2026-10-22】实机每 60 秒一条「墙钟前跳 60133ms」就是这么来的：tick() 本身
+                //    每 60 秒才跑一次（GuardPulse/StealthMode 窗口），dw≈60000 是**正常的 60 秒流逝**，
+                //    却被裸阈值 dw>60s 判成“被拨快” ⇒ 一局刷几十条假跳变，真跳变反而被埋。
+                long skew = dw - dn;
+                if (skew < -2000L) {
+                    note("墙钟倒退 " + (-skew) + "ms（墙钟 " + dw + " vs nano " + dn
+                            + "；疑 System.currentTimeMillis 被改）");
+                } else if (skew > 60000L) {
+                    note("墙钟前跳 " + skew + "ms（墙钟 " + dw + " vs nano " + dn + "；疑时间源被拨快）");
                 }
                 // ② 双源交叉：两源差值突变 >1s（只改一侧必被抓）
                 long drift = Math.abs(dw - dn);

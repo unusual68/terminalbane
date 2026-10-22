@@ -68,6 +68,7 @@
     "PacketGuardMixin",
     "ParticleFreezeMixin",
     "ParticleGuardMixin",
-    "PosTraceMixin"
+    "PosTraceMixin",
+    "ItemInHandProbeMixin"
   ]
 }

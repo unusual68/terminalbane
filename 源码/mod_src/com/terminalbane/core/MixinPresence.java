@@ -74,29 +74,15 @@ public final class MixinPresence {
             DECLARED.set(all.size());
             int loaded = 0;
             int skipped = 0;   // 【接手轮 · 2026-10-15】被裁决有意跳过（类别开关/安全模式）⇒ 不参与判定
-            List<String> missing = new ArrayList<String>();
-            ClassLoader cl = MixinPresence.class.getClassLoader();
-            String firstErr = "";
+            // 【#6b · 2026-10-22】**不再用"类加载"当口径**：mixin 类一旦被应用，Mixin 会把它标记成
+            //   "is invalid"，再用 Class.forName 数它必然全失败 ⇒ 每局都打「0/46（KickGuardMixin is invalid）」
+            //   这种吓人但无意义的读数（同一局 [APPLIED] 明明已自证 48 个注入器在跑）。
+            //   现在口径 = **AppliedMark（注入点真的执行过）**；类加载只数"被裁决跳过"的项。
             for (int i = 0; i < all.size(); i++) {
                 String n = all.get(i);
                 String fqcn = (pkg == null || pkg.isEmpty()) ? n : pkg + "." + n;
-                // 【接手轮 · 2026-10-15】★先问裁决★：被类别开关/安全模式有意跳过的 mixin **本来就不会被注入**，
-                //   拿"类加载口径"去数它必然少一个 —— 实测实机就出现过「0/55（首因 NoClassDefFoundError:
-                //   KickGuardMixin is invalid）」这种**吓人但无意义**的读数（同一局 [APPLIED] 已自证在跑）。
-                //   有意跳过 ≠ 被剥：单列、从分母里扣掉，只有"该挂却没挂"才报警。
                 if (MixinPolicy.wasSkipped(fqcn)) {
                     skipped++;
-                    continue;
-                }
-                // 【车45EE ·修595】多口径类加载（self CL → 线程 context CL → 调用方 CL）
-                Throwable err = tryLoad(fqcn, cl);
-                if (err == null) {
-                    loaded++;
-                } else {
-                    missing.add(n);
-                    if (firstErr.isEmpty()) {
-                        firstErr = err.getClass().getSimpleName() + ": " + err.getMessage();
-                    }
                 }
             }
             LAST.set(loaded);
@@ -106,24 +92,21 @@ public final class MixinPresence {
             int best = (int) BEST.get();
             int expected = all.size() - skipped;    // 【接手轮】有意跳过的从分母里扣掉
             int applied = AppliedMark.firedCount(); // 【车45EE ·修595】以 [APPLIED] 自证作交叉判据
-            if (best < expected) {
+            if (applied < expected) {
                 if (applied > 0 || loaded > 0) {
                     // 口径差异（本环境已知：类加载探针读不到）⇒ 只提示一次，不再按“疑似被剥”报警
                     if (!reportedDiag) {
                         reportedDiag = true;
                         org.slf4j.LoggerFactory.getLogger("TerminalBane").info(
-                                "[TerminalBane] 【修460 mixin自证】类加载口径 {}/{}"
-                                        + "（另 {} 项被裁决有意跳过，不参与判定；首因：{}）；"
-                                        + "[APPLIED] 已自证 {} 个注入器 ⇒ 以自检为准，此项降为提示级",
-                                loaded, expected, skipped, firstErr, applied);
+                                "[TerminalBane] 【修460 mixin自证】[APPLIED] 自证 {}/{} 个注入器已执行"
+                                        + "（另 {} 项被裁决有意跳过；其余=场景未触发，不是故障）",
+                                applied, expected, skipped);
                     }
                 } else {
-                    String head = missing.size() > 8 ? missing.subList(0, 8).toString() + "…" : missing.toString();
                     org.slf4j.LoggerFactory.getLogger("TerminalBane").warn(
                             "[TerminalBane] 【修460 mixin自证】声明 {} 个 mixin（其中 {} 项被裁决有意跳过），"
-                                    + "应加载 {} 个、实际加载 {} 个（最好值 {}）⇒ 未加载：{}"
-                                    + "（若一直是这个差集，疑被 mixinstrip / mixin 配置被剥）",
-                            all.size(), skipped, expected, loaded, best, head);
+                                    + "但 [APPLIED] 一个都没自证过 ⇒ **真可疑**（疑 mixinstrip / 配置被剥 / 全部被裁决）",
+                            all.size(), skipped);
                 }
             }
         } catch (Throwable ignored) {

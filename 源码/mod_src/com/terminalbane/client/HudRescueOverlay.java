@@ -175,6 +175,12 @@ public final class HudRescueOverlay {
             HAND_PROBES.incrementAndGet();
             String cur = (st == null || st.isEmpty()) ? "空"
                     : BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            // 【D14】分段计数摘要（每 10 秒最多一条；只有真进过 ItemInHandRenderer 才有内容）
+            try {
+                HandRenderProbe.reportIfDue(System.currentTimeMillis());
+            } catch (Throwable ignored) {
+                // 允许：诊断失败不影响渲染
+            }
             if (!cur.equals(lastHandProbe)) {
                 lastHandProbe = cur;
                 GuardEvents.reportThrottled("hand:probe",

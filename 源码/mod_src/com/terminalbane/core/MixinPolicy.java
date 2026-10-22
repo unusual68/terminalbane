@@ -65,7 +65,8 @@ public final class MixinPolicy {
                 // ↓ 2026-10-11 逐个读源后补：只记账/只上报（含明确写着"只审计"的出包闸）
                 "EffectTraceMixin", "ConnectionSendTraceMixin", "DamageTraceMixin", "CommandTraceMixin",
                 "PosTraceMixin", "ArchiveWriterTraceMixin", "ArchiveWriterTracePdsMixin",
-                "MouseInputTraceMixin", "ClientOutboundGateMixin"}) {
+                // 【D14 · 2026-10-22】手持渲染分段探针：只计数、不 cancel/setReturnValue ⇒ 观测类
+                "MouseInputTraceMixin", "ClientOutboundGateMixin", "ItemInHandProbeMixin"}) {
             CATEGORY.put(s, OBSERVE);
         }
         // ── 核心：我方自身机制/稳定性护栏（不受三类开关影响，只有安全模式能整体跳过） ──
