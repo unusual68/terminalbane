@@ -1,12 +1,11 @@
 # Changelog
 
-## CR85b — 2026-10-22（剑外观 / 砧板右键）
+## CR85b — 2026-10-22（剑改 2D / 寰宇外观）
 
-- **星尘皮肤接进真实模型**：`starSwordSkin` 以前只影响未使用的 3D OBJ（`BaneBladeRender`），而实际物品走 `terminalbane:bane_cosmic`；现在 `BaneCosmicLoader` 新增 `star` 层，开时**替代**紫色 base，直接显示绿黑星尘。
-- 新增 `bane_sword_star.png`（128×1024 / 8 帧动画，和原版剑同轮廓），配套 `.mcmeta`。
-- **砧板之剑右键复刻**（反编译 `EndlessChaos.ManaitaSwordGod#m_7203_`）：右键清掉整个维度的非玩家实体 + 80 道视觉闪电 + 150 格吸物品；新增 `SwordPurge`，带 50ms 时间预算，跳过玩家/自家实体/掉落物/经验球。
-- 新增 `swordManaitaRightClick` / `swordManaitaBolts` / `swordManaitaBudgetMs` / `swordManaitaAttractRange`，研究档自动关。
-- **结论**：`bladeObjModel` 在当前模型下是死开关（TEISR 从未被调用）；3D OBJ 路径保留但不再是主渲染。
+- **剑改 2D**：物品模型改为 `item/handheld` + `terminalbane:bane_cosmic`，直接使用「寰宇支配之剑」同款 16×144 动画底图 + 16×144 mask（`bane_sword_2d*.png`），cosmic 星图只画在 mask 轮廓内。
+- **3D OBJ 整体停用**：`BaneSwordClientExtensions.getCustomRenderer()` 恒返回 null；`bladeObjModel` 即使为 true 也不再挂 TEISR。
+- **右键只保留手持动作**：复刻砧板之剑的 `UseAnim.BLOCK` + `startUsingItem`，不再附带全维度清场/闪电/吸物品（`SwordPurge` 已移除）；原有蓄力/时序删去/松开处决逻辑照旧。
+- 资产来源：EndlessChaos 的 `infinity_sword.png` / `infinity_sword_layer.png` / `endless_chaos_sword_mask.png`，重命名为 `bane_sword_2d*`，仅本地研究使用。
 
 ## CR85 — 2026-10-22（取长补短：HMB 四点）
 

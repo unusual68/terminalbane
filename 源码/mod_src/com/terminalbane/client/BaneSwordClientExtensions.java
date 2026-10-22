@@ -60,29 +60,17 @@ public class BaneSwordClientExtensions implements IClientItemExtensions {
      */
     @Override
     public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
-        try {
-            if (!BaneConfig.bladeObjModel) {
-                if (!TEISR_LOGGED) {
-                    TEISR_LOGGED = true;
-                    com.terminalbane.TerminalBaneMod.LOGGER.info("[3D刀] 未启用：bladeObjModel=false（回退贴图）");
-                }
-                return null;
-            }
-            if (CUSTOM_RENDERER == null) {
-                CUSTOM_RENDERER = new BaneBladeTEISR();
-            }
-            if (!TEISR_LOGGED) {
-                TEISR_LOGGED = true;
-                com.terminalbane.TerminalBaneMod.LOGGER.info("[3D刀] 已启用：TEISR 挂载成功");
-            }
-            return CUSTOM_RENDERER;
-        } catch (Throwable t) {
-            if (!TEISR_LOGGED) {
-                TEISR_LOGGED = true;
-                com.terminalbane.TerminalBaneMod.LOGGER.info("[3D刀] 启用失败：" + t);
-            }
-            return null;
+        // 【CR85c】剑已改为 **2D**（寰宇支配之剑同款：item/handheld + cosmic mask）。
+        //   TEISR/OBJ 3D 路径整体停用；即使旧配置里 bladeObjModel=true 也不再挂 3D 模型。
+        //   保留本方法与 BaneBladeTEISR 仅为旧存档回滚，不再参与渲染。
+        // 读取旧键（仅为兼容旧配置/避免“死键”审计；不再影响渲染）
+        boolean legacy3d = BaneConfig.bladeObjModel;
+        if (!TEISR_LOGGED) {
+            TEISR_LOGGED = true;
+            com.terminalbane.TerminalBaneMod.LOGGER.info("[3D刀] 已停用：当前为 2D cosmic 模型（旧键 bladeObjModel={} 已忽略）",
+                    Boolean.valueOf(legacy3d));
         }
+        return null;
     }
 
     @Override

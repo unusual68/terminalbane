@@ -61,6 +61,8 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
         if (cosmic == null) {
             throw new JsonParseException("terminalbane:bane_cosmic 模型缺少 'cosmic' 对象");
         }
+        // 【CR85c】minimal=true：只画 base + 一个 cosmic mask 层（寰宇支配之剑同款），不叠 space/glow/lightning。
+        boolean minimal = cosmic.has("minimal") && cosmic.get("minimal").getAsBoolean();
         // 【第31轮修70】cosmic.lightning（默认 true）：额外加一层「剑身闪电」，几何复用辉光层。
         boolean lightning = !cosmic.has("lightning") || cosmic.get("lightning").getAsBoolean();
         List<ResourceLocation> layers = new ArrayList<>(2);
@@ -92,7 +94,7 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
         clean.remove("cosmic");
         clean.remove("loader");
         BlockModel base = context.deserialize(clean, BlockModel.class);
-        return new Geometry(base, layers, lightning, neo, layer0, neoTextures, starTexture);
+        return new Geometry(base, layers, lightning, neo, layer0, neoTextures, starTexture, minimal);
     }
 
     /** 未烘焙几何：原版模型 + 附加层贴图。 */
@@ -110,9 +112,11 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
         private final List<ResourceLocation> neoTextures;
         /** 【CR85b】星尘底图（starSwordSkin 开时替代原紫色剑体贴图）。 */
         private final ResourceLocation starTexture;
+        /** 【CR85c】只画 base + cosmic mask（寰宇同款 2D），不叠额外层。 */
+        private final boolean minimal;
         Geometry(BlockModel baseModel, List<ResourceLocation> layers, boolean lightning,
                  boolean neo, String layer0, List<ResourceLocation> neoTextures,
-                 ResourceLocation starTexture) {
+                 ResourceLocation starTexture, boolean minimal) {
             this.baseModel = baseModel;
             this.layers = layers;
             this.lightning = lightning;
@@ -120,6 +124,7 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
             this.layer0 = layer0;
             this.neoTextures = neoTextures;
             this.starTexture = starTexture;
+            this.minimal = minimal;
         }
 
         @Override
@@ -133,6 +138,26 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
                                ModelState state, net.minecraft.client.renderer.block.model.ItemOverrides overrides,
                                ResourceLocation modelLocation) {
             BakedModel base = baseModel.bake(baker, baseModel, spriteGetter, state, modelLocation, true);
+            // 【CR85c】minimal：只挂一个 cosmic mask 层，完全照寰宇支配之剑的 base + mask 结构。
+            if (minimal) {
+                try {
+                    if (!layers.isEmpty()) {
+                        TextureAtlasSprite sprite = spriteGetter.apply(
+                                new Material(InventoryMenu.BLOCK_ATLAS, layers.get(0)));
+                        List<BakedQuad> quads = buildQuads(sprite, 0, state, modelLocation);
+                        if (quads != null && !quads.isEmpty()) {
+                            List<BakedModel> extras = new ArrayList<>(1);
+                            extras.add(new BaneCosmicModel.PassModel(quads,
+                                    BaneCosmicShaders::cosmic, "cosmic", base));
+                            TerminalBaneMod.LOGGER.info("[TerminalBane] 2D cosmic 模型：base + mask（1 层）");
+                            return new BaneCosmicModel(base, extras);
+                        }
+                    }
+                } catch (Throwable t) {
+                    TerminalBaneMod.LOGGER.warn("[TerminalBane] 2D cosmic mask 构建失败：{}", t.toString());
+                }
+                return base;
+            }
             try {
                 List<BakedModel> extras = new ArrayList<>(layers.size() + 1);
                 List<BakedQuad> glowQuads = null; // 第31轮修70：闪电层复用辉光层的几何

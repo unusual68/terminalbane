@@ -963,21 +963,6 @@ public final class BanePages {
         host.add(new BooleanOption("右键实体·处决入口",
                 "【CR85】右键点生物也走处决链（HMB 的“任何交互都是入口”）；关掉右键只走原版交互。默认开。",
                 () -> BaneConfig.swordInteractKill, v -> BaneConfig.swordInteractKill = v));
-        host.add(new BooleanOption("砧板之剑·右键清场",
-                "【CR85b】右键清掉整个维度的非玩家实体 + 80 道闪电 + 吸物品（复刻 EndlessChaos 砧板之剑）。默认开；研究档自动关。",
-                () -> BaneConfig.swordManaitaRightClick, v -> BaneConfig.swordManaitaRightClick = v));
-        host.add(new DoubleSliderOption("砧板右键·闪电数",
-                "每次右键召唤的视觉闪电数量（原版 80；上限 200）。",
-                () -> (double) BaneConfig.swordManaitaBolts,
-                v -> BaneConfig.swordManaitaBolts = (int) Math.round(v), 0.0D, 200.0D, 10.0D, true));
-        host.add(new DoubleSliderOption("砧板右键·时间预算（ms）",
-                "单次右键最多花多少毫秒清目标；到点收手，剩余目标留给下一次（默认 50）。",
-                () -> (double) BaneConfig.swordManaitaBudgetMs,
-                v -> BaneConfig.swordManaitaBudgetMs = (int) Math.round(v), 10.0D, 200.0D, 10.0D, true));
-        host.add(new DoubleSliderOption("砧板右键·吸物品半径",
-                "把多少格内的掉落物吸到脚下（原版 150）。",
-                () -> BaneConfig.swordManaitaAttractRange,
-                v -> BaneConfig.swordManaitaAttractRange = v, 16.0D, 256.0D, 8.0D, true));
         host.add(new BooleanOption("收尾·硬移除（包/离开事件）",
                 "【CR85】收尾时补移除包 + EntityLeaveLevelEvent + 假玩家血量/经验包（HMB 的收尾冗余）。默认开。",
                 () -> BaneConfig.killFinishHard, v -> BaneConfig.killFinishHard = v));
@@ -1165,14 +1150,11 @@ public final class BanePages {
                 () -> AgentBridge.getBool("defineGuard", true), v -> AgentBridge.setBool("defineGuard", v)));
     }
     // ------------------------------------------------------------------ 页 38：视觉II（第32轮修171）
-    /** 【第32轮修171/183】视觉 II：刀模型（永爱3D ↔ 经典贴图）/ 蓄力举剑 / 被击弹刀。 */
+    /** 【CR85c】视觉 II：2D 寰宇模型固定 / 蓄力举剑 / 被击弹刀。 */
     public static void buildVisual2Page(BaneConfigScreen host) {
-        host.add(new CategoryOption("视觉II · 刀的三颗开关"));
+        host.add(new CategoryOption("视觉II · 2D 模型与姿态"));
         host.add(new CategoryOption("模型与姿态"));
-        host.add(new BooleanOption("永爱3D刀模型（关 = 经典贴图剑）",
-                "【第32轮修144/171】开 = 真·永爱之刃 3D 模型（stredgeuniverse.obj，TEISR 渲染）；"
-                        + "关 = 回到经典贴图动画剑。§7当前默认：关。",
-                () -> BaneConfig.bladeObjModel, v -> BaneConfig.bladeObjModel = v));
+        host.add(new LabelOption("§7剑模型：§f2D 手持 + 寰宇同款 cosmic mask（3D OBJ 已停用）"));
         host.add(new BooleanOption("蓄力举剑（按住右键把剑举到面前）",
                 "【第32轮修115/171/183】开 = 按住右键时出现“防砍 / 格挡”举剑姿态；"
                         + "关 = 无姿态（§7格挡机制本身保留§7：仍会挡下伤害、停住攻击者）。当前默认：开。",
@@ -1749,11 +1731,8 @@ public final class BanePages {
         host.add(new BooleanOption("华丽界面", "深色终端风：纯色面板 + 青蓝描边 + 拨动开关 + 剑的自定义提示卡",
                 () -> BaneConfig.fancyUi, v -> BaneConfig.fancyUi = v));
         host.add(new CategoryOption("剑与画面表现"));
-        host.add(new BooleanOption("剑的华丽渲染", "128× 高清动画贴图 + 辉光层 + 程序化星空层（附加混合）。关掉就只看原版平面渲染",
+        host.add(new BooleanOption("剑的华丽渲染", "2D 寰宇同款：16×144 动画底图 + cosmic mask 星空层（附加混合）。关掉就只看原版平面渲染",
                 () -> BaneConfig.fancySword, v -> BaneConfig.fancySword = v));
-        host.add(new BooleanOption("星空剑皮肤",
-                "用星空物品的绿黑星尘色板生成 3D 剑体贴图（stredgeuniverse_star.png）；关掉回原蓝色剑体",
-                () -> BaneConfig.starSwordSkin, v -> BaneConfig.starSwordSkin = v));
         host.add(new BooleanOption("剑身闪电层",
                 "§7仿 ArcaneVortex 的剑闪电：贴图只当**剑身 mask**，电弧（主干+分叉+涌动）由 §b自研 core shader bane_lightning §7程序化算出来"
                         + "§7——青白核心→蓝紫外缘、每秒 8 次重新抖动，附加混合真发光。§8不吃新贴图、手机零成本【第31轮修70】",
