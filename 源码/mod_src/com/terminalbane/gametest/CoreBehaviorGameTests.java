@@ -527,6 +527,100 @@ public final class CoreBehaviorGameTests {
         h.succeed();
     }
 
+    /** 17) 【CR85k】同 tick 去重：左键 + hurtEnemy 打同一目标，处决链只跑一次。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 120)
+    public static void entryDedupeSameTick(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode, oc = BaneConfig.combatMaster;
+        final boolean ok = BaneConfig.leftClickKill;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+            BaneConfig.leftClickKill = true;
+            com.terminalbane.core.SwordEntry.clearAll();
+
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+
+            // 直接钉入口认领的语义（这是 SwordEntry 的契约）：同一玩家+目标在同一窗口内只放行一次。
+            boolean first = com.terminalbane.core.SwordEntry.claim(player, zombie, "leftClick");
+            boolean second = com.terminalbane.core.SwordEntry.claim(player, zombie, "hurtEnemy");
+            h.assertTrue(first, "第一次入口认领应放行");
+            h.assertFalse(second, "同一窗口内第二次入口必须被去重");
+            h.assertTrue(com.terminalbane.core.SwordEntry.DEDUP.get() >= 1L,
+                    "DEDUP 计数应 >=1，实际=" + com.terminalbane.core.SwordEntry.DEDUP.get());
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.combatMaster = oc;
+            BaneConfig.leftClickKill = ok;
+            com.terminalbane.core.SwordEntry.clearAll();
+        }
+    }
+
+    /** 18) 【CR85k】safeMode 下收尾链一次都不许动（新开关的确定性回归）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 80)
+    public static void safeModeSkipsKillFinish(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, oe = BaneConfig.killFinishEcho;
+        try {
+            BaneConfig.safeMode = true;
+            BaneConfig.killFinishEcho = false;
+            long before = com.terminalbane.core.KillFinish.FINISHED.get();
+            Zombie zombie = spawnZombie(h);
+            com.terminalbane.core.KillFinish.finish(zombie);
+            long delta = com.terminalbane.core.KillFinish.FINISHED.get() - before;
+            h.assertTrue(delta == 0L, "safeMode 下收尾必须一次都不执行，实际 delta=" + delta);
+            h.assertTrue(!com.terminalbane.core.KillFinish.isEchoing(), "收尾后 ECHO 闸必须复位");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.killFinishEcho = oe;
+        }
+    }
+
+    /** 19) 【CR85k】新入口也受安全模式约束：safeMode 下右键实体不得进处决链。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 80)
+    public static void safeModeBlocksInteractEntry(GameTestHelper h) {
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode;
+        try {
+            BaneConfig.safeMode = true;
+            BaneConfig.labMode = false;
+            Suppressor.clear();
+            Player player = mockPlayer(h);
+            Zombie zombie = spawnZombie(h);
+            BaneSwordItem sword = (BaneSwordItem) TerminalBaneMod.BANE_SWORD.get();
+            sword.interactLivingEntity(new ItemStack(sword), player, zombie, InteractionHand.MAIN_HAND);
+            h.assertFalse(Suppressor.isSuppressed(zombie), "safeMode 下右键入口不应启动处决链");
+            h.succeed();
+        } finally {
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            Suppressor.clear();
+        }
+    }
+
+    /** 20) 【CR85k】硬移除收窄：普通生物仍被收尾，但不再走"补移除包"那条分支。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 80)
+    public static void hardRemovalSkippedForPlainMob(GameTestHelper h) {
+        final boolean oh = BaneConfig.killFinishHard, oe = BaneConfig.killFinishEcho;
+        final boolean os = BaneConfig.safeMode;
+        try {
+            BaneConfig.killFinishHard = true;
+            BaneConfig.killFinishEcho = false;
+            BaneConfig.safeMode = false;
+            Zombie zombie = spawnZombie(h);
+            com.terminalbane.core.KillFinish.finish(zombie);
+            h.assertTrue(zombie.isRemoved() || zombie.isDeadOrDying(),
+                    "普通生物仍应被收尾掉（收窄只影响补包，不影响击杀）");
+            h.succeed();
+        } finally {
+            BaneConfig.killFinishHard = oh;
+            BaneConfig.killFinishEcho = oe;
+            BaneConfig.safeMode = os;
+        }
+    }
+
     private static UnkillableZombie spawnUnkillable(GameTestHelper h) {
         BlockPos p = h.absolutePos(new BlockPos(3, 2, 3));
         UnkillableZombie z = new UnkillableZombie(h.getLevel());

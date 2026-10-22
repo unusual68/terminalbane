@@ -1,5 +1,16 @@
 # Changelog
 
+## CR85k — 2026-10-22（4.2 第一批：GameTest 16 → 20）
+
+新增 4 条 GameTest，全部在真服务端跑通（`All 20 required tests passed`）：
+
+| # | 用例 | 钉住什么 |
+|---|---|---|
+| 17 | `entryDedupeSameTick` | 同一玩家+目标在同一窗口内只放行一次入口（`SwordEntry.claim` 的契约） |
+| 18 | `safeModeSkipsKillFinish` | safeMode 下收尾链一次都不执行，ECHO 闸保持复位 |
+| 19 | `safeModeBlocksInteractEntry` | safeMode 下**右键实体**这个新入口同样不进处决链 |
+| 20 | `hardRemovalSkippedForPlainMob` | 收窄后普通生物仍被收尾（收窄只影响`补移除包`，不影响击杀） |
+
 ## CR85j — 2026-10-22（4.1 拆文件第四刀：BaneTransformer 2751 → 1318）
 
 | 文件 | 行数 | 内容 |
