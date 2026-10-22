@@ -23,6 +23,13 @@ final class PreSealVerify {
 
     public static final AtomicLong CHECKED = new AtomicLong();
     public static final AtomicLong VETOED = new AtomicLong();
+    // ── 【CR85e · roadmap 4.3】时间/规模预算：校验是"整类逐方法强制解析"，
+    //   一个超大类（或一堆自引用）会把加载线程拖住；预算到了就**放弃剩余校验并放行**
+    //   （宁可漏验一个方法，也不让一次类加载卡住游戏），但必须记账，别变成"静默不验"。
+    private static final long BUDGET_MS = 20L;
+    private static final int MAX_METHODS = 2000;
+    public static final AtomicLong BUDGET_SKIPPED = new AtomicLong();
+    public static final AtomicLong METHODS_CAPPED = new AtomicLong();
     /** 校验过不了 ⇒ 不再尝试封印的类。 */
     private static final Set<String> UNSEALABLE = ConcurrentHashMap.newKeySet();
     private static volatile String lastNote = "无";
@@ -69,7 +76,18 @@ final class PreSealVerify {
             // ★ JVM 校验是惰性的：defineClass 只做格式检查 ⇒ 强制链接（解析成员）才会跑校验。
             try {
                 java.lang.reflect.Method[] ms = cls.getDeclaredMethods();
-                for (int i = 0; i < ms.length; i++) {
+                int cap = ms.length > MAX_METHODS ? MAX_METHODS : ms.length;
+                if (ms.length > MAX_METHODS) {
+                    METHODS_CAPPED.incrementAndGet();
+                }
+                long t0 = System.nanoTime();
+                for (int i = 0; i < cap; i++) {
+                    // 每 16 个方法看一次表（nanoTime 便宜，但没必要每次都调）
+                    if ((i & 15) == 0 && i > 0 && (System.nanoTime() - t0) / 1_000_000L >= BUDGET_MS) {
+                        BUDGET_SKIPPED.incrementAndGet();
+                        lastNote = slash.replace('/', '.') + "（预算跳过：>" + BUDGET_MS + "ms）";
+                        return true; // 预算用尽 ⇒ 放行（保加载线程），已记账
+                    }
                     java.lang.reflect.Method m2 = ms[i];
                     try {
                         // 用**精确签名**做一次成员解析 —— 实测这一步才会真正触发 JVM 校验
@@ -156,6 +174,8 @@ final class PreSealVerify {
     }
 
     static String summary() {
-        return "封印前校验=否决" + VETOED.get() + "/查" + CHECKED.get() + "（最近：" + lastNote + "）";
+        return "封印前校验=否决" + VETOED.get() + "/查" + CHECKED.get()
+                + "（预算跳过=" + BUDGET_SKIPPED.get() + " 方法上限截断=" + METHODS_CAPPED.get()
+                + "，最近：" + lastNote + "）";
     }
 }

@@ -93,17 +93,17 @@ public final class Suppressor {
             try {
                 SEALS.remove(id);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#dropUuid", ignored);
             }
             try {
                 LAST_SEEN.remove(id);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#dropUuid", ignored);
             }
             try {
                 DONE_DEPARTED.remove(id);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#dropUuid", ignored);
             }
             return any;
         } catch (Throwable t) {
@@ -139,10 +139,10 @@ public final class Suppressor {
                     hardAssault(target);
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#register", ignored);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#register", ignored);
         }
     }
 // ==================================================================================
@@ -193,14 +193,14 @@ public final class Suppressor {
                 try {
                     cur = BYPASS.get()[0];
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#enterBypass", ignored);
                 }
                 GuardEvents.reportThrottled("bypassReject",
                         "[修626-AY F1] 拦下**非我方**对 Suppressor.enterBypass 的调用 ⇒ 未开启放行态（防「保护被关」）");
                 try {
                     ActionLedger.record("bypassReject", "拒绝第三方调用 enterBypass（调用者不在我方栈内）");
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#enterBypass", ignored);
                 }
                 return new byte[]{cur};
             }
@@ -218,7 +218,7 @@ public final class Suppressor {
         try {
             BYPASS.get()[0] = (prev != null && prev.length > 0) ? prev[0] : 0;
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#exitBypass", ignored);
         }
     }
 
@@ -290,7 +290,7 @@ public final class Suppressor {
                         REMOVAL_REASON_F = f;
                         break;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#forceRemovedReason", ignored);
                     }
                 }
                 if (REMOVAL_REASON_F == null) {
@@ -322,7 +322,7 @@ public final class Suppressor {
                         DATA_HEALTH_ID_F = f;
                         break;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#syncDeathData", ignored);
                     }
                 }
                 if (DATA_HEALTH_ID_F == null) {
@@ -338,7 +338,7 @@ public final class Suppressor {
                             "m_276349_", net.minecraft.network.syncher.EntityDataAccessor.class, Object.class, boolean.class);
                     SYNC_SET_FORCE = true;
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#syncDeathData", ignored);
                 }
                 if (SYNC_SET_M == null) {
                     try {
@@ -346,7 +346,7 @@ public final class Suppressor {
                                 "set", net.minecraft.network.syncher.EntityDataAccessor.class, Object.class, boolean.class);
                         SYNC_SET_FORCE = true;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#syncDeathData", ignored);
                     }
                 }
                 if (SYNC_SET_M == null) {
@@ -355,7 +355,7 @@ public final class Suppressor {
                                 "m_135381_", net.minecraft.network.syncher.EntityDataAccessor.class, Object.class);
                         SYNC_SET_FORCE = false;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#syncDeathData", ignored);
                     }
                 }
                 if (SYNC_SET_M == null) {
@@ -364,7 +364,7 @@ public final class Suppressor {
                                 "set", net.minecraft.network.syncher.EntityDataAccessor.class, Object.class);
                         SYNC_SET_FORCE = false;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#syncDeathData", ignored);
                     }
                 }
                 if (SYNC_SET_M != null) {
@@ -426,7 +426,7 @@ public final class Suppressor {
                         "顽固清扫：" + e.getClass().getName() + " → 命中 " + changed + " 处（值/旗标/集合）");
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#scrubStubborn", ignored);
         }
     }
 
@@ -499,12 +499,12 @@ public final class Suppressor {
                             }
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#scrubValues", ignored);
                     }
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#scrubValues", ignored);
         }
         return n;
     }
@@ -528,12 +528,12 @@ public final class Suppressor {
                             n++;
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#smashFlags", ignored);
                     }
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#smashFlags", ignored);
         }
         return n;
     }
@@ -558,21 +558,21 @@ public final class Suppressor {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                             try {
                                 if (col.remove(uuid)) {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                             try {
                                 if (col.remove(id)) {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                         } else if (v instanceof java.util.Map<?, ?> map) {
                             try {
@@ -580,30 +580,30 @@ public final class Suppressor {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                             try {
                                 if (map.remove(id) != null) {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                             try {
                                 if (map.values().remove(e)) {
                                     n++;
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#sweepStatics", ignored);
                             }
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#sweepStatics", ignored);
                     }
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#sweepStatics", ignored);
         }
         return n;
     }
@@ -639,7 +639,7 @@ public final class Suppressor {
         try {
             heavyBackoffUntil = Math.max(heavyBackoffUntil, TrustedClock.monoMillis() + Math.max(1000L, ms));
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#heavyBackoff", ignored);
         }
     }
 
@@ -697,7 +697,7 @@ public final class Suppressor {
             LOG.info("[TerminalBane] 【存档哨兵】隔离档案回灌：{} → 继续拒绝进入（至 {}）",
                     id, new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date(until)));
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#recallQuarantine", ignored);
         }
     }
 
@@ -717,7 +717,7 @@ public final class Suppressor {
                 TypePurge.TYPE_SWEEP.put(t, until);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#recallType", ignored);
         }
     }
     /** 【第32轮修204】记一块“墓碑”：这个 UUID 刚被我们清掉并放行过。 */
@@ -734,7 +734,7 @@ public final class Suppressor {
             }
             DONE_DEPARTED.put(id, now);
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#tombstone", ignored);
         }
     }
 
@@ -758,11 +758,11 @@ public final class Suppressor {
                 try {
                     Exterminate.noteReviver(e); // 【车45EL ·修601】复活源自动点名（默认只建议）
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#logRejected228", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#logRejected228", ignored);
         }
     }
 
@@ -776,11 +776,11 @@ public final class Suppressor {
                 try {
                     Exterminate.noteReviver(e); // 【车45EL ·修601】复活源自动点名（默认只建议）
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#logClientRegisterRejected", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#logClientRegisterRejected", ignored);
         }
     }
 
@@ -794,11 +794,11 @@ public final class Suppressor {
                 try {
                     Exterminate.noteReviver(e); // 【车45EL ·修601】复活源自动点名（默认只建议）
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#logRejected205", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#logRejected205", ignored);
         }
     }
     /** 目标最后一次被处决时的"指纹"：类型 + 位置 + 封印到期时刻。 */
@@ -916,7 +916,7 @@ public final class Suppressor {
             SEALS.put(e.getUUID(), new Seal(normType(e.getClass().getName()), e.getX(), e.getY(), e.getZ(), until,
                     isReviverLikely(e))); // 【修623】原版普通生物不封（要封需 false=true）
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#refreshSeal", ignored);
         }
     }
 
@@ -973,7 +973,7 @@ public final class Suppressor {
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#sealHit", ignored);
         }
         return null;
     }
@@ -1024,7 +1024,7 @@ public final class Suppressor {
         try {
             cls = e == null ? "-" : e.getClass().getName();
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#shouldReject", ignored);
         }
         java.util.concurrent.atomic.AtomicLong c =
                 r == 1 ? GR_TYPE : r == 2 ? GR_LIST : r == 3 ? GR_GHOST : GR_SEAL;
@@ -1199,11 +1199,11 @@ public final class Suppressor {
                         }
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#sweepSuspectThreads199", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#sweepSuspectThreads199", ignored);
         }
         return hit;
     }
@@ -1227,7 +1227,7 @@ public final class Suppressor {
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#findThreadById199", ignored);
         }
         return null;
     }
@@ -1240,7 +1240,7 @@ public final class Suppressor {
             }
             register(attacker);
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#registerAttacker", ignored);
         }
     }
 
@@ -1270,7 +1270,7 @@ public final class Suppressor {
                     }
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#tick", ignored);
             }
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
             if (server == null) {
@@ -1331,7 +1331,7 @@ public final class Suppressor {
                                     DeepCleanup.onRemoved(last);
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#tick", ignored);
                             }
                             tombstone(id, now); // 【第32轮修204】记“墓碑”：被杀后同 UUID 又回来 → 下一刀自动升级复活型
                             LIST.remove(id);
@@ -1359,7 +1359,7 @@ public final class Suppressor {
                                         DeepCleanup.onRemoved(last);
                                     }
                                 } catch (Throwable ignored) {
-                                    SilentWatch.count("Suppressor");
+                                    SilentWatch.count("Suppressor#tick", ignored);
                                 }
                             }
                             if (now - state[6] >= QUARANTINE_MS) {
@@ -1418,7 +1418,7 @@ public final class Suppressor {
                                     LAST_SEEN.entrySet().removeIf(en -> en.getValue() == null || en.getValue().get() == null);
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#tick", ignored);
                             }
                             // 第31轮修39：每次"动手"都刷新封印（顽抗目标封 60 秒；被拒绝时还会自动延长）
                             refreshSeal(e, state[1] >= 3L ? SEAL_LONG_MS : SEAL_MS);
@@ -1443,7 +1443,7 @@ public final class Suppressor {
                             }
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#tick", ignored);
                     }
                 }
                 // 【第32轮修205】复活型（隔离中）不再走这里的“打死了”中途播报 —— 由隔离逻辑接管（防“压制成功”误报）
@@ -1463,12 +1463,12 @@ public final class Suppressor {
                             DeepCleanup.onRemoved(last);
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#tick", ignored);
                     }
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#tick", ignored);
         }
     }
 
@@ -1478,7 +1478,7 @@ public final class Suppressor {
                 return le.getHealth() + "/" + le.getMaxHealth();
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#hpOf", ignored);
         }
         return "-";
     }
@@ -1487,7 +1487,7 @@ public final class Suppressor {
         try {
             return Boolean.toString(e.isInvulnerable());
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#invOf", ignored);
         }
         return "?";
     }
@@ -1496,7 +1496,7 @@ public final class Suppressor {
         try {
             return Boolean.toString(e.isRemoved());
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#removedOf", ignored);
         }
         return "?";
     }
@@ -1510,7 +1510,7 @@ public final class Suppressor {
         try {
             ArmorBreak.open(e, 8000L);
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#escalate", ignored);
         }
         // 【第31轮修69】这里**不再**无脑 rememberGhost —— 只在下面“服务端真的摘掉了”时记，
         // 否则客户端会把**服务端还活着**的实体也清掉（现象就是生物“隐身”）。
@@ -1519,30 +1519,30 @@ public final class Suppressor {
             try {
                 e.setInvulnerable(false);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#escalate", ignored);
             }
             try {
                 e.invulnerableTime = 0;
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#escalate", ignored);
             }
             // 【第32轮修195】“自定义体系”破防：清自定义无敌墙（如 iInvulnerableTime）+ 自定义血量（ssSetHealth）→ 0
             try {
                 CustomDefenseBreaker.strike(e);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#escalate", ignored);
             }
             // 【第32轮修206】omnimobs 系“面板外血量”破防（每轮都压，防自回血）
             try {
                 OmniHealthBreaker.strike(e);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#escalate", ignored);
             }
             // 【第32轮修200】每轮都拆一遍对方的实体回调（它会每 tick 装回来 —— 不给它重装的机会）
             try {
                 breakEntityCallback(e);
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#escalate", ignored);
             }
             if (e instanceof LivingEntity le) {
                 try {
@@ -1553,12 +1553,12 @@ public final class Suppressor {
                         }
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 try {
                     le.setAbsorptionAmount(0.0F);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 try {
                     if (le.getAttribute(Attributes.MAX_HEALTH) != null
@@ -1566,7 +1566,7 @@ public final class Suppressor {
                         le.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20.0D);
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 touched = true;
             }
@@ -1582,7 +1582,7 @@ public final class Suppressor {
                     try {
                         oldHp = le.getHealth();
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#escalate", ignored);
                     }
                     try {
                         byte[] guard = BYPASS.get();
@@ -1593,14 +1593,14 @@ public final class Suppressor {
                             guard[0] = 0;
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#escalate", ignored);
                     }
                     try {
                         if (!le.isDeadOrDying()) {
                             le.die(e.damageSources().genericKill());
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#escalate", ignored);
                     }
                 }
                 try {
@@ -1610,36 +1610,36 @@ public final class Suppressor {
                     //   分层口径见 KillService 类注释「三层手段与边界」。
                     e.setRemoved(Entity.RemovalReason.KILLED);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 try {
                     e.discard();
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 // 【第32轮修96】深度清理：防"血条+模型残留"（补移除包 / 摘血条 / 静态名单手术）
                 try {
                     DeepCleanup.onRemoved(e);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 // 【第32轮修87】同步血量写 0（客户端血条/读 synched 的调用方也看到"已死"；学 Secret 的同步侧写法）
                 try {
                     syncDeathData(e);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 // 【第32轮修88】字段直写：removalReason = KILLED（对方把 setRemoved 拦了也拦不住字段）
                 try {
                     forceRemovedReason(e);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 // 【第32轮修90】顽固清扫（值/旗标/静态集合：学 ArcaneVortex 的 Traversal/SetAllBooleanField/Pig2Remover 组合拳）
                 try {
                     scrubStubborn(e, oldHp);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 // ---------- L2.5（第31轮修36）：从服务端 tick 表摘除 ----------
                 // 第31轮修41：**默认关掉** —— 实测"主动摘 tick 表"会让某些第三方 tick 表 mixin 混入 null 实体，
@@ -1651,7 +1651,7 @@ public final class Suppressor {
                             TickGuard.removeFromTickList(sl, e);
                         }
                     } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor");
+                        SilentWatch.count("Suppressor#escalate", ignored);
                     }
                 }
                 touched = true;
@@ -1670,7 +1670,7 @@ public final class Suppressor {
                                     DeepCleanup.onRemoved(e); // 【第32轮修96】深度清理：补移除包 / 摘血条 / 静态名单手术
                                 }
                             } catch (Throwable ignored) {
-                                SilentWatch.count("Suppressor");
+                                SilentWatch.count("Suppressor#escalate", ignored);
                             }
                         }
                     } else {
@@ -1680,7 +1680,7 @@ public final class Suppressor {
                         }
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 touched = true;
             }
@@ -1691,16 +1691,16 @@ public final class Suppressor {
                         try {
                             passenger.stopRiding();
                         } catch (Throwable ignored) {
-                            SilentWatch.count("Suppressor");
+                            SilentWatch.count("Suppressor#escalate", ignored);
                         }
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 try {
                     e.stopRiding();
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 try {
                     if (StoragePurger.purge(e.level(), e)) {
@@ -1708,7 +1708,7 @@ public final class Suppressor {
                         DeepCleanup.onRemoved(e); // 【第32轮修96】
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 touched = true;
             }
@@ -1725,12 +1725,12 @@ public final class Suppressor {
                     }
                     sweepType(cls, TypePurge.TYPE_SWEEP_MS);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("Suppressor");
+                    SilentWatch.count("Suppressor#escalate", ignored);
                 }
                 touched = true;
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("Suppressor");
+            SilentWatch.count("Suppressor#escalate", ignored);
         }
         exitBypass(semPrev);
         return touched;
@@ -1805,7 +1805,7 @@ public final class Suppressor {
             try {
                 TypePurge.TYPE_HITS.clear();
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#clearTypeSweep", ignored);
             }
             // 【车45CU ·修571】与 TypePurge.clearInCase 同口径的「真正解禁三件套」：
             //   ① 清持久化类型档案（否则载入/重启回灌 ⇒ 解禁无效）；② 立刻还原渲染器/可见性。
@@ -1813,13 +1813,13 @@ public final class Suppressor {
             try {
                 np = StoreSentinel.clearPersistedTypes();
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#clearTypeSweep", ignored);
             }
             int nr = 0;
             try {
                 nr = com.terminalbane.client.InCaseRendererMute.forceRestore();
             } catch (Throwable ignored) {
-                SilentWatch.count("Suppressor");
+                SilentWatch.count("Suppressor#clearTypeSweep", ignored);
             }
             LOG.info("[TerminalBane] [修113/修571 清理禁生成] 已清 {} 个类型；档案清 {} 条 · 渲染/可见性还原 {} 项",
                     n, np, nr);

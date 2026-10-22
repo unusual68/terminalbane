@@ -46,7 +46,7 @@ def src(p):
 cfg_src = src(cfg)
 # 字段：类型可以是基本类型/String/枚举名；且该行必须以 = 或 ; 结束（排除方法签名）
 fields = set(re.findall(
-    r'public static (?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)',
+    r'public static (?:volatile\s+)?(?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)',
     cfg_src))
 read_keys = set(re.findall(r'getProperty\(\s*"([A-Za-z0-9_]+)"', cfg_src))
 read_keys |= set(re.findall(r'\bread[A-Za-z]*\(\s*[^,()]*,\s*"([A-Za-z0-9_]+)"', cfg_src))
@@ -70,8 +70,11 @@ else:
     skip += 1; print('  - SKIP S2（jar 还没构建）')
 
 print('【S3/S4/S5】配置：读写齐备 / 无隐形键 / 键名合法')
-no_write = sorted(fields - write_keys)
-no_read = sorted(fields - read_keys)
+# 【CR85e】运行期诊断字段：不是配置键（不读 config、不写模板），但确实是 BaneConfig 的静态字段。
+#   旧正则不认 volatile ⇒ 它们一直隐形；现在正则支持了，必须显式排除，否则 S3/S4 会要求给诊断计数器配读写键。
+RUNTIME_ONLY_FIELDS = {'coverageMissing', 'coverageMissingKeys'}
+no_write = sorted(fields - write_keys - RUNTIME_ONLY_FIELDS)
+no_read = sorted(fields - read_keys - RUNTIME_ONLY_FIELDS)
 check('S3 每个字段都有"读"', not no_read, f'缺读：{no_read[:6]}' if no_read else f'{len(fields)} 个字段')
 check('S4 每个字段都写进默认模板', not no_write, f'缺写：{no_write[:6]}' if no_write else '')
 # 受控白名单：确实是"只存在于文件里的键"（读进局部变量，不对应界面字段）
@@ -374,7 +377,7 @@ check('S29 四处前缀信任已封口（含来源校验）', not _s29_bad, '；
 #   死项的两个后果：① 守不住任何东西（安全错觉）；② 反射哨兵每次误报「疑被 reflectstrip」，掩盖真问题。
 import re as _re
 _bc_src = code_only(src(os.path.join(mod, 'core/BaneConfig.java')))
-_declared = set(_re.findall(r'public\s+static\s+[A-Za-z0-9_$.<>\[\]]+\s+([A-Za-z0-9_]+)\s*=', _bc_src))
+_declared = set(_re.findall(r'public\s+static\s+(?:volatile\s+)?[A-Za-z0-9_$.<>\[\]]+\s+([A-Za-z0-9_]+)\s*=', _bc_src))
 _dead = []
 for _list_name in ('GUARD_BOOL_KEYS', 'FX_MEMBERS'):   # HARD_FLOOR/LOCK_EXTRA 在 CounterLevel.java（另查）
     _i = _bc_src.find(_list_name)

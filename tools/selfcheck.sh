@@ -45,6 +45,16 @@ cp 源码/mod_src/com/terminalbane/core/SafeMode.java /tmp/smtest/src/com/termin
 cp tests/TestSafeMode.java /tmp/smtest/src/com/terminalbane/core/
 javac --release 8 -encoding UTF-8 -d /tmp/smtest/classes /tmp/smtest/src/com/terminalbane/core/*.java 2>/dev/null || { echo "❌ SafeMode/TestSafeMode 编译失败"; exit 1; }
 java -Dfile.encoding=UTF-8 -cp /tmp/smtest/classes com.terminalbane.core.TestSafeMode | tail -2 || { echo "❌ 安全模式 marker/系统属性解析回归失败"; exit 1; }
+echo "════ ①k HMB 写血方向性放行（治「按包名前缀全放」＝把秒杀钥匙给对手）════"
+rm -rf /tmp/phwtest && mkdir -p /tmp/phwtest/src/com/terminalbane/core /tmp/phwtest/classes
+cp 源码/mod_src/com/terminalbane/core/PlayerHealthWrite.java /tmp/phwtest/src/com/terminalbane/core/
+cp tests/TestPlayerHealthWrite.java /tmp/phwtest/src/com/terminalbane/core/
+javac --release 8 -encoding UTF-8 -d /tmp/phwtest/classes /tmp/phwtest/src/com/terminalbane/core/*.java 2>/dev/null || { echo "❌ PlayerHealthWrite/TestPlayerHealthWrite 编译失败"; exit 1; }
+java -Dfile.encoding=UTF-8 -cp /tmp/phwtest/classes com.terminalbane.core.TestPlayerHealthWrite | tail -2 || { echo "❌ HMB 写血方向性放行回归失败（伪装类 setHealth(0) 会漏过）"; exit 1; }
+echo "════ ①l 静默异常带因门禁（治「只知道某个桶抛了 439 次、不知道抛什么」）════"
+python3 tools/silent-attr-audit.py | tail -3 || { echo "❌ catch 里的 SilentWatch.count 没带异常 ⇒ 实机只能看桶名，无法定因"; exit 1; }
+echo "════ ①m 会话报告口径（一条命令出结论，不靠人 grep 三份日志）════"
+python3 tools/session-report.py --selftest | tail -2 || { echo "❌ session-report 解析口径坏了（实机会报错数字）"; exit 1; }
 echo "════ ①h 模式闸覆盖（会改世界/实体/背包/战斗的入口必须先过 ModeGate）════"
 python3 tools/handler-gate-audit.py || { echo "❌ 模式闸覆盖不足 ⇒ 会改世界的入口在 safeMode/labMode 下仍会动手；看上面列出的入口"; exit 1; }
 echo "════ ①i 行为型 mixin 运行期闸门（每个 cancel/setReturnValue handler 必须有 safeMode/labMode 闸）════"

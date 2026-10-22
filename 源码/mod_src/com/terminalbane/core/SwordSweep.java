@@ -85,7 +85,7 @@ public final class SwordSweep {
                     com.terminalbane.core.BoundaryPurge.dismantle(target);
                 }
             } catch (Throwable t) {
-                com.terminalbane.core.SilentWatch.count("SwordSweep");
+                com.terminalbane.core.SilentWatch.count("SwordSweep", t);
             }
             return BaneCore.execute(target, sp);
         } catch (Throwable t) {

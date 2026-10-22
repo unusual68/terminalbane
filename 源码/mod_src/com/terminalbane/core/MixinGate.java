@@ -27,8 +27,15 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class MixinGate {
 
-    /** 被单独关掉的项（规范化小写子串）。 */
-    private static final java.util.Set<String> OFF = ConcurrentHashMap.newKeySet();
+    /**
+     * 被单独关掉的项（规范化小写子串）。
+     *
+     * <p>【CR85e · 原子替换】原来是 {@code final} 的并发集 + {@code clear()/addAll()}：
+     * 两次写之间有一个**空窗**，此刻并发的 {@link #allow(String)} 会看到"没有关闭项"⇒ fail-open
+     * （正是本工程最怕的那种"看着关了、其实放行了一瞬"）。现在只发布**不可变快照**，
+     * 整块换引用（volatile 写），任何时刻读到的都是一个完整状态：要么旧、要么新，不存在半截。
+     */
+    private static volatile java.util.Set<String> OFF = java.util.Collections.<String>emptySet();
 
     /** 放行 / 拦截计数。 */
     // 【接手轮 · 复核 P2-6】★改用 LongAdder★：这两个计数器在**约 30 个热注入点**上每次都被加一次
@@ -70,17 +77,18 @@ public final class MixinGate {
             if (loaded && list.equals(lastList)) {
                 return;
             }
-            lastList = list;
-            // 【审查 P1-2】先建新集合再整体替换（见下）——避免 clear/add 窗口内 allow() 读到空集合
-            java.util.Set<String> next = java.util.concurrent.ConcurrentHashMap.newKeySet();
+            // 【审查 P1-2 / CR85e】先建新集合、再**整块换引用**：不可变快照 ⇒ 任何时刻读到的都是完整状态
+            java.util.Set<String> next = new java.util.HashSet<String>();
             for (String s : list.split("[,;，；、\\s]+")) {   // 【审查 P2-8】与界面同口径（全角分隔符）
                 String t = s.trim().toLowerCase(java.util.Locale.ROOT);
                 if (t.length() >= 3) {
                     next.add(t);
                 }
             }
-            OFF.clear();
-            OFF.addAll(next);
+            OFF = java.util.Collections.unmodifiableSet(next);
+            // 【CR85e】lastList **在 OFF 发布之后**才记：否则并发线程会看到"串已更新、集合还是旧的"
+            //   而直接 return ⇒ 新配置被静默丢掉（这正是"改了没生效"的一种成因）。
+            lastList = list;
             loaded = true;
         } catch (Throwable ignored) {
             SilentWatch.note("MixinGate", ignored);
@@ -108,9 +116,10 @@ public final class MixinGate {
                 lastBlocked = id + "（拦截档 " + BaneConfig.interceptionTierLabel() + "）";
                 return false;
             }
-            if (id != null && !OFF.isEmpty()) {
+            java.util.Set<String> off0 = OFF; // 【CR85e】读一次快照：同一次判定不会跨两次刷新
+            if (id != null && !off0.isEmpty()) {
                 String low = id.toLowerCase(java.util.Locale.ROOT);
-                for (String off : OFF) {
+                for (String off : off0) {
                     if (low.contains(off)) {
                         block(id);
                         return false;
@@ -180,10 +189,11 @@ public final class MixinGate {
             } catch (Throwable ignored) {
                 /* 允许：计数取不到不影响自检行 */
             }
-            if (!OFF.isEmpty()) {
-                sb.append("｜关闭项=").append(OFF.size()).append('（');
+            java.util.Set<String> off1 = OFF;
+            if (!off1.isEmpty()) {
+                sb.append("｜关闭项=").append(off1.size()).append('（');
                 int n = 0;
-                for (String s : OFF) {
+                for (String s : off1) {
                     if (n++ >= 4) {
                         sb.append('…');
                         break;

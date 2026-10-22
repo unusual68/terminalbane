@@ -42,7 +42,7 @@ public final class EntityPurgeClient {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onGhostRenderHide", ignored);
         }
     }
 
@@ -66,7 +66,7 @@ public final class EntityPurgeClient {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onGhostNameTagHide", ignored);
         }
     }
 
@@ -81,7 +81,7 @@ public final class EntityPurgeClient {
             try {
                 GHOST_NAME_CACHE = Suppressor.ghostNames();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#ghostNameCache", ignored);
             }
         }
         return GHOST_NAME_CACHE;
@@ -123,20 +123,20 @@ public final class EntityPurgeClient {
             try {
                 BusGuard.heartbeat(false);
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 第31轮修19：「移动体检」诊断（客户端侧；哪怕关掉"代码对抗"也要能打日志）
             try {
                 com.terminalbane.client.MoveDiag.tickClient();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 第31轮修66：把“客户端在跑 / 世界已加载”告诉 agent（零反射渠道）——
             // agent 在 mod 加载期**不能**用 getMethod 探游戏类（会把 Forge 事件类用错 classloader 提前定义 ⇒ 崩）。
             try {
                 writeReadyFlag();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 【2026-10-21 · 评审 P0-1】安全/研究档：客户端幽灵清除/对象守护/血条清理/自瞄全部让路；
             //   心跳、移动诊断、就绪标记仍保留（只观测）。
@@ -148,48 +148,48 @@ public final class EntityPurgeClient {
             try {
                 purgeClientGhosts();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 【修453】客户端半边统一入口（客户端线程）：类型清场客户端清扫 + NaN 朝向 + 经验球
             try {
                 com.terminalbane.core.ClientHalf.tickClient();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 【第32轮修239】延迟手术补做（客户端侧同款：遍历外统一执行，防 CME）。
             try {
                 StoragePurger.flushDeferred();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 【第32轮修100】Boss 条清道夫（客户端）：按"被处决过的目标名"清理残留血条
             try {
                 janitorBossBarsTick();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 【第32轮修102】剑·锁定目标（客户端）：持剑 + 潜行 → 锁定最近敌人并平滑转视角
             try {
                 com.terminalbane.client.SwordAim.tickClient();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             // 第31轮修21：启动自检（客户端侧：数据包/粒子两个 mixin + 字体字段）
             try {
                 SelfCheck.tickClient();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onClientTick", ignored);
             }
             if (true) {   // 恒真：块作用域（仅用于分组，不是分支）
                 try {
                     BaneBytecodeGuard.tick(false);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onClientTick", ignored);
                 }
                 try {
                     BusGuard.tick();
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onClientTick", ignored);
                 }
                 try {
                     ClientLevel level = Minecraft.getInstance().level;
@@ -197,16 +197,16 @@ public final class EntityPurgeClient {
                         TickGuard.tickClient(level, Minecraft.getInstance().player);
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onClientTick", ignored);
                 }
                 try {
                     KlassGuard.tickClient();
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onClientTick", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onClientTick", ignored);
         }
     }
 
@@ -249,7 +249,7 @@ public final class EntityPurgeClient {
             TbMac.notifyReady(want);
             LOG.info("[TerminalBane] 就绪标记已更新：{}（文件+内存双通道；agent 优先读内存）", want);
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#writeReadyFlag", ignored);
         }
     }
 
@@ -335,7 +335,7 @@ public final class EntityPurgeClient {
                         ID_ANCHOR.clear();
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
                 }
                 // 【第31轮修69】只按 UUID 判（不用含“同类型+同位置”的旧判据 —— 那会让正常生物隐身）
                 // 【修301】追加**第二条判据**：**在案类型**（类型清场名单未过期）的实体，客户端也一律抹掉。
@@ -347,13 +347,13 @@ public final class EntityPurgeClient {
                 try {
                     ghostByUuid = Suppressor.isClientGhostOnly(en);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
                 }
                 boolean ghostByType = false;
                 try {
                     ghostByType = TypePurge.typeBanned(en.getClass().getName());
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
                 }
                 if (mc.player == en || (!ghostByUuid && !ghostByType)) {
                     continue;
@@ -372,7 +372,7 @@ public final class EntityPurgeClient {
                 ghosts.add(en);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
         }
         if (ghosts == null) {
             return;
@@ -385,7 +385,7 @@ public final class EntityPurgeClient {
                 try {
                     Suppressor.forceRemovedReason(en);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
                 }
                 // 【第32轮修210】omnimobs 系：直接调它自家的完整删除链（含 ClientLevel 分支）→ 模型/判定箱彻底下线
                 boolean theirs = false;
@@ -407,14 +407,14 @@ public final class EntityPurgeClient {
                                 ghostPurged, en.getType().getDescription().getString(), tries8,
                                 theirs ? "，已走它自家删除链" : "");
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
                     }
                 }
                 if (GHOST_TRIES.size() > 256) {
                     GHOST_TRIES.clear();
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#purgeClientGhosts", ignored);
             }
         }
     }
@@ -492,7 +492,7 @@ public final class EntityPurgeClient {
                 GuardEvents.report("客户端 Boss 条清道夫：已移除 " + removed + " 条残留血条（服务端已摘 / 被重加的都清）");
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#janitorBossBars", ignored);
         }
     }
 
@@ -512,7 +512,7 @@ public final class EntityPurgeClient {
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#barTitle", ignored);
         }
         return null;
     }

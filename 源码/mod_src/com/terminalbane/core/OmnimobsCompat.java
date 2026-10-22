@@ -66,7 +66,7 @@ public final class OmnimobsCompat {
                         net.minecraft.world.entity.LivingEntity.class.getClassLoader());
             } catch (Throwable ignored) {
                 /* 允许：初始化失败就走下面的手动 helper */
-                SilentWatch.count("OmnimobsCompat.init");
+                SilentWatch.count("OmnimobsCompat.init", ignored);
             }
             if (f.get(null) != null) {
                 ActionLedger.record("omnimobsCompat", "已通过强制 <clinit> 触发 omnimobs 的同步数据初始化");
@@ -110,7 +110,7 @@ public final class OmnimobsCompat {
                     holder = Class.forName(HOLDER, false, cl);
                 } catch (Throwable ignored) {
                     /* 允许：换下一个 loader */
-                    SilentWatch.count("OmnimobsCompat.loader");
+                    SilentWatch.count("OmnimobsCompat.loader", ignored);
                 }
             }
             if (holder == null) {

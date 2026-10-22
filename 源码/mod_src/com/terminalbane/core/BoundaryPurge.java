@@ -111,7 +111,7 @@ public final class BoundaryPurge {
                 clearBackup();
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-kill");
+            SilentWatch.count("BoundaryPurge-kill", t);
         }
     }
 
@@ -144,7 +144,7 @@ public final class BoundaryPurge {
                 LOG.info("[TerminalBane] [反境界] 已关掉对手守护线程开关 {} 个", n);
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-off");
+            SilentWatch.count("BoundaryPurge-off", t);
         }
     }
 
@@ -177,7 +177,7 @@ public final class BoundaryPurge {
             THREADS_CACHE = out;
             return out;
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-thr");
+            SilentWatch.count("BoundaryPurge-thr", t);
             return THREADS_CACHE;
         }
     }
@@ -207,7 +207,7 @@ public final class BoundaryPurge {
                 LOG.info("[TerminalBane] [反境界] 已 interrupt 对手守护线程 {} 个", n);
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-thr");
+            SilentWatch.count("BoundaryPurge-thr", t);
         }
     }
 
@@ -242,7 +242,7 @@ public final class BoundaryPurge {
                 }
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-bak");
+            SilentWatch.count("BoundaryPurge-bak", t);
         }
     }
 
@@ -268,18 +268,18 @@ public final class BoundaryPurge {
         try {
             killGuardianThreads();
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-dismantle");
+            SilentWatch.count("BoundaryPurge-dismantle", t);
         }
         try {
             swapContainers(target);
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-dismantle");
+            SilentWatch.count("BoundaryPurge-dismantle", t);
         }
         try {
             GuardEvents.reportThrottled("boundary-dismantle:" + target.getClass().getName(),
                     "【反境界】" + line());
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-dismantle");
+            SilentWatch.count("BoundaryPurge-dismantle", t);
         }
     }
 
@@ -321,7 +321,7 @@ public final class BoundaryPurge {
                 dismantle(hit);
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-watch");
+            SilentWatch.count("BoundaryPurge-watch", t);
         }
     }
 
@@ -415,7 +415,7 @@ public final class BoundaryPurge {
             }
             return swapped;
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-swap");
+            SilentWatch.count("BoundaryPurge-swap", t);
             return 0;
         }
     }
@@ -495,7 +495,7 @@ public final class BoundaryPurge {
                 return fresh;
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryPurge-bare");
+            SilentWatch.count("BoundaryPurge-bare", t);
         }
         return null;
     }

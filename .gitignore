@@ -3,6 +3,7 @@
 /build-mod/build/
 /build-mod/.gradle/
 /build-mod/src/
+/build-mod/run/
 /integration-server/
 /integration-fixture/build/
 /integration-fixture/.gradle/

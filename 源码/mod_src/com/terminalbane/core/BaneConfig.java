@@ -511,7 +511,8 @@ public final class BaneConfig {
     public static boolean leftClickKill = true;
     /** 【2026-10-21 · 评审 P0-2】攻击总闸：false ⇒ 左键/右键/蓄力/自瞄/连锁/死卡全部让路（原版行为）。
      *  <p>这是 {@code MetaSwitches.combat(false)} 真正落地的键；只关其中一个子键不会误伤其它路径。 */
-    public static boolean combatMaster = true;
+    /** 【CR85e · 可见性】总闸一律 volatile：TAB 里切完，mixin/包闸/tick 线程下一次读就必须看见（不再是"改了半天没生效"）。 */
+    public static volatile boolean combatMaster = true;
 
     /**
      * 【修402 · 取长补短剑】我方「全返回（All-Return）」开关。
@@ -552,7 +553,7 @@ public final class BaneConfig {
     /** 【P1 · 2026-10-19 · 对照模式】剑只当普通武器：不处决、不免疫、不免死、不补剑、不加光环。
      *  <p>用途：研究台做 A/B 对照时必须能“正常死、正常挨打”，否则任何测试都在“打不死的靶子”上做，
      *  分不清是对手扛住了还是自己不会死。默认关。 */
-    public static boolean labMode = false;
+    public static volatile boolean labMode = false;
 
     // ------------------------------------------------------------------ 2026-10-19 晚 · 加强档（D1/D2）
     /** 【D1】剑契：最后一次确认“身上有剑”后，**额外**维持金身多少秒（剑被清后不再瞬间裸奔）。0=关。 */
@@ -585,7 +586,7 @@ public final class BaneConfig {
     /** 【第32轮修154】攻击者账本（学 diexv AttackerKill 的记账面）：记录“谁攻击了我方玩家”（情报，供体检显示）。 */
     public static boolean attackerLedger = true;
     /** 【第32轮修154】玩家数据写守卫（学 diexv 血量劫持的反面）：第三方写“我方玩家的同步数据” → 取消 + 记账。 */
-    public static boolean dataWriteGuard = true;
+    public static volatile boolean dataWriteGuard = true;
     /** 【2026-10-21】HMB 对手攻击兼容：允许 `com.hnhn.hmb.*` 的“写玩家血量”通过（否则 HMB 剑的攻击/回血会被 dataWriteGuard 全拦，测试对手时表现为“没效果”）。 */
     public static boolean hmbAttackCompat = true;
     /** 【车45CY · 修573】同步槽类型守卫：任何写入者的值类型与槽位声明类型不符 ⇒ 拒写 + 取证；并把已写歪的槽按声明类型复位。 */
@@ -714,7 +715,7 @@ public final class BaneConfig {
     /** 右键顺手清除半径内的掉落物。 */
     public static boolean rightClickClearItems = true;
     /** 防御总开关（带剑时：免伤 / 免死 / 回血 / 清负面…）。 */
-    public static boolean defenseEnabled = true;
+    public static volatile boolean defenseEnabled = true;
 
     /** 【修626-CS43 · 2026-10-13】**配置守卫开关**（默认 true）。
      *  <p>为 false 时：{@link ConfigGuard} 不再"发现文件被改就写回启动快照"——
@@ -839,7 +840,7 @@ public final class BaneConfig {
 
     /** 【修626-BI · 3】**安全模式**：所有主动干预（清包/摘容器/收尾/清屏/语义击杀）全部只记录不执行 ——
      *  "无论如何先能进游戏"的兜底（agent 侧同名开关负责字节层）。 */
-    public static boolean safeMode = false;
+    public static volatile boolean safeMode = false;
 
     /** 【修626-BN · 合并】特效档位：把 ~15 个"纯观感"键合成一个。
      *  <b>-1 = 不干预</b>（保持你现有各项设置）；0 = 全关（原版观感）；1 = 少；2 = 标准；3 = 全套。 */
@@ -852,7 +853,7 @@ public final class BaneConfig {
     public static boolean mixinObserve = true;
     /** 【2026-10-21 · 拦截档位】0=只观测（攻/防不干预，观测保留）；1=只防御（攻不干预）；2=标准（攻+防+观测）。
      *  运行期闸门由 {@code MixinGate.allow} 按类别即时判定；类别注入开关仍受启动期决定。 */
-    public static int interceptionTier = 2;
+    public static volatile int interceptionTier = 2;
 
     /** 拦截档位名称（UI/自检用）。 */
     public static String interceptionTierLabel() {

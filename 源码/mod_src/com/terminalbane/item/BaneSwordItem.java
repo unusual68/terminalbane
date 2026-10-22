@@ -112,7 +112,7 @@ public class BaneSwordItem extends SwordItem {
                 }
             }
         } catch (Throwable ignored) {
-            com.terminalbane.core.SilentWatch.count("BaneSwordItem.inventoryTick");
+            com.terminalbane.core.SilentWatch.count("BaneSwordItem.inventoryTick", ignored);
         }
     }
 

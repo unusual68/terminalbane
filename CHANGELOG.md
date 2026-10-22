@@ -1,5 +1,30 @@
 # Changelog
 
+## CR85f — 2026-10-22（属性地基 / 校验预算 / 收尾收窄：路线 4.3）
+
+> 对应 [docs/53-评分提升路线-CR85-20261022.md](docs/53-评分提升路线-CR85-20261022.md) 的 4.3（性能预算）。仍不加攻击开关。
+
+- **属性基线不再「第一次看到就采信」（治基线投毒）**：新增 [VanillaAttributes](源码/mod_src/com/terminalbane/core/VanillaAttributes.java) —— 基线取 `EntityType.PLAYER.getDefaultAttributes()`（引擎注册的玩家默认属性表），缺项退到 `Attribute#getDefaultValue()`；**不在源码里手抄数字**（抄错会真把玩家属性写成错的）。`GuardTicker.checkAttr` 改为与该基线比对。
+- **对账周期 5 秒 → 1 秒**：对手每 tick 写 2048/1024 时，5 秒一次的对账永远输；1 秒一次才有机会在两次写之间把地基按回去。
+- **attrGuard 从死键变成真闸**：之前它没被任何代码读过；现在关掉=不检测也不写回（少一个「界面拨了不生效」）。
+- **属性守护可单测**：`GuardTicker.checkAttributesFor(Player)` 公开（无节流），GameTest 15/16 直接验「基线来自引擎」与「先被投毒成 2048/1024 也能按回 1.0/20」。
+- **PreSealVerify 加时间/规模预算**：每类 ≤20ms、≤2000 个方法；超了**放行并记账**（`预算跳过=` / `方法上限截断=`），不让一次类加载被超大类的逐方法强制解析拖住。
+- **KillFinish 硬移除收窄**：只对**真/假玩家与幽灵候选**补发移除包与 `EntityLeaveLevelEvent`；普通生物原版 remove 自己会广播，不再重复发。
+
+## CR85e — 2026-10-22（可观测 / 安全闸 / 报告流水线：分数路线的阶段 1）
+
+> 对应 [docs/53-评分提升路线-CR85-20261022.md](docs/53-评分提升路线-CR85-20261022.md) 的 3.2 / 3.4 / 3.5 / 5.2 四项。
+> 原则不变：**先修「知道哪里坏」，再修「让它不坏」**；本轮不加任何攻击开关。
+
+- **静默异常带因（可观测）**：`SilentWatch.count(String, Throwable)` 新增 —— 每个点位**首次**出现时记「异常类 + 消息 + 栈顶 8 帧」并 `warn` 一次，之后只计数；内存有界（每点位一份，≤256 点位，约 65KB）。全工程 **178 处** catch 内的计数已改带因（`tools/silent-attr-audit.py` 钉死，禁止再退化成「只记桶名」）。
+- **点位名按方法细分**：`EntityPurge`（45 处）/ `Suppressor`（84 处）/ `EntityPurgeClient`（27 处）的桶名改为 `类#方法`（如 `EntityPurge#onServerTick`）—— 实机 `EntityPurge=439` 从此能落到具体方法，而不是一个 439 的桶。
+- **展示面**：`GuardPulse` 自检行新增「静默定因＝tag×次数 → 异常类 @ 栈顶」；`[修365-W31 守卫异常]` 告警本身带上定因，不必再翻日志。
+- **HMB 写血改为方向性放行（安全闸）**：`hmbAttackCompat` 不再是「包名前缀全放」（那等于把 `setHealth(0)` 秒杀自己的钥匙一起给了对手）。新判定收进 `PlayerHealthWrite`：HMB 命名空间 + **新值 ≥ 当前值** 才放行；往下写（含 0 / NaN / ±Inf）一律拦；非 HMB 命名空间照拦。纯逻辑单测 13 项（`tests/TestPlayerHealthWrite.java`）。
+- **`MixinGate` 原子替换**：`mixinGateOff` 从 `final Set + clear()/addAll()`（有 fail-open 空窗）改成**发布不可变快照**（`volatile` 换引用）；`lastList` 改在快照发布**之后**写，避免并发线程看到「串已更新、集合还是旧的」而把新配置静默丢掉。
+- **6 个总闸 `volatile`**：`safeMode / labMode / combatMaster / defenseEnabled / dataWriteGuard / interceptionTier` —— 运行期切闸后 mixin/包闸/tick 线程下一次读就能看见。三个审计脚本的字段正则同步支持 `public static volatile`。
+- **会话报告流水线（可观测）**：新增 `tools/session-report.py` —— 一条命令解析 agent/game/actions，只统计**最新会话**，输出 JSON + Markdown + sha256，并自动与上一份 diff（新出现 / 消失了 / 变多 / 变少）。`--selftest` 用合成日志自检口径，已进 `selfcheck`。
+- **CI 修复**：`BaneCosmicLoader` 里与 `feedCosmicUvs()` 重复的星图集 UV 代码整段删除（少 24 行 + 一个裸空 catch，`catch-audit` 恢复绿）。
+
 ## CR85b — 2026-10-22（剑改 2D / 寰宇外观）
 
 - **剑改 2D**：物品模型改为 `item/handheld` + `terminalbane:bane_cosmic`，直接使用「寰宇支配之剑」同款 16×144 动画底图 + 16×144 mask（`bane_sword_2d*.png`），cosmic 星图只画在 mask 轮廓内。

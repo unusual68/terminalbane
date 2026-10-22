@@ -51,7 +51,7 @@ def fields_of_mod(path):
     if not os.path.isfile(path):
         return []
     txt = open(path, encoding="utf-8").read()
-    names = re.findall(r"public\s+static\s+(?:final\s+)?[A-Za-z0-9_<>\[\]., ]+\s+(\w+)\s*=", txt)
+    names = re.findall(r"public\s+static\s+(?:final\s+)?(?:volatile\s+)?[A-Za-z0-9_<>\[\]., ]+\s+(\w+)\s*=", txt)
     return sorted(set(names))
 
 

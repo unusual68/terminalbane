@@ -51,16 +51,20 @@ public class LivingEntityHealthGateMixin {
                 if (BaneConfig.dataWriteGuard
                         && BaneModRegistry.fromThirdParty(com.terminalbane.core.BaneModRegistry.snapshotStack())) {
                     String w626ak = com.terminalbane.core.SpillGate.thirdPartyCaller();
-                    // 【2026-10-21】精确兼容：HMB 的剑用 `setHealth` 做“攻击/回血”，
-                    //   全拦会让对手看起来完全没效果。只放行这一个命名空间，其余第三方照拦。
-                    if (BaneConfig.hmbAttackCompat && w626ak != null
-                            && w626ak.startsWith("com.hnhn.hmb.")) {
+                    // 【2026-10-21 / CR85e】HMB 的剑用 `setHealth` 做“攻击/回血”，全拦会让对手看起来没效果；
+                    //   但**按包名前缀全放**等于把“秒杀我们自己”的钥匙也给了它（setHealth(0) 前缀一样对得上）。
+                    //   现在走方向性判定：只放行「HMB + 往上写/持平」，往下写（含 0/NaN）照拦。
+                    float curH = ((LivingEntity) (Object) this).getHealth();
+                    com.terminalbane.core.PlayerHealthWrite.Verdict vh =
+                            com.terminalbane.core.PlayerHealthWrite.decide(
+                                    BaneConfig.hmbAttackCompat, w626ak, curH, value);
+                    if (vh == com.terminalbane.core.PlayerHealthWrite.Verdict.ALLOW) {
                         return;
                     }
                     ci.cancel();
                     GuardEvents.reportThrottled("phealth:" + self.getId(),
-                            "玩家写血守卫：拦截一次第三方写玩家血量"
-                                    + (w626ak == null ? "" : "（调用者=" + w626ak + "）"));
+                            "玩家写血守卫：拦截一次第三方写玩家血量 "
+                                    + com.terminalbane.core.PlayerHealthWrite.describe(vh, w626ak, curH, value));
                     // 【修626-AK】用户追加特征：「进背包就改血量的也是（死亡物品）特征」
                     //   ⇒ ①把调用者学成"抓过的物品"（以后一进背包就自动清）；
                     //     ②若是剑持有者，**当场**把它那个物品从背包清出去。

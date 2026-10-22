@@ -6,6 +6,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
@@ -40,7 +41,8 @@ public final class GuardTicker {
     };
 
     private static final Map<GameRules.Key<?>, String> SNAPSHOT = new LinkedHashMap<>();
-    private static final Map<java.util.UUID, Map<String, Double>> ATTR_SNAPSHOTS = new LinkedHashMap<>();
+    /** 【CR85e】属性对账周期（原 5 秒 ⇒ 1 秒：对手每 tick 写 2048 时，5 秒一次永远输）。 */
+    private static final long ATTR_CHECK_MS = 1000L;
     private static boolean snapshotted = false;
     private static long lastRuleCheck = 0L;
     private static long lastItemScan = 0L;
@@ -456,53 +458,96 @@ if (!snapshotted) {
 
     // ------------------------------------------------------------------ 属性守护（第27轮修2）
 
+    /**
+     * 【CR85e · roadmap 4.3】属性守护：基线不再"第一次看到就采信"，改由引擎的玩家默认属性表给出
+     * （{@link VanillaAttributes}），并把对账周期从 **5 秒缩到 1 秒** —— 对手每 tick 写 2048/1024 时，
+     * 5 秒一次的对账永远输，1 秒一次才有机会在它两次写之间把地基按回去。
+     */
     private static void guardAttributes(MinecraftServer server) {
+        if (!BaneConfig.attrGuard) {
+            return; // 【CR85e】attrGuard 从死键变成真闸：关掉=不检测也不写回
+        }
         long now = TrustedClock.monoMillis();
-        if (now - lastAttrCheck < 5000L) {
+        if (now - lastAttrCheck < ATTR_CHECK_MS) {
             return;
         }
         lastAttrCheck = now;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             try {
-                Map<String, Double> snap = ATTR_SNAPSHOTS.computeIfAbsent(player.getUUID(), k -> new LinkedHashMap<>());
-                checkAttr(player, snap, Attributes.MOVEMENT_SPEED);
-                checkAttr(player, snap, Attributes.ATTACK_DAMAGE);
-                checkAttr(player, snap, Attributes.MAX_HEALTH);
-                checkAttr(player, snap, Attributes.ATTACK_SPEED);
-                checkAttr(player, snap, Attributes.ARMOR);
-                checkAttr(player, snap, Attributes.ARMOR_TOUGHNESS);
-                checkAttr(player, snap, Attributes.KNOCKBACK_RESISTANCE);
-                checkAttr(player, snap, Attributes.LUCK);
-                // 第31轮修3：攻距（Forge 属性）也守护
-                try {
-                    checkAttr(player, snap, net.minecraftforge.common.ForgeMod.ENTITY_REACH.get());
-                } catch (Throwable ignored) {
-                }
-            } catch (Throwable ignored) {
+                checkAttributesFor(player);
+            } catch (Throwable t) {
+                SilentWatch.count("GuardTicker.guardAttributes", t);
             }
         }
     }
 
-    private static void checkAttr(ServerPlayer player, Map<String, Double> snap, Attribute attribute) {
+    /**
+     * 对**一个玩家**做一轮属性对账（无节流；给 {@link #guardAttributes} 与 GameTest 共用）。
+     *
+     * @return 本轮写回的属性个数（0 = 地基没被动过）
+     */
+    public static int checkAttributesFor(Player player) {
+        int fixes = 0;
+        if (player == null) {
+            return 0;
+        }
+        if (checkAttr(player, Attributes.MOVEMENT_SPEED)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.ATTACK_DAMAGE)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.MAX_HEALTH)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.ATTACK_SPEED)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.ARMOR)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.ARMOR_TOUGHNESS)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.KNOCKBACK_RESISTANCE)) {
+            fixes++;
+        }
+        if (checkAttr(player, Attributes.LUCK)) {
+            fixes++;
+        }
+        // 第31轮修3：攻距（Forge 属性）也守护
+        try {
+            if (checkAttr(player, net.minecraftforge.common.ForgeMod.ENTITY_REACH.get())) {
+                fixes++;
+            }
+        } catch (Throwable t) {
+            SilentWatch.count("GuardTicker.reach", t);
+        }
+        return fixes;
+    }
+
+    /** @return true = 这次对账写回了（基线被改过） */
+    private static boolean checkAttr(Player player, Attribute attribute) {
         try {
             AttributeInstance inst = player.getAttribute(attribute);
             if (inst == null) {
-                return;
+                return false;
             }
-            String key = attribute.getDescriptionId();
-            Double expect = snap.get(key);
-            if (expect == null) {
-                snap.put(key, inst.getBaseValue());
-                return;
+            double actual = inst.getBaseValue();
+            double baseline = VanillaAttributes.playerBaseline(attribute);
+            if (!VanillaAttributes.differs(actual, baseline)) {
+                return false;
             }
-            if (Math.abs(inst.getBaseValue() - expect) > 1.0E-6) {
-                inst.setBaseValue(expect);
-                if (attribute == Attributes.MAX_HEALTH && player.getHealth() > player.getMaxHealth()) {
-                    player.setHealth(player.getMaxHealth());
-                }
-                GuardEvents.report("属性守护：" + key + " 被改动，已写回");
+            inst.setBaseValue(baseline);
+            if (attribute == Attributes.MAX_HEALTH && player.getHealth() > player.getMaxHealth()) {
+                player.setHealth(player.getMaxHealth());
             }
-        } catch (Throwable ignored) {
+            GuardEvents.report("属性守护：" + attribute.getDescriptionId()
+                    + " 被改动，已写回（" + VanillaAttributes.describe(attribute, actual) + "）");
+            return true;
+        } catch (Throwable t) {
+            SilentWatch.count("GuardTicker.checkAttr", t);
+            return false;
         }
     }
 }

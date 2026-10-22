@@ -7,7 +7,9 @@ import com.terminalbane.core.BaneConfig;
 import com.terminalbane.core.BaneCore;
 import com.terminalbane.core.BaneGuard;
 import com.terminalbane.core.InventoryGuard;
+import com.terminalbane.core.MixinGate;
 import com.terminalbane.core.ModeGate;
+import com.terminalbane.core.SilentWatch;
 import com.terminalbane.core.Suppressor;
 import com.terminalbane.core.SwordPact;
 import com.terminalbane.core.SwordShield;
@@ -438,6 +440,91 @@ public final class CoreBehaviorGameTests {
             SwordPact.clearAll();
             SwordShield.clearAll();
         }
+    }
+
+    /** 13) 【CR85e】静默异常必须带因：首次出现就留「异常类 + 栈顶」，热点榜能按次数读到它。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void silentWatchKeepsFirstCause(GameTestHelper h) {
+        String tag = "GameTest#silentCause";
+        SilentWatch.count(tag, new IllegalStateException("cr85e-selftest"));
+        String detail = SilentWatch.detailOf(tag);
+        h.assertTrue(detail.contains("IllegalStateException"),
+                "静默定因应含异常类：实际=" + detail);
+        h.assertTrue(detail.contains("GameTest") || detail.contains("CoreBehaviorGameTests"),
+                "静默定因应含栈顶调用点：实际=" + detail);
+        h.assertTrue(SilentWatch.hotspotText(200).contains(tag),
+                "热点榜应能读到该点位：实际=" + SilentWatch.hotspotText(200));
+        h.succeed();
+    }
+
+    /** 14) 【CR85e】mixinGateOff 改值必须**立刻**生效（旧实现被 loaded 闩死 ⇒ 改了等于没改）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void mixinGateOffTakesEffectImmediately(GameTestHelper h) {
+        final String oldList = BaneConfig.mixinGateOff;
+        final boolean os = BaneConfig.safeMode, ol = BaneConfig.labMode;
+        final boolean oa = BaneConfig.mixinAttack, od = BaneConfig.mixinDefense;
+        final int ot = BaneConfig.interceptionTier;
+        try {
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.interceptionTier = 2;
+            BaneConfig.mixinAttack = true;
+            BaneConfig.mixinDefense = true;
+
+            BaneConfig.mixinGateOff = "LivingWardMixin";
+            h.assertFalse(MixinGate.allow("LivingWardMixin#terminalbane$wardHurt"),
+                    "写进 mixinGateOff 后应立刻拦截");
+            BaneConfig.mixinGateOff = "";
+            h.assertTrue(MixinGate.allow("LivingWardMixin#terminalbane$wardHurt"),
+                    "清空 mixinGateOff 后应立刻放行（不允许被 loaded 闩死）");
+            h.succeed();
+        } finally {
+            BaneConfig.mixinGateOff = oldList;
+            BaneConfig.safeMode = os;
+            BaneConfig.labMode = ol;
+            BaneConfig.mixinAttack = oa;
+            BaneConfig.mixinDefense = od;
+            BaneConfig.interceptionTier = ot;
+        }
+    }
+
+    /** 15) 【CR85e · 4.3】原版基线必须来自引擎的玩家默认属性表（不是我们先看见的那个值）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void vanillaBaselineComesFromEngine(GameTestHelper h) {
+        double maxHealth = com.terminalbane.core.VanillaAttributes.playerBaseline(
+                net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        double speed = com.terminalbane.core.VanillaAttributes.playerBaseline(
+                net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        double attack = com.terminalbane.core.VanillaAttributes.playerBaseline(
+                net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+        double atkSpeed = com.terminalbane.core.VanillaAttributes.playerBaseline(
+                net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED);
+        h.assertTrue(maxHealth == 20.0D, "玩家 MAX_HEALTH 原版基线应为 20，实际=" + maxHealth);
+        // 0.1 在引擎里是 float ⇒ 取回来是 0.10000000149011612；容差必须按浮点误差给（不能 1e-9）
+        h.assertTrue(Math.abs(speed - 0.1D) < 1.0E-6D, "玩家 MOVEMENT_SPEED 原版基线应为 0.1，实际=" + speed);
+        h.assertTrue(attack == 1.0D, "玩家 ATTACK_DAMAGE 原版基线应为 1.0，实际=" + attack);
+        h.assertTrue(atkSpeed == 4.0D, "玩家 ATTACK_SPEED 原版基线应为 4.0，实际=" + atkSpeed);
+        h.succeed();
+    }
+
+    /** 16) 【CR85e · 4.3】基线投毒：先被写成 2048，守护要按原版按回去（不是把 2048 当基线）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 40)
+    public static void poisonedAttributeBaselineIsRestored(GameTestHelper h) {
+        Player player = mockPlayer(h);
+        net.minecraft.world.entity.ai.attributes.AttributeInstance atk =
+                player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+        net.minecraft.world.entity.ai.attributes.AttributeInstance hp =
+                player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        h.assertTrue(atk != null && hp != null, "mock 玩家应带 ATTACK_DAMAGE / MAX_HEALTH 属性");
+        atk.setBaseValue(2048.0D);
+        hp.setBaseValue(1024.0D);
+        int fixes = com.terminalbane.core.GuardTicker.checkAttributesFor(player);
+        h.assertTrue(fixes >= 2, "至少应写回两项被投毒的地基属性，实际=" + fixes);
+        h.assertTrue(atk.getBaseValue() == 1.0D,
+                "ATTACK_DAMAGE 应按回原版 1.0（不能把 2048 当基线），实际=" + atk.getBaseValue());
+        h.assertTrue(hp.getBaseValue() == 20.0D,
+                "MAX_HEALTH 应按回原版 20（不能把 1024 当基线），实际=" + hp.getBaseValue());
+        h.succeed();
     }
 
     private static UnkillableZombie spawnUnkillable(GameTestHelper h) {

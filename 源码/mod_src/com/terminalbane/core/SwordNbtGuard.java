@@ -128,7 +128,7 @@ public final class SwordNbtGuard {
                     }
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("SwordNbtGuard.maintain");
+                SilentWatch.count("SwordNbtGuard.maintain", ignored);
             }
         }
         Integer prev = LAST_ENCH.get(id);

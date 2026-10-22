@@ -96,7 +96,7 @@ public final class CounterLevel {
             }
         } catch (Throwable t) {
             /* 允许：改档应用失败不能连累 tick（下一轮还会再试，因为 lastAppliedLevel 只在成功路径推进） */
-            com.terminalbane.core.SilentWatch.count("CounterLevel.applyOnChange");
+            com.terminalbane.core.SilentWatch.count("CounterLevel.applyOnChange", t);
         }
     }
 

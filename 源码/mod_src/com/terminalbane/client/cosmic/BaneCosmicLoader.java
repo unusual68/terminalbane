@@ -141,6 +141,8 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
             // 【CR85c】minimal：只挂一个 cosmic mask 层，完全照寰宇支配之剑的 base + mask 结构。
             if (minimal) {
                 try {
+                    // 【CR85d】minimal 也要喂星图集 UV；否则 cu* 还是默认值 ⇒ 星空层采样错位/花屏。
+                    feedCosmicUvs(spriteGetter);
                     if (!layers.isEmpty()) {
                         TextureAtlasSprite sprite = spriteGetter.apply(
                                 new Material(InventoryMenu.BLOCK_ATLAS, layers.get(0)));
@@ -161,34 +163,12 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
             try {
                 List<BakedModel> extras = new ArrayList<>(layers.size() + 1);
                 List<BakedQuad> glowQuads = null; // 第31轮修70：闪电层复用辉光层的几何
-                // 【修247】neo 剑体分支已砍（cosmic_neo 死重）；星图集 UV 计算保留（喂 bane_cosmic 的 cu*）
+                // 【修247】neo 剑体分支已砍（cosmic_neo 死重）；星图集 UV 计算**只留一份**（CR85 收口）
                 // 【第32轮修79】10 张星图集的 UV 矩形（float[40]）——供“仿它家”的星空层取样
                 // （与 neo 无关：json 里有 cosmic0..9 贴图键就算，星图集会被 stitch 进 atlas）
-                if (!neoTextures.isEmpty()) {
-                    try {
-                        float[] uvs = new float[40];
-                        boolean ok = true;
-                        for (int i = 0; i < 10; i++) {
-                            ResourceLocation rl = i < neoTextures.size()
-                                    ? neoTextures.get(i)
-                                    : new ResourceLocation(TerminalBaneMod.MODID, "item/misc/cosmic_" + i);
-                            TextureAtlasSprite s = spriteGetter.apply(new Material(InventoryMenu.BLOCK_ATLAS, rl));
-                            if (s == null) {
-                                ok = false;
-                                break;
-                            }
-                            uvs[i * 4] = s.getU0();
-                            uvs[i * 4 + 1] = s.getU1();
-                            uvs[i * 4 + 2] = s.getV0();
-                            uvs[i * 4 + 3] = s.getV1();
-                        }
-                        if (ok) {
-                            BaneCosmicShaders.setCosmicUvs(uvs);
-                            TerminalBaneMod.LOGGER.info("[TerminalBane] 星图集 UV 已计算（10 张，供星空层）");
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
+                // 【CR85e · 去重】原来这里与 feedCosmicUvs() 是**同一段逻辑抄了两份**（含一个裸空 catch）；
+                //   现在只调那一份：少 24 行、少一个吞异常点，日志/行为不变。
+                feedCosmicUvs(spriteGetter);
                 for (int i = 0; i < layers.size(); i++) {
                     TextureAtlasSprite sprite = spriteGetter.apply(new Material(InventoryMenu.BLOCK_ATLAS, layers.get(i)));
                     if (sprite == null) {
@@ -257,6 +237,32 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
                 TerminalBaneMod.LOGGER.warn("[TerminalBane] 剑的附加渲染层构建失败，回退原版模型：{}", t.toString());
             }
             return base;
+        }
+
+        /** 【CR85d】把 10 张星图集的 UV 矩形喂给 bane_cosmic 的 cu* uniforms。 */
+        private void feedCosmicUvs(Function<Material, TextureAtlasSprite> spriteGetter) {
+            if (neoTextures.isEmpty()) {
+                return;
+            }
+            try {
+                float[] uvs = new float[40];
+                for (int i = 0; i < 10; i++) {
+                    ResourceLocation rl = i < neoTextures.size()
+                            ? neoTextures.get(i)
+                            : new ResourceLocation(TerminalBaneMod.MODID, "item/misc/cosmic_" + i);
+                    TextureAtlasSprite s = spriteGetter.apply(new Material(InventoryMenu.BLOCK_ATLAS, rl));
+                    if (s == null) {
+                        return;
+                    }
+                    uvs[i * 4] = s.getU0();
+                    uvs[i * 4 + 1] = s.getU1();
+                    uvs[i * 4 + 2] = s.getV0();
+                    uvs[i * 4 + 3] = s.getV1();
+                }
+                BaneCosmicShaders.setCosmicUvs(uvs);
+                TerminalBaneMod.LOGGER.info("[TerminalBane] 星图集 UV 已计算（10 张，2D minimal）");
+            } catch (Throwable ignored) {
+            }
         }
 
         /**

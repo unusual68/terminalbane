@@ -70,12 +70,12 @@ public final class BoundaryClient {
                     // 【审查 P2-5】客户端副本用 DISCARDED（KILLED 会触发死亡表现/统计）
                     e.setRemoved(Entity.RemovalReason.DISCARDED);
                 } catch (Throwable t) {
-                    SilentWatch.count("BoundaryClient");
+                    SilentWatch.count("BoundaryClient", t);
                 }
                 try {
                     e.discard();
                 } catch (Throwable t) {
-                    SilentWatch.count("BoundaryClient");
+                    SilentWatch.count("BoundaryClient", t);
                 }
                 n++;
             }
@@ -85,7 +85,7 @@ public final class BoundaryClient {
                         "【反境界·客】已从客户端除名 " + n + " 个（累计 " + PURGED.get() + "）");
             }
         } catch (Throwable t) {
-            SilentWatch.count("BoundaryClient");
+            SilentWatch.count("BoundaryClient", t);
         }
     }
 

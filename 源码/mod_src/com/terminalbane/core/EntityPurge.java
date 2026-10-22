@@ -50,7 +50,7 @@ public final class EntityPurge {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onEntityJoinLevel", ignored);
         }
         // 【第32轮修101】剑·自我本源：掉出去的「元设定权柄」——加入世界即免疫（防爆/防火/防仙人掌销毁）
         try {
@@ -60,7 +60,7 @@ public final class EntityPurge {
                 SwordTech.protectOnJoin(item);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onEntityJoinLevel", ignored);
         }
     }
 
@@ -104,7 +104,7 @@ public final class EntityPurge {
                 GuardEvents.reportThrottled("blockguard", "方块保护：已拦截第三方自动破坏");
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onBlockBreak", ignored);
         }
     }
 
@@ -129,7 +129,7 @@ public final class EntityPurge {
             }
             SwordTech.rememberDig(sp, event.getPos());
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onBlockBreakDig", ignored);
         }
     }
 
@@ -159,7 +159,7 @@ public final class EntityPurge {
             }
             JUMP_GUARD.put(p.getUUID(), TrustedClock.monoMillis() + 500L);
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onLivingJumpForGuard", ignored);
         }
     }
 
@@ -174,7 +174,7 @@ public final class EntityPurge {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onJumpGuardAttack", ignored);
         }
     }
 
@@ -190,7 +190,7 @@ public final class EntityPurge {
                 event.setCanceled(true);
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onJumpGuardHurt", ignored);
         }
     }
 
@@ -225,7 +225,7 @@ public final class EntityPurge {
                     BusGuard.heartbeat(true);
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【接手轮 · 2026-10-17】反境界看门狗：世界里只要有他们的实体 ⇒ 拆支柱（不依赖攻击路径）
             try {
@@ -235,50 +235,50 @@ public final class EntityPurge {
                     }
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修334-W2】tick 停摆哨兵打点：这一行就是「剑还醒着」的证据；停摆 >5 秒哨兵会抓栈点名
             try {
                 TickSentry.beat();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修352-W17】存档层探针：level.dat 被「1 秒内反复改写」⇒ 告警（正常自动保存是分钟级）
             try {
                 SaveProbe.onServer(event.getServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修359-W25】区块 / 读世界守护：区块源被掉包、玩家所在区块读不到 ⇒ 告警 ＋ 强制加载兜底
             try {
                 WorldReadGuard.tickServer(event.getServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修360-W26】光照哨兵：露天却天空光 < 4（物理不可能）⇒ 疑光照被抹 ⇒ 告警 ＋ 重算
             try {
                 LightSentry.tickServer(event.getServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修364-W30】世界生成守护：种子被改 / 生成器被掉包（一生不变）⇒ 告警
             try {
                 WorldGenGuard.tickServer(event.getServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修368-W34】玩家实例身份守护：同 UUID 实例被换 / 两 API 互校不一致 ⇒ 告警
             try {
                 PlayerIdentityGuard.tickServer(event.getServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 不死必杀·追杀名单
             try {
                 BaneCore.tickPursuit();
                 Suppressor.tick();
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【修327】在案类型「持续清场」兜底扫（每 2 秒；**不依赖任何调用点** ⇒
             // 对手直接重建实体表/段/tick 表也照样被清掉；与「拒收生成」前后夹击）
@@ -289,43 +289,43 @@ public final class EntityPurge {
                     sweepInCaseTypes(event.getServer());
                 }
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 世界法则接管（时间 / 天气 / 刷怪 / 死亡保护 / 区块 / 掉落物）
             try {
                 WorldLaws.tick(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【第32轮修101】剑技：自我本源维护 + 因果断绝（学「永爱之刃2.2」）
             try {
                 SwordTech.tickServer(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 第31轮修14：虚空出生平台（修坐标溢出 + 加载后兜底补齐；不受"代码对抗总开关"影响）
             try {
                 VoidPlatformGuard.tick(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 【2026-10-20】世界健康 canary：登录后检查区块/实体表/连接；异常写安全模式标记（下次启动生效）。
             try {
                 WorldHealthCanary.tick(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 第31轮修19：「移动体检」诊断（每 20 tick 一行，定位"动不了"）
             try {
                 tickMoveDiag(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // 第31轮修21：启动自检（第 250 tick 打一次：mixin 挂载 + 反射就位）
             try {
                 SelfCheck.tickServer(ServerLifecycleHooks.getCurrentServer());
             } catch (Throwable ignored) {
-                SilentWatch.count("EntityPurge");
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
             // ===== 代码对抗（通用）=====
             // 【2026-10-20】安全/研究档：整块代码对抗（字节守卫/总线/回溯/清场）全部让路。
@@ -333,73 +333,73 @@ public final class EntityPurge {
                 try {
                     BaneBytecodeGuard.tick(true);
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onServerTick", ignored);
                 }
                 try {
                     BusGuard.tick();
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#onServerTick", ignored);
                 }
                 MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
                 if (server != null) {
                     try {
                         TickGuard.tickServer(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     try {
                         GuardTicker.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     // 第31轮修11：字段回溯 / 实体列表守护 / 类指针守护 / 坐标守护
                     try {
                         FieldRollback.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     try {
                         EntityListGuard.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     try {
                         KlassGuard.tickServer(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     try {
                         PositionGuard.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     // 第31轮修12（B 组 6/7）：槽位级背包回溯 + 佩剑守护
                     try {
                         SlotRollback.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     try {
                         SwordGuard.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     // 第31轮修12（C 组 10/11/12）：清场（非原版实体 / 非原版方块 / 持剑领域）
                     try {
                         PurgeKit.tick(server);
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                     // 【第32轮修239】延迟手术补做：tick 遍历中入队的容器手术在这里（遍历外）统一执行，防 CME。
                     try {
                         StoragePurger.flushDeferred();
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#onServerTick", ignored);
                     }
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#onServerTick", ignored);
         }
     }
     // ------------------------------------------------------------------ 清扫（通用）
@@ -442,7 +442,7 @@ public final class EntityPurge {
             }
             GuardEvents.report("一念删档：敌对生物 " + mobs + " · 掉落物 " + items);
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#scavengeAll", ignored);
         }
         return new int[]{mobs, items};
     }
@@ -485,11 +485,11 @@ public final class EntityPurge {
                                 targets.add(entity);
                             }
                         } catch (Throwable ignored) {
-                            SilentWatch.count("EntityPurge");
+                            SilentWatch.count("EntityPurge#sweepInCaseTypes", ignored);
                         }
                     }
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#sweepInCaseTypes", ignored);
                 }
                 for (Entity entity : targets) {
                     try {
@@ -507,7 +507,7 @@ public final class EntityPurge {
                         DeepCleanup.onRemoved(entity);
                         killed++;
                     } catch (Throwable ignored) {
-                        SilentWatch.count("EntityPurge");
+                        SilentWatch.count("EntityPurge#sweepInCaseTypes", ignored);
                     }
                 }
             }
@@ -516,7 +516,7 @@ public final class EntityPurge {
                         "【修327 在案类型清场】已强制清理 " + killed + " 个（对手重建多少次，2 秒内就清多少次）");
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#sweepInCaseTypes", ignored);
         }
         return killed;
     }
@@ -538,11 +538,11 @@ public final class EntityPurge {
                     DeepCleanup.onRemoved(entity); // 【第32轮修97】清扫敌对生物时也做深度清理
                     killed++;
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#sweepMonsters", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#sweepMonsters", ignored);
         }
         return killed;
     }
@@ -563,11 +563,11 @@ public final class EntityPurge {
                     StoragePurger.purge(level, entity);
                     n++;
                 } catch (Throwable ignored) {
-                    SilentWatch.count("EntityPurge");
+                    SilentWatch.count("EntityPurge#clearItems", ignored);
                 }
             }
         } catch (Throwable ignored) {
-            SilentWatch.count("EntityPurge");
+            SilentWatch.count("EntityPurge#clearItems", ignored);
         }
         return n;
     }

@@ -12,7 +12,8 @@ mod = '源码/mod_src/com/terminalbane'
 pages = open(os.path.join(mod, 'client/BanePages.java'), encoding='utf-8').read()
 cfg = open(os.path.join(mod, 'core/BaneConfig.java'), encoding='utf-8').read()
 
-fields = set(re.findall(r'public static (?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)', cfg))
+# 【CR85e】允许 public static volatile <type> name：总闸字段改成 volatile 后仍要能被这里看见
+fields = set(re.findall(r'public static (?:volatile\s+)?(?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)', cfg))
 reads = set(re.findall(r'getProperty\(\s*"([A-Za-z0-9_]+)"', cfg))
 reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*[^,()]*,\s*"([A-Za-z0-9_]+)"', cfg))
 reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*"([A-Za-z0-9_]+)"', cfg))

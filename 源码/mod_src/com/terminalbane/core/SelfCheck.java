@@ -316,7 +316,7 @@ public final class SelfCheck {
             LOG.info("[TerminalBane] [接手轮 {}]", com.terminalbane.core.KillService.summaryLine());
         } catch (Throwable t) {
             /* 允许：读数失败不影响自检主体 */
-            SilentWatch.count("SelfCheck.killServiceLine");
+            SilentWatch.count("SelfCheck.killServiceLine", t);
         }
         if (fail == 0) {
             LOG.info("[TerminalBane] 自检通过：{}/{} 项就位 ✓（{}）", total - fail, total, ok.toString().trim());

@@ -54,6 +54,27 @@ public final class KillFinish {
     private KillFinish() {
     }
 
+    /**
+     * 【CR85f · roadmap 4.3 收窄】这个目标需不需要我们补发"硬移除"（移除包 + 离开事件）？
+     *
+     * <p>判据：真服务端玩家（假玩家也是 {@link ServerPlayer}）或幽灵候选。
+     * **普通生物不补** —— 原版 {@code remove()} 自己会广播移除包，补发只是重复流量。
+     */
+    private static boolean needsHardRemoval(Entity e) {
+        if (e == null) {
+            return false;
+        }
+        if (e instanceof ServerPlayer) {
+            return true;
+        }
+        try {
+            return GhostRegistry.isGhostCandidate(e);
+        } catch (Throwable t) {
+            SilentWatch.count("KillFinish.needsHardRemoval", t);
+            return true; // 判据坏了就按老行为：宁可多补一包，也不要漏掉幽灵
+        }
+    }
+
     /** 一刀收尾：体态归零 → 类型按住 → 同 UUID / 同类型全清。 */
     public static void finish(Entity target) {
         if (BaneConfig.safeMode) { ActionLedger.record("safeMode", "安全模式：跳过收尾"); return; }   // 【修626-BI · 3】
@@ -203,7 +224,9 @@ public final class KillFinish {
         }
         // 【CR85 · 取长补短】HMB 的收尾冗余：移除包 + 离开事件 + 假玩家血量/经验包。
         //   只在服务端、且 killFinishHard 开时做；真玩家在上面就被保护链拦掉了，这里再加一道保险。
-        if (BaneConfig.killFinishHard) {
+        // 【CR85f · roadmap 4.3 收窄】只对「原版移除包不够用」的目标发：假玩家/幽灵实体。
+        //   普通生物被 remove 时原版自己会播移除包，我们再补一份纯属重复流量（实机 tick 里的白工）。
+        if (BaneConfig.killFinishHard && needsHardRemoval(target)) {
             try {
                 Level lv = target.level();
                 if (lv != null && !lv.isClientSide()) {

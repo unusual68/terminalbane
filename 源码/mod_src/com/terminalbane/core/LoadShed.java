@@ -110,7 +110,7 @@ public final class LoadShed {
             tickShedUntil = TrustedClock.monoMillis() + 15000L;
             TICK_SHEDS.incrementAndGet();
         } catch (Throwable t) {
-            SilentWatch.count("LoadShed.noteTickLag");
+            SilentWatch.count("LoadShed.noteTickLag", t);
         }
     }
 

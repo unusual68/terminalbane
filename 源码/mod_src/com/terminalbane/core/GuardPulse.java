@@ -108,7 +108,9 @@ public final class GuardPulse {
                     + " ｜ " + FlapGuard.summary()
                     + " ｜ " + BaselineAudit.summary()
                     + " ｜ " + TrustedClock.summary()
-                    + tail(SilentWatch.topTag().isEmpty() ? "" : "守卫异常热点=" + SilentWatch.topTag());
+                    + tail(SilentWatch.topTag().isEmpty() ? "" : "守卫异常热点=" + SilentWatch.topTag())
+                    // 【CR85e】可观测：不只报"最忙的点位名"，还报「抛什么 / 哪一行」
+                    + tail(SilentWatch.hotspotText(2).isEmpty() ? "" : "静默定因=" + SilentWatch.hotspotText(2));
             out[1] = "【2/6 哨兵】" + TickSentry.summary() + " ｜ " + ClientSentry.summary()
                     + " ｜ " + SentinelGuard.summary();
             out[2] = "【3/6 agent】" + AgentLedger.shortText()
@@ -251,7 +253,9 @@ public final class GuardPulse {
                     }
                     if (!hot.isEmpty()) {
                         LOG.warn("[修365-W31 守卫异常] 30 秒内热点点位：" + hot.toString()
-                                + "（≥20 次 ⇒ 疑该守卫被持续打崩 / 已失效：它还在跑，但每次都抛异常）");
+                                + "（≥20 次 ⇒ 疑该守卫被持续打崩 / 已失效：它还在跑，但每次都抛异常）"
+                                // 【CR85e】把「异常类 + 栈顶」直接打出来：告警自带定因，不必再翻日志
+                                + "；定因：" + SilentWatch.hotspotText(3));
                     }
                 }
                 lastSilentSnap = snap;
