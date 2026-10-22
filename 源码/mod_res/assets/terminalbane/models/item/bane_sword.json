@@ -17,6 +17,7 @@
   "cosmic": {
     "glow": "terminalbane:item/bane_sword_glow",
     "stars": "terminalbane:item/bane_sword_cosmic",
+    "star": "terminalbane:item/bane_sword_star",
     "lightning": true
   },
   "display": {

@@ -69,6 +69,9 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
                 layers.add(new ResourceLocation(cosmic.get(key).getAsString()));
             }
         }
+        // 【CR85b】星空皮肤：星尘底图单独一层（cutout，不是附加混合），由 starSwordSkin 实时开关
+        ResourceLocation starTexture = cosmic.has("star") && cosmic.get("star").isJsonPrimitive()
+                ? new ResourceLocation(cosmic.get("star").getAsString()) : null;
         // 【第32轮修78】cosmic.neo：照抄它家的剑身星空（bane_cosmic_neo）
         boolean neo = false;
         List<ResourceLocation> neoTextures = new ArrayList<>(10);
@@ -89,7 +92,7 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
         clean.remove("cosmic");
         clean.remove("loader");
         BlockModel base = context.deserialize(clean, BlockModel.class);
-        return new Geometry(base, layers, lightning, neo, layer0, neoTextures);
+        return new Geometry(base, layers, lightning, neo, layer0, neoTextures, starTexture);
     }
 
     /** 未烘焙几何：原版模型 + 附加层贴图。 */
@@ -105,14 +108,18 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
         private final boolean neo;
         private final String layer0;
         private final List<ResourceLocation> neoTextures;
+        /** 【CR85b】星尘底图（starSwordSkin 开时替代原紫色剑体贴图）。 */
+        private final ResourceLocation starTexture;
         Geometry(BlockModel baseModel, List<ResourceLocation> layers, boolean lightning,
-                 boolean neo, String layer0, List<ResourceLocation> neoTextures) {
+                 boolean neo, String layer0, List<ResourceLocation> neoTextures,
+                 ResourceLocation starTexture) {
             this.baseModel = baseModel;
             this.layers = layers;
             this.lightning = lightning;
             this.neo = neo;
             this.layer0 = layer0;
             this.neoTextures = neoTextures;
+            this.starTexture = starTexture;
         }
 
         @Override
@@ -178,6 +185,23 @@ public final class BaneCosmicLoader implements IGeometryLoader<BaneCosmicLoader.
                 if (glowQuads != null) {
                     extras.add(0, new BaneCosmicModel.PassModel(glowQuads,
                             BaneCosmicShaders::space, "space", base));
+                }
+                // 【CR85b】星尘底图：alpha 轮廓与原版完全一致；starSwordSkin 开时**替代** base（避免 z-fighting）
+                if (starTexture != null) {
+                    try {
+                        TextureAtlasSprite starSprite = spriteGetter.apply(
+                                new Material(InventoryMenu.BLOCK_ATLAS, starTexture));
+                        if (starSprite != null) {
+                            List<BakedQuad> starQuads = buildQuads(starSprite, 3, state, modelLocation);
+                            if (!starQuads.isEmpty()) {
+                                extras.add(0, new BaneCosmicModel.PassModel(starQuads,
+                                        () -> RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS),
+                                        "star", base));
+                            }
+                        }
+                    } catch (Throwable t) {
+                        TerminalBaneMod.LOGGER.warn("[TerminalBane] 星尘剑贴图层构建失败：{}", t.toString());
+                    }
                 }
                 // 【第31轮修70】剑身闪电：用辉光层的几何 + 闪电 RenderType（电弧由 shader 算）
                 // 【第31轮修73】这里**不能再查 readyLightning()** —— 模型烘焙发生在着色器注册之前，

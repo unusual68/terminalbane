@@ -57,7 +57,17 @@ public final class BaneCosmicModel implements BakedModel {
             }
             if (!extras.isEmpty() && BaneConfig.fancySword && BaneCosmicShaders.ready()) {
                 List<BakedModel> list = new ArrayList<>(1 + extras.size());
-                list.add(base);
+                // 【CR85b】starSwordSkin 开 ⇒ 星尘底图**替代** base（同轮廓、同位置，避免 z-fighting）
+                boolean star = false;
+                for (BakedModel extra : extras) {
+                    if (extra instanceof PassModel pm && "star".equals(pm.kind()) && pm.enabled()) {
+                        star = true;
+                        break;
+                    }
+                }
+                if (!star) {
+                    list.add(base);
+                }
                 for (BakedModel extra : extras) {
                     // 【第31轮修70】闪电层按开关挂
                     if (extra instanceof PassModel pm && !pm.enabled()) {
@@ -138,6 +148,9 @@ public final class BaneCosmicModel implements BakedModel {
             }
             if ("space".equals(kind)) {
                 return BaneConfig.swordSpace; // 【第31轮修75】深空底开关
+            }
+            if ("star".equals(kind)) {
+                return BaneConfig.starSwordSkin; // 【CR85b】星尘底图开关
             }
             if ("neo".equals(kind)) {
                 return BaneConfig.swordSpace; // 【第32轮修78】剑身星空（cosmic_neo）复用同一个开关

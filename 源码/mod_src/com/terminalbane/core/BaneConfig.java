@@ -568,6 +568,14 @@ public final class BaneConfig {
     public static boolean killFinishHard = true;
     /** 【CR85】收尾·伪造死亡事件：只在非玩家目标上 post LivingDeathEvent（默认关：会惊动其他模组）。 */
     public static boolean killFinishEcho = false;
+    /** 【CR85b】砧板之剑右键：右键清掉整个维度的非玩家实体 + 80 道闪电演出 + 吸物品（复刻 EndlessChaos）。 */
+    public static boolean swordManaitaRightClick = true;
+    /** 【CR85b】砧板右键的闪电数量（原版 80；上限 200）。 */
+    public static int swordManaitaBolts = 80;
+    /** 【CR85b】砧板右键的单次时间预算（ms）；到点收手，剩余目标留给下一次。 */
+    public static int swordManaitaBudgetMs = 50;
+    /** 【CR85b】砧板右键的吸物品半径（格；原版 150）。 */
+    public static double swordManaitaAttractRange = 150.0D;
     /** 【D2】防御档位：0=金身（全免疫）；1=护盾池（默认，可被打穿，破盾有脆弱期）；2=不免疫（普通武器）。 */
     public static int damageMode = 1;
     /** 【D2】护盾池上限（点）。仅在 damageMode=1 生效；默认 80，极限档仍可调高。 */
@@ -1213,6 +1221,10 @@ public final class BaneConfig {
         swordInteractKill = readBool(properties, "swordInteractKill", swordInteractKill); // 【CR85】
         killFinishHard = readBool(properties, "killFinishHard", killFinishHard); // 【CR85】
         killFinishEcho = readBool(properties, "killFinishEcho", killFinishEcho); // 【CR85】
+        swordManaitaRightClick = readBool(properties, "swordManaitaRightClick", swordManaitaRightClick); // 【CR85b】
+        swordManaitaBolts = readInt(properties, "swordManaitaBolts", swordManaitaBolts); // 【CR85b】
+        swordManaitaBudgetMs = readInt(properties, "swordManaitaBudgetMs", swordManaitaBudgetMs); // 【CR85b】
+        swordManaitaAttractRange = readDouble(properties, "swordManaitaAttractRange", swordManaitaAttractRange); // 【CR85b】
         damageMode = (int) readDouble(properties, "damageMode", damageMode);
         shieldPoints = readDouble(properties, "shieldPoints", shieldPoints);
         shieldRegen = readDouble(properties, "shieldRegen", shieldRegen);
@@ -1836,6 +1848,10 @@ public final class BaneConfig {
         properties.setProperty("swordInteractKill", Boolean.toString(swordInteractKill)); // 【CR85】
         properties.setProperty("killFinishHard", Boolean.toString(killFinishHard)); // 【CR85】
         properties.setProperty("killFinishEcho", Boolean.toString(killFinishEcho)); // 【CR85】
+        properties.setProperty("swordManaitaRightClick", Boolean.toString(swordManaitaRightClick)); // 【CR85b】
+        properties.setProperty("swordManaitaBolts", Integer.toString(swordManaitaBolts)); // 【CR85b】
+        properties.setProperty("swordManaitaBudgetMs", Integer.toString(swordManaitaBudgetMs)); // 【CR85b】
+        properties.setProperty("swordManaitaAttractRange", Double.toString(swordManaitaAttractRange)); // 【CR85b】
         properties.setProperty("damageMode", Integer.toString(damageMode));
         properties.setProperty("shieldPoints", Double.toString(shieldPoints));
         properties.setProperty("shieldRegen", Double.toString(shieldRegen));

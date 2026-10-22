@@ -381,6 +381,10 @@ public final class KeyNames {
         EXACT.put("swordInteractKill", "右键实体处决｜任何交互都是入口（CR85）");
         EXACT.put("killFinishHard", "收尾·硬移除｜移除包/离开事件/假玩家血量包（CR85）");
         EXACT.put("killFinishEcho", "收尾·伪造死亡事件｜默认关，只对非玩家（CR85）");
+        EXACT.put("swordManaitaRightClick", "砧板之剑·右键清场｜全维度非玩家 + 闪电 + 吸物品（CR85b）");
+        EXACT.put("swordManaitaBolts", "砧板右键·闪电数｜原版 80");
+        EXACT.put("swordManaitaBudgetMs", "砧板右键·时间预算（ms）｜到点收手");
+        EXACT.put("swordManaitaAttractRange", "砧板右键·吸物品半径（格）｜原版 150");
         EXACT.put("damageMode", "防御档位｜0金身 / 1护盾池 / 2不免疫（D2）");
         EXACT.put("shieldPoints", "护盾池上限（点）｜仅档位1");
         EXACT.put("shieldRegen", "护盾回复（点/秒）｜仅档位1");

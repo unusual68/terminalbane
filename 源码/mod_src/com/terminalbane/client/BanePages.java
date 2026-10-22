@@ -963,6 +963,21 @@ public final class BanePages {
         host.add(new BooleanOption("右键实体·处决入口",
                 "【CR85】右键点生物也走处决链（HMB 的“任何交互都是入口”）；关掉右键只走原版交互。默认开。",
                 () -> BaneConfig.swordInteractKill, v -> BaneConfig.swordInteractKill = v));
+        host.add(new BooleanOption("砧板之剑·右键清场",
+                "【CR85b】右键清掉整个维度的非玩家实体 + 80 道闪电 + 吸物品（复刻 EndlessChaos 砧板之剑）。默认开；研究档自动关。",
+                () -> BaneConfig.swordManaitaRightClick, v -> BaneConfig.swordManaitaRightClick = v));
+        host.add(new DoubleSliderOption("砧板右键·闪电数",
+                "每次右键召唤的视觉闪电数量（原版 80；上限 200）。",
+                () -> (double) BaneConfig.swordManaitaBolts,
+                v -> BaneConfig.swordManaitaBolts = (int) Math.round(v), 0.0D, 200.0D, 10.0D, true));
+        host.add(new DoubleSliderOption("砧板右键·时间预算（ms）",
+                "单次右键最多花多少毫秒清目标；到点收手，剩余目标留给下一次（默认 50）。",
+                () -> (double) BaneConfig.swordManaitaBudgetMs,
+                v -> BaneConfig.swordManaitaBudgetMs = (int) Math.round(v), 10.0D, 200.0D, 10.0D, true));
+        host.add(new DoubleSliderOption("砧板右键·吸物品半径",
+                "把多少格内的掉落物吸到脚下（原版 150）。",
+                () -> BaneConfig.swordManaitaAttractRange,
+                v -> BaneConfig.swordManaitaAttractRange = v, 16.0D, 256.0D, 8.0D, true));
         host.add(new BooleanOption("收尾·硬移除（包/离开事件）",
                 "【CR85】收尾时补移除包 + EntityLeaveLevelEvent + 假玩家血量/经验包（HMB 的收尾冗余）。默认开。",
                 () -> BaneConfig.killFinishHard, v -> BaneConfig.killFinishHard = v));

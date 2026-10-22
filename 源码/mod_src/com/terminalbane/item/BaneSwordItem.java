@@ -624,6 +624,16 @@ public class BaneSwordItem extends SwordItem {
                         + " §f· 方块实体 §d" + beCount + " §f· 清场 §a" + purgeEnt + "§f/§a" + purgeBlk), true);
             }
         }
+        // 【CR85b · 取长补短】砧板之剑右键：清掉整个维度的非玩家实体 + 闪电演出 + 吸物品。
+        //   复刻自 EndlessChaos 的 ManaitaSwordGod.m_7203_；跳过玩家/自家实体/掉落物/经验球。
+        if (!level.isClientSide() && BaneConfig.swordManaitaRightClick
+                && player instanceof net.minecraft.server.level.ServerPlayer spManaita) {
+            int killed = com.terminalbane.core.SwordPurge.purge(spManaita, player.isShiftKeyDown());
+            if (killed > 0) {
+                player.displayClientMessage(Component.literal(
+                        "§c§l[元设定权柄] §r§f砧板右键：§e" + killed + " §f个目标已清除"), true);
+            }
+        }
         // 【第32轮修114】蓄力模式：按住右键 = 举剑 + 时序删去；松开 = 发动（见 releaseUsing）。
         if (BaneConfig.swordStall) {
             // 【第32轮修116】关键修复：服务端也要进入"使用中"。
