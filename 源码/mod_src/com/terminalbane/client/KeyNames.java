@@ -119,6 +119,7 @@ public final class KeyNames {
         EXACT.put("suppressSeconds", "压制时长（秒）");
         EXACT.put("suppressUntilGone", "压制到彻底消失");
         EXACT.put("leftClickKill", "左键处决｜左键一下单体必杀");
+        EXACT.put("leftClickMode", "左键攻击方式｜全链处决 / 只改血");
         EXACT.put("combatMaster", "攻击总闸｜关掉后左键/右键/蓄力/自瞄全部交回原版");
         EXACT.put("leftClickHitAny", "左键可打任意目标｜连友方/装饰实体也算目标");
         EXACT.put("chainKill", "无穷湮灭｜杀一个连带波及周围");

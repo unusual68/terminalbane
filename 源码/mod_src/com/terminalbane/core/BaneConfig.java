@@ -509,6 +509,24 @@ public final class BaneConfig {
     // ------------------------------------------------------------------ 攻击 / 防御（剑本体）
     /** 左键直接处决（onLeftClickEntity → 一刀必杀）。 */
     public static boolean leftClickKill = true;
+
+    /**
+     * 【CR85s · 2026-10-23】左键攻击方式（K → 攻击页可一键切换）。
+     *
+     * <ul>
+     *   <li>{@code EXECUTE}：全链处决（拆甲 → 死卡 → 破壁 → 真伤 → 写血 → die → 移除/除名），现状；</li>
+     *   <li>{@code HEALTH_ONLY}：**只改血** —— 只写血量（原版 setHealth + 行为指纹血量字段），
+     *       不 die()、不除名、不拆甲、不发死亡事件。用来区分「打不死」卡在哪：
+     *       ① 血压根没写进去（改血后 getHealth 仍高）② 血写进去了但目标死不了（isAlive/die 被架空）。</li>
+     * </ul>
+     */
+    public static LeftClickMode leftClickMode = LeftClickMode.EXECUTE;
+
+    /** 左键攻击方式（见 {@link #leftClickMode}）。 */
+    public enum LeftClickMode {
+        EXECUTE,
+        HEALTH_ONLY
+    }
     /** 【2026-10-21 · 评审 P0-2】攻击总闸：false ⇒ 左键/右键/蓄力/自瞄/连锁/死卡全部让路（原版行为）。
      *  <p>这是 {@code MetaSwitches.combat(false)} 真正落地的键；只关其中一个子键不会误伤其它路径。 */
     /** 【CR85e · 可见性】总闸一律 volatile：TAB 里切完，mixin/包闸/tick 线程下一次读就必须看见（不再是"改了半天没生效"）。 */

@@ -1,5 +1,38 @@
 # Changelog
 
+## CR85s — 2026-10-23（解析 healthtestentity + 左键攻击方式按钮：新增「只改血」）
+
+> 样本 `healthtestentity-1.0.0-r3.jar`（28130 B）静态解析见 [逆向/healthtest/分析-healthtestentity.md](逆向/healthtest/分析-healthtestentity.md)；
+> 只做离线反编译，未进游戏生成。
+
+### 这个靶子是什么
+
+4 个 tier 的蓝色蠹虫（maxHealth 200）：
+- `getHealth / isAlive / isDeadOrDying` 被 `LivingEntityHealthMixin` 接管；
+- 受伤单次 ≤10、冷却 10 tick、最低 1；**每 tick 把血夹回 ≥1 并写回全部存储**；
+- 血的存储从“普通 float 字段”（Tier1）一路升级到「XOR + Base64 + AES + JNI/Map + 堆外 ByteBuffer 五处取最大」（Tier4）。
+
+⇒ **纯伤害/纯改血对它必然无效**；要杀只能绕过死亡链（die/remove/除名）或中性化它的 mixin/存储。
+
+### 新增：左键攻击方式
+
+- 配置键 `leftClickMode`：`EXECUTE`（全链处决，默认）/ `HEALTH_ONLY`（只改血）。
+- K 菜单 →「攻击」页新增按钮「左键攻击方式（点击切换）」，点一下切换、立即生效并存盘。
+- `HEALTH_ONLY` 行为（`core/HealthOnlyAttack`）：`setHealth(0)` + `HealthFieldProbe` 行为指纹字段写；
+  **不 die / 不除名 / 不拆甲 / 不触发掉落**，命中后把「血 X→Y｜字段写 N｜已死/仍活」发到聊天栏。
+- 左键两个入口（`onLeftClickEntity` / `hurtEnemy`）都接了这个模式，避免原版再补一次伤害；
+- 应用任何预设时强制拉回 `EXECUTE`（诊断档不被预设带进实战）。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（mixin 58/112 失败 0、冒烟 147/147、页面/键总表/危险开关清单均已重生成）。
+- 装机：mod `cf89dcf2…` / agent `e60e86ba…`（未变），回滚点 `preCR85s-20261023-040304`。
+
+### 用法
+
+进游戏 → K → 攻击 → 点「左键攻击方式」切到**只改血** → 打 Tier1~4 各一下：
+- 血读回 1.0/200 = 血没落下去（或每 tick 被夹回）；
+- 血 0 但仍活 = 血写进去了、死亡链被架空。
 ## CR85r — 2026-10-23（按「仪表盘不可信」评审逐条核账：修 28 条自伤 ERROR / 停摆误报 / 幽灵重复登记）
 
 > 依据 `运行取证/rz-20261023-1032`（10:32–10:37 一局）。评审的 8 条硬伤**逐条核过**：6 条成立并已修，2 条是读法/设计问题（见文末）。

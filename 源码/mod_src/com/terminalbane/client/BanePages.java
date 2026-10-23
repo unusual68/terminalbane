@@ -32,6 +32,12 @@ public final class BanePages {
         host.add(new CategoryOption("处决与暴击"));
         host.add(new BooleanOption("「悖论裁定」一刀必杀（左键直接处决）", "onLeftClickEntity → 直接处决；面板伤害 1008，普通生物一剑即死",
                 () -> BaneConfig.leftClickKill, v -> BaneConfig.leftClickKill = v));
+        // 【CR85s · 2026-10-23】左键攻击方式：全链处决 ⇄ 只改血（点一下切换，立即生效）
+        host.add(new EnumOption<>("左键攻击方式（点击切换）",
+                "全链处决=拆甲→死卡→破壁→真伤→写血→die→移除（现状）；"
+                        + "只改血=只写血量（setHealth + 行为指纹血量字段），不 die/不除名/不拆甲 —— "
+                        + "用来判断「打不死」是血没写进去，还是血写了但目标死不了",
+                () -> BaneConfig.leftClickMode, v -> BaneConfig.leftClickMode = v, BaneConfig.LeftClickMode.class));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

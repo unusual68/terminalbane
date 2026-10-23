@@ -5,6 +5,7 @@ import com.terminalbane.core.BaneConfig;
 import com.terminalbane.core.BaneCore;
 import com.terminalbane.core.BaneGuard;
 import com.terminalbane.core.SwordEntry;
+import com.terminalbane.core.HealthOnlyAttack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -133,6 +134,14 @@ public class BaneSwordItem extends SwordItem {
         if (!BaneConfig.leftClickKill) {
             return true;
         }
+        // 【CR85s】左键攻击方式=只改血：只写血，不走处决链（不 die/不除名/不拆甲）
+        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY) {
+            if (SwordEntry.claim(attacker instanceof Player pp ? pp : null, target, "hurtEnemyHealthOnly")) {
+                HealthOnlyAttack.strike(target, attacker instanceof Player pp ? pp : null);
+                notifyChain(attacker);
+            }
+            return true;
+        }
         // 【CR85 · 取长补短】同一 tick 内 leftClick/hurtEnemy/右键实体 可能都进来 ⇒ 只放行一次
         if (!SwordEntry.claim(attacker instanceof Player p ? p : null, target, "hurtEnemy")) {
             return true;
@@ -188,6 +197,14 @@ public class BaneSwordItem extends SwordItem {
         }
         if (!BaneConfig.leftClickKill) {
             return false;
+        }
+        // 【CR85s】左键攻击方式=只改血：只写血，消费这次左键（不让原版再补一次伤害），不 die/不除名
+        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY) {
+            if (SwordEntry.claim(player, entity, "leftClickHealthOnly")) {
+                HealthOnlyAttack.strike(entity, player);
+                notifyChain(player);
+            }
+            return true;
         }
         // 【第32轮修146】照抄「永爱之刃」左键：命中时播一次攻击音效
         try {

@@ -328,7 +328,9 @@ public final class ModernOptions {
                 "MID", "中（标准）",
                 "HIGH", "强（全特效）",
                 "BLOCK", "硬拦（不启动）",
-                "MARK", "仅标记");
+                "MARK", "仅标记",
+                "EXECUTE", "全链处决",
+                "HEALTH_ONLY", "只改血");
 
         private Component text() {
             String raw = String.valueOf(getter.get());

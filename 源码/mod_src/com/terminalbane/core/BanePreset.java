@@ -41,6 +41,8 @@ public final class BanePreset {
      * @return 人话结果，供界面/聊天栏显示
      */
     public static String apply(int preset) {
+        // 【CR85s】预设一律把「左键攻击方式」拉回全链处决：只改血是诊断档，不该被预设悄悄带进实战
+        BaneConfig.leftClickMode = BaneConfig.LeftClickMode.EXECUTE;
         switch (preset) {
             case RESEARCH: {
                 // 研究：剑只当普通武器，能正常死/正常挨打，用来做 A/B 对照
