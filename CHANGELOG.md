@@ -1,5 +1,35 @@
 # Changelog
 
+## CR85w — 2026-10-23（omnimobs 面板血仍杀不动的第二刀：entrySet 绕过 + 失败留证）
+
+> 依据 `运行取证/rz-20261023-1415`（14:15–14:19）：silverlight 与 flashfur 被钉死成功，但 **iron_golem 血=200.0 超时**（14:18:58 起钉 → 14:18:59 超时）。
+
+### 推断（附证据）
+
+- `HealthManager._a` 的兜底值是 `getMaxHealth()`；iron_golem 读到 **200.0 = 满血** ⇒ 要么表里这一项没被写成 0，要么 `_a` 走的兜底；
+- `ProtectedWeakHashMap` 只保护 `put/putIfAbsent/replace/remove/clear/putAll/replaceAll`，**entrySet 没有覆盖**；
+- 上一刀只做了「字段直读 + put 读回验证 + Unsafe 换表」，缺的是「**改 Entry 本身**」这条最直接的路 —— 一旦 `put` 被 `AccessChecker` 静默吞掉、Unsafe 换表又因字段/类型问题失败，就全线失守。
+
+### 修
+
+1. `zeroViaEntry()`：遍历 `entrySet()`，按**同一性**找到目标条目，直接 `Entry.setValue(0)`（不经过被保护的 put）；
+2. 顺序改为：**entrySet → put+读回 → Unsafe 换表**，前一步成功就不做后一步；
+3. 全链路留证（每实体 5 秒一条，`GuardEvents`）：
+   - `[面板血] … 表=… ｜entry=… ｜表内值=… ｜getHealth=…`
+   - `[面板血·未拿表] … 字段=… ｜表=null/getHealth=…`（区分“字段被摘/方法被封印”与“表在但写不进”）
+4. 外层异常改为 `SilentWatch.note`（不再静默吞）。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（59 mixin / 113 注入点失败 0、冒烟 147/147）。
+- 装机：mod `b6646a74…` / agent `e60e86ba…`，回滚点 `preCR85w-20261023-102152`。
+
+### 下一局怎么读
+
+- 看到 `[面板血] … entry=true ｜表内值=0.0 ｜getHealth=0.0` ⇒ 写成功，剩下只是 deathTime 走表；
+- 看到 `entry=false ｜表内值=200.0` ⇒ 表里没有这一项（或 `_a` 走兜底），下一刀改“先把 maxHealth 写成 0 再钉”；
+- 看到 `[面板血·未拿表] 字段=false` ⇒ `HealthManager` 被 agent 类级封印摘了字段，需先在配置里放行该类（`drillTargets` 去掉 omnimobs 或关 `seal...`）。
+
 ## CR85v — 2026-10-23（只改血对 omnimobs 失效定因：血量在受保护的静态表里；Unsafe 换表绕过）
 
 > 依据 `运行取证/rz-20261023-1308`（13:08–13:16）：`铁傀儡 iron_golem 血=160.0 / 4.3`、`super_steve 血=20.0` 超时；而 healthtestentity 的 tier2/tier4 与 silverlight 都被钉死成功。

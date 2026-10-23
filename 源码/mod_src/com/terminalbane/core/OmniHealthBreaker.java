@@ -231,16 +231,40 @@ public final class OmniHealthBreaker {
                 if (mapObj instanceof Map<?, ?> m) {
                     @SuppressWarnings("unchecked")
                     Map<Object, Object> mm = (Map<Object, Object>) m;
-                    zeroed = zeroInMap(mm, e);
+                    // 【CR85w】① 首选 entrySet().setValue：ProtectedWeakHashMap 只保护 put/remove/clear，
+                    //   **没有**覆盖 entrySet ⇒ 直接改 Entry 的值可绕过 AccessChecker 栈校验。
+                    zeroed = zeroViaEntry(mm, e);
+                    // ② 普通 put + 读回验证（万一没被保护）
+                    if (!zeroed) {
+                        zeroed = zeroInMap(mm, e);
+                    }
+                    // ③ 最后才换表（Unsafe 写静态字段）
                     if (!zeroed && field != null) {
-                        // 【CR85v】这个表是被保护的：`put` 要过 AccessChecker 的栈校验（我们不在白名单）
-                        //   ⇒ 反射 put 是“静默不写”。退路：用 Unsafe 把静态字段整体换成普通 WeakHashMap
-                        //   （先复制旧内容，保留其它 boss 的血；换完之后它自己的写入也照常走普通 map）。
                         zeroed = replaceMapWithPlainUnsafe(field, e);
                     }
+                    // 【CR85w】诊断（每实体一条/5 秒）：把“为什么没写进去”留证，下一局不用猜
+                    try {
+                        GuardEvents.reportThrottled("panelZero:" + cn + ":" + e.getUUID(),
+                                "[面板血] " + cn + "｜表=" + mm.getClass().getSimpleName()
+                                        + "｜entry=" + zeroed + "｜表内值=" + String.valueOf(mm.get(e))
+                                        + "｜getHealth=" + trimHealth(e));
+                    } catch (Throwable ignored) {
+                        /* 允许：诊断失败不影响写血 */
+                    }
+                } else {
+                    // 【CR85w】连表都拿不到：留证（字段在不在 / getHealthHashMap 是否返回 null）
+                    try {
+                        GuardEvents.reportThrottled("panelZeroNoMap:" + cn + ":" + e.getUUID(),
+                                "[面板血·未拿表] " + cn + "｜字段=" + (field != null)
+                                        + "｜表=" + (mapObj == null ? "null" : mapObj.getClass().getName())
+                                        + "｜getHealth=" + trimHealth(e));
+                    } catch (Throwable ignored) {
+                        /* 允许：诊断失败不影响写血 */
+                    }
                 }
-            } catch (Throwable ignored) {
-                /* 允许：拿不到表就当“不是这一类”，交给通用写血路径 */
+            } catch (Throwable t) {
+                /* 允许：这条链整体失败也不影响其它写血路径；留一次计数便于下局定位 */
+                SilentWatch.note("OmniHealthBreaker.zeroHealthOnly", t);
             }
             // ② 无敌帧 / 自回血计时清 0（否则它自己的 tick 会把血补回来）
             try {
@@ -267,6 +291,33 @@ public final class OmniHealthBreaker {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /** 【CR85w】走 entrySet 的 Entry.setValue：不经过被 AccessChecker 保护的 put。 */
+    private static boolean zeroViaEntry(Map<Object, Object> mm, Object key) {
+        try {
+            for (Map.Entry<Object, Object> en : mm.entrySet()) {
+                if (en.getKey() == key) {
+                    en.setValue(Float.valueOf(0.0F));
+                    Object v = en.getValue();
+                    return v instanceof Number n && n.floatValue() <= 0.0F;
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：弱表迭代期间被清理是正常的 */
+        }
+        return false;
+    }
+
+    private static String trimHealth(Entity e) {
+        try {
+            if (e instanceof net.minecraft.world.entity.LivingEntity le) {
+                return String.format(java.util.Locale.ROOT, "%.1f", Float.valueOf(le.getHealth()));
+            }
+        } catch (Throwable ignored) {
+            /* 允许：读不到就不显示 */
+        }
+        return "?";
     }
 
     /** 普通 put 并**读回验证**（防护盾表把 put 静默吞掉，返回的 value 不是证据）。 */
