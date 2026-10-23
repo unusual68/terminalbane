@@ -50,6 +50,8 @@ public final class HealthOnlyAttack {
     private static final AtomicLong PINNED_FAILED = new AtomicLong();
     /** 钉血兜底 tick 上限（原版 deathTime 阈值是 20）。 */
     private static final int PIN_TICKS = 30;
+    /** HEAD 钉血的重入闸（writeZero 里的探测会再读 getHealth，绝不能递归）。 */
+    private static final ThreadLocal<Boolean> IN_PIN = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private static final class Pin {
         final UUID id;
@@ -237,6 +239,35 @@ public final class HealthOnlyAttack {
         }
     }
 
+    /**
+     * 【CR85u】由 {@code LivingEntityHealthPinMixin} 在 `baseTick()` 的 HEAD 调用（死亡检查之前）。
+     * 不在钉名单 ⇒ 立即返回（每个实体每 tick 一次 Map 查询；钉名单为空时连查询都不做）。
+     */
+    public static void beforeBaseTick(Object self) {
+        if (PINS.isEmpty()) {
+            return;
+        }
+        if (!(self instanceof LivingEntity living)) {
+            return;
+        }
+        try {
+            if (!PINS.containsKey(living.getUUID())) {
+                return;
+            }
+            if (Boolean.TRUE.equals(IN_PIN.get())) {
+                return;
+            }
+            IN_PIN.set(Boolean.TRUE);
+            try {
+                writeZero(living);
+            } finally {
+                IN_PIN.set(Boolean.FALSE);
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.beforeBaseTick", t);
+        }
+    }
+
     /** 服务端 tick 末（GuardTicker）调用：把钉住的每个目标血写 0，并检查是否已被原版移除。 */
     static void pinTick(MinecraftServer server) {
         if (PINS.isEmpty()) {
@@ -286,40 +317,74 @@ public final class HealthOnlyAttack {
                 SilentWatch.note("HealthOnlyAttack.zero.probe", t);
             }
             try {
-                java.lang.reflect.Method w = protectedWriterOf(living.getClass());
-                if (w != null) {
-                    w.invoke(living, Float.valueOf(0.0F));
+                for (java.lang.reflect.Method w : healthWritersOf(living.getClass())) {
+                    try {
+                        w.invoke(living, Float.valueOf(0.0F));
+                    } catch (Throwable ignored) {
+                        /* 单个写入器失败不影响其它层 */
+                    }
                 }
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.zero.protected", t);
+            }
+            // 【CR85u】同步层也钉 0（治“getHealth 读同步数据项”的实现）
+            try {
+                SyncHealthPin.pinDead(living, 0.0F);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.sync", t);
             }
         } finally {
             Suppressor.exitBypass(prev);
         }
     }
 
-    /** 在类继承链上找 `void writeProtectedHealth(float)`（名字包含 writeProtectedHealth 即可，浮参唯一）。 */
-    private static java.lang.reflect.Method protectedWriterOf(Class<?> c) {
-        try {
-            Class<?> k = c;
-            int guard = 0;
-            while (k != null && guard++ < 16) {
-                for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
-                    if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == float.class
-                            && m.getName().contains("writeProtectedHealth")) {
-                        m.setAccessible(true);
-                        return m;
+    /** 【CR85u】每个类的“血量写入器”缓存（名字含 health、单 float 参数、void 返回）。 */
+    private static final java.util.Map<Class<?>, java.lang.reflect.Method[]> WRITERS =
+            new java.util.concurrent.ConcurrentHashMap<Class<?>, java.lang.reflect.Method[]>();
+
+    /**
+     * 找**所有**可能的血量写入入口（不再只认 `writeProtectedHealth` 一个名字）：
+     * `void xxxHealth(float)` 形态即可（排除 max/min/damage/heal/setHealth 这些会改错语义的）。
+     * 命中与否由写入后 `getHealth()` 是否真的下降来验证 —— 写不动的会自动被忽略（值已写坏也无所谓，
+     * 因为目标本来就在我们的钉死名单里）。
+     */
+    private static java.lang.reflect.Method[] healthWritersOf(Class<?> c) {
+        return WRITERS.computeIfAbsent(c, k -> {
+            java.util.List<java.lang.reflect.Method> out = new java.util.ArrayList<java.lang.reflect.Method>();
+            try {
+                Class<?> q = k;
+                int guard = 0;
+                while (q != null && guard++ < 16) {
+                    for (java.lang.reflect.Method m : q.getDeclaredMethods()) {
+                        if (m.getParameterCount() != 1 || m.getParameterTypes()[0] != float.class
+                                || m.getReturnType() != void.class) {
+                            continue;
+                        }
+                        String n = m.getName().toLowerCase(java.util.Locale.ROOT);
+                        if (!n.contains("health")) {
+                            continue;
+                        }
+                        if (n.contains("max") || n.contains("min") || n.contains("damage")
+                                || n.contains("heal") || n.equals("sethealth")) {
+                            continue;
+                        }
+                        try {
+                            m.setAccessible(true);
+                            out.add(m);
+                        } catch (Throwable ignored) {
+                            /* 允许：拿不到句柄的方法跳过 */
+                        }
                     }
+                    if (q == net.minecraft.world.entity.LivingEntity.class) {
+                        break;
+                    }
+                    q = q.getSuperclass();
                 }
-                if (k == net.minecraft.world.entity.LivingEntity.class) {
-                    break;
-                }
-                k = k.getSuperclass();
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.healthWritersOf", t);
             }
-        } catch (Throwable t) {
-            SilentWatch.note("HealthOnlyAttack.protectedWriterOf", t);
-        }
-        return null;
+            return out.toArray(new java.lang.reflect.Method[0]);
+        });
     }
 
     public static String line() {

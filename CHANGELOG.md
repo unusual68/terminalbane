@@ -1,5 +1,38 @@
 # Changelog
 
+## CR85u — 2026-10-23（加强改血：baseTick HEAD 钉血 + 泛化血量写入器 + 同步层钉 0）
+
+> 目标：把「只改血·钉死」从“依赖 tick 相位顺序”升级为**顺序无关**，并把“只认 writeProtectedHealth 一个名字”扩成泛化写入。
+
+### 1. 新增 LivingEntityHealthPinMixin（注入 LivingEntity.m_6075_ = baseTick HEAD）
+
+原版死亡检查就在 baseTick 里（javap 核过：isDeadOrDying && isPositionEntityTicking ⇒ tickDeath）。
+之前只在**服务端 tick 末**写 0，隐含假设“没有别的相位在更晚的时候回血”；现在在**死亡检查之前**再写一次：
+
+- 目标在钉名单里 ⇒ baseTick 每次看到的都是 0 ⇒ deathTime 连续 +1（顺序无关，不再看谁后跑）；
+- 不在钉名单 ⇒ 一次 Map 查询后立即返回（钉名单为空时连查询都不做）；
+- ThreadLocal 重入闸：writeZero 里的探测会再读 getHealth，绝不递归。
+
+### 2. 泛化血量写入器（不再只认一个方法名）
+
+healthWritersOf(Class)：在类继承链上找**所有** `void xxxHealth(float)`（名字含 health、单 float、void），
+排除 max/min/damage/heal/setHealth 这些会改错语义的；按类缓存。写入后由 getHealth() 是否下降自然筛掉无效的。
+healthtestentity 的 writeProtectedHealth 仍会被命中，其它实现换名字也照样能写。
+
+### 3. 同步层也钉 0
+
+writeZero 追加 SyncHealthPin.pinDead(living, 0)（治“getHealth 读同步数据项”的实现）。
+
+### 边界（不变）
+
+仍然**不调 die/remove/discard**，移除由原版 deathTime 完成 ⇒ 没有掉落物；实体需在 ticking 区块；
+若类已被 agent 类级封印，反射写会落到默认返回值上 ⇒ 钉血失败（改用全链）。
+
+### 验证与装机
+
+- tools/selfcheck.sh 全绿：mixin 审计 **59 个 mixin / 113 个注入点 ⇒ 失败 0**、冒烟 147/147、文档数字审计通过。
+- 装机：mod 29c9cd86… / agent e60e86ba…，回滚点 preCR85u-20261023-050507。
+
 ## CR85t — 2026-10-23（改血击杀方案：`HEALTH_PIN`「只改血·钉死」）
 
 > 目标：用**只写血**的方式杀掉 healthtestentity（该靶子每 tick 把血夹回 ≥1、isAlive/isDeadOrDying 被 mixin 接管）。
