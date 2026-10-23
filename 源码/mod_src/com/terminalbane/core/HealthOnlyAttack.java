@@ -41,6 +41,29 @@ public final class HealthOnlyAttack {
     private static final Queue<Pending> PENDING = new ConcurrentLinkedQueue<Pending>();
     private static final AtomicLong BOUNCED = new AtomicLong();
 
+    // ────────────────────────────── 只改血·钉死（HEALTH_PIN）──────────────────────────────
+    /** 钉血目标：每 tick 末把血写 0，连续 20 tick 让原版 deathTime 走到 20 ⇒ remove(KILLED)。 */
+    private static final java.util.Map<UUID, Pin> PINS = new java.util.concurrent.ConcurrentHashMap<UUID, Pin>();
+    /** 钉血成功移除计数。 */
+    private static final AtomicLong PINNED_KILLED = new AtomicLong();
+    /** 钉血失败（时间到仍在）计数。 */
+    private static final AtomicLong PINNED_FAILED = new AtomicLong();
+    /** 钉血兜底 tick 上限（原版 deathTime 阈值是 20）。 */
+    private static final int PIN_TICKS = 30;
+
+    private static final class Pin {
+        final UUID id;
+        final ServerLevel level;
+        final String type;
+        int ticks = PIN_TICKS;
+
+        Pin(UUID id, ServerLevel level, String type) {
+            this.id = id;
+            this.level = level;
+            this.type = type;
+        }
+    }
+
     private static final class Pending {
         final UUID id;
         final ServerLevel level;
@@ -168,8 +191,141 @@ public final class HealthOnlyAttack {
         }
     }
 
+    // ────────────────────────────── 只改血·钉死 ──────────────────────────────
+
+    /**
+     * 【CR85s2】**只改血·钉死**：把目标的血每 tick 钉回 0，靠原版 `tickDeath` 的 deathTime 机制移除它。
+     *
+     * <p><b>为什么这样能杀</b>（原版事实，javap 核过 LivingEntity）：
+     * <ul>
+     *   <li>`baseTick()` 每 tick 检查 `isDeadOrDying()`，为真且实体在 ticking 区块 ⇒ `tickDeath()`；</li>
+     *   <li>`tickDeath()` 把 `deathTime` 加 1；到 20 ⇒ `broadcastEntityEvent(60)` + `remove(KILLED)`。</li>
+     * </ul>
+     * 目标自己的 tick 每 tick 把血“回夹”到 ≥1，但它是在 `super.tick()` **之后**才写回；
+     * 我们在**服务端 tick 末**再写 0 ⇒ 下一 tick 的 `baseTick` 每次都看到 0 ⇒ deathTime 连续 +1 ⇒ 20 tick 被移除。
+     *
+     * <p><b>怎么对“血藏在别处”的目标也生效</b>：反射调用它自己的 `writeProtectedHealth(float)`
+     * （这个靶模组 Tier1~4 都实现了它，内部会把**全部存储层**一起写：字段/Map/AES/原生桥/堆外缓冲/同步项），
+     * 再叠加 `setHealth(0)` + `HealthFieldProbe`（防其它实现没这个方法）。
+     *
+     * <p>纪律：仍然**不调用 die()/discard()/remove()** —— 移除是原版 deathTime 自己做的；
+     * 我们只做“写血”这一件事。
+     */
+    public static boolean strikePin(Entity entity, Player player) {
+        if (!(entity instanceof LivingEntity living)) {
+            return false;
+        }
+        try {
+            if (!ReadyGate.lethalOk()) {
+                GuardEvents.reportThrottled("healthPinNotReady",
+                        "[只改血·钉死] 游戏尚未就绪 ⇒ 不起钉（与全链处决同口径）");
+                return false;
+            }
+            if (!(living.level() instanceof ServerLevel sl)) {
+                return false;
+            }
+            writeZero(living);
+            PINS.put(living.getUUID(), new Pin(living.getUUID(), sl, typeName(living)));
+            HITS.incrementAndGet();
+            GuardEvents.reportThrottled("healthPinStart",
+                    "[只改血·钉死] 已起钉：" + typeName(living) + "｜每 tick 末写血 0，"
+                            + "等原版 deathTime 走满 20 tick（最多 " + PIN_TICKS + " tick）");
+            return true;
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.strikePin", t);
+            return false;
+        }
+    }
+
+    /** 服务端 tick 末（GuardTicker）调用：把钉住的每个目标血写 0，并检查是否已被原版移除。 */
+    static void pinTick(MinecraftServer server) {
+        if (PINS.isEmpty()) {
+            return;
+        }
+        try {
+            for (Pin p : new java.util.ArrayList<Pin>(PINS.values())) {
+                Entity e = find(p.level, p.id);
+                if (e == null || e.isRemoved()) {
+                    PINS.remove(p.id);
+                    PINNED_KILLED.incrementAndGet();
+                    GuardEvents.reportThrottled("healthPinKilled",
+                            "[只改血·钉死] " + p.type + " 已被移除（原版 deathTime 机制，剩余 "
+                                    + p.ticks + " tick）｜累计 " + PINNED_KILLED.get());
+                    continue;
+                }
+                if (e instanceof LivingEntity le) {
+                    writeZero(le);
+                }
+                if (--p.ticks <= 0) {
+                    PINS.remove(p.id);
+                    PINNED_FAILED.incrementAndGet();
+                    float after = e instanceof LivingEntity le2 ? le2.getHealth() : Float.NaN;
+                    GuardEvents.reportThrottled("healthPinFailed",
+                            "[只改血·钉死] " + p.type + " 超时仍在（血=" + trim(after) + "）"
+                                    + "⇒ 血的读取层没被写穿，需要 agent 侧中性化它的 mixin/存储类 "
+                                    + "｜累计失败 " + PINNED_FAILED.get());
+                }
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.pinTick", t);
+        }
+    }
+
+    /** 写 0：原版同步项 + 行为指纹字段 + 目标自己的 writeProtectedHealth（若存在）。 */
+    private static void writeZero(LivingEntity living) {
+        byte[] prev = Suppressor.enterBypass();
+        try {
+            try {
+                living.setHealth(0.0F);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.setHealth", t);
+            }
+            try {
+                HealthFieldProbe.writeHealth(living, 0.0F);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.probe", t);
+            }
+            try {
+                java.lang.reflect.Method w = protectedWriterOf(living.getClass());
+                if (w != null) {
+                    w.invoke(living, Float.valueOf(0.0F));
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.protected", t);
+            }
+        } finally {
+            Suppressor.exitBypass(prev);
+        }
+    }
+
+    /** 在类继承链上找 `void writeProtectedHealth(float)`（名字包含 writeProtectedHealth 即可，浮参唯一）。 */
+    private static java.lang.reflect.Method protectedWriterOf(Class<?> c) {
+        try {
+            Class<?> k = c;
+            int guard = 0;
+            while (k != null && guard++ < 16) {
+                for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == float.class
+                            && m.getName().contains("writeProtectedHealth")) {
+                        m.setAccessible(true);
+                        return m;
+                    }
+                }
+                if (k == net.minecraft.world.entity.LivingEntity.class) {
+                    break;
+                }
+                k = k.getSuperclass();
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.protectedWriterOf", t);
+        }
+        return null;
+    }
+
     public static String line() {
-        return "只改血=中" + HITS.get() + "/死" + DEAD.get() + "（最近：" + last + "）";
+        return "只改血=中" + HITS.get() + "/死" + DEAD.get()
+                + "｜钉死=成" + PINNED_KILLED.get() + "/败" + PINNED_FAILED.get()
+                + "（最近：" + last + "）";
     }
 
     private static String typeName(LivingEntity e) {

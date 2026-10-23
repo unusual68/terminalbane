@@ -524,8 +524,12 @@ public final class BaneConfig {
 
     /** 左键攻击方式（见 {@link #leftClickMode}）。 */
     public enum LeftClickMode {
+        /** 全链处决（现状）。 */
         EXECUTE,
-        HEALTH_ONLY
+        /** 只改血：写一次血，只用于观测（不 die/不除名）。 */
+        HEALTH_ONLY,
+        /** 只改血·钉死：每 tick（服务端 tick 末）把血钉回 0，连续 20+ tick ⇒ 走原版 deathTime 机制被移除。 */
+        HEALTH_PIN
     }
     /** 【2026-10-21 · 评审 P0-2】攻击总闸：false ⇒ 左键/右键/蓄力/自瞄/连锁/死卡全部让路（原版行为）。
      *  <p>这是 {@code MetaSwitches.combat(false)} 真正落地的键；只关其中一个子键不会误伤其它路径。 */

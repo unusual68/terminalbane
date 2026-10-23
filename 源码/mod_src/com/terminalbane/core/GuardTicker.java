@@ -106,6 +106,13 @@ public final class GuardTicker {
         } catch (Throwable ignored) {
             /* 允许：诊断失败不能连累 tick */
         }
+        // 【CR85s2】只改血·钉死：服务端 tick 末把钉住的靶子血写 0（此时实体自己的 tick 已跑完，
+        //   下一 tick 的 baseTick 才会看到 0 ⇒ deathTime 连续 +1 ⇒ 20 tick 被原版移除）
+        try {
+            HealthOnlyAttack.pinTick(server);
+        } catch (Throwable ignored) {
+            /* 允许：钉血失败不能连累 tick */
+        }
         // 【D4 · 2026-10-20】防御有效性自检（内部 60 秒节流；异常会当场补注册 + 兜底维持）
         try {
             DefenseSelfCheck.tick(server);

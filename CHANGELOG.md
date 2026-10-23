@@ -1,5 +1,40 @@
 # Changelog
 
+## CR85t — 2026-10-23（改血击杀方案：`HEALTH_PIN`「只改血·钉死」）
+
+> 目标：用**只写血**的方式杀掉 healthtestentity（该靶子每 tick 把血夹回 ≥1、isAlive/isDeadOrDying 被 mixin 接管）。
+
+### 原版事实（javap 核过 `LivingEntity`，不是推测）
+
+- `baseTick()`：`isDeadOrDying() && level.isPositionEntityTicking(this)` ⇒ `tickDeath()`；
+- `tickDeath()`：`deathTime++`，**≥20** ⇒ `broadcastEntityEvent(60)` + `remove(KILLED)`。
+
+⇒ 只要让 `isDeadOrDying()` 在**连续 20 个 tick 的 baseTick 时刻**都为真，实体就会被原版移除 —— 不需要调 `die()`。
+
+### 为什么「写一次 0」不行、「每 tick 末钉 0」行
+
+- 靶子的 `tick()` 在 `super.tick()` **之后**把血夹回 ≥1 ⇒ 单次写 0 会在下一次 baseTick 之前被擦掉（上一刀为此加了 2 tick 复核，看到的就是“回夹”）；
+- 在**服务端 tick 末**（实体 tick 与夹回都已跑完）再写 0 ⇒ 下一 tick 的 baseTick 每次看到的都是 0 ⇒ deathTime 连续 +1。
+
+### 实现（`leftClickMode=HEALTH_PIN`，K → 攻击页第三个档位）
+
+- 命中起钉 30 tick；`GuardTicker`（`ServerTickEvent.END`）每 tick 末执行：
+  `setHealth(0)` + `HealthFieldProbe.writeHealth(0)` + **反射调用目标自己的 `writeProtectedHealth(0)`**
+  —— Tier1~4 的这个方法会把**全部存储层**一起写（字段 / XOR+Base64+AES / HealthBridge / HealthVault / 堆外 ByteBuffer / 同步项）；
+- 被移除 ⇒ 报 `[只改血·钉死] … 已被移除（原版 deathTime 机制）`；30 tick 仍在 ⇒ 报失败与原因；
+- 仍然**不调 die()/remove()/discard()** —— 移除由原版 deathTime 完成。
+
+### 边界
+
+- 没有掉落物/死亡事件（`remove(KILLED)` 不走 `die()`）；要掉落请用全链处决；
+- 实体需在 ticking 区块（跑远则 deathTime 不走，30 tick 判失败）；
+- 若 agent 已把这些类类级封印，反射写会落到“恒返回默认值”的方法上 ⇒ 钉血失败（改用全链/全返回）。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（mixin 58/112 失败 0、冒烟 147/147、文档全部重生成）。
+- 装机：mod `164da875…` / agent `e60e86ba…`（未变），回滚点 `preCR85s3-20261023-043255`。
+
 ## CR85s — 2026-10-23（解析 healthtestentity + 左键攻击方式按钮：新增「只改血」）
 
 > 样本 `healthtestentity-1.0.0-r3.jar`（28130 B）静态解析见 [逆向/healthtest/分析-healthtestentity.md](逆向/healthtest/分析-healthtestentity.md)；

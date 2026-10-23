@@ -320,17 +320,24 @@ public final class ModernOptions {
             });
         }
 
-        private static final java.util.Map<String, String> ENUM_CN = java.util.Map.of(
-                "KNOWN_ONLY", "只拦已知对手",
-                "ALL", "拦所有非玩家实体",
-                "OFF", "关闭",
-                "LOW", "弱（少量粒子）",
-                "MID", "中（标准）",
-                "HIGH", "强（全特效）",
-                "BLOCK", "硬拦（不启动）",
-                "MARK", "仅标记",
-                "EXECUTE", "全链处决",
-                "HEALTH_ONLY", "只改血");
+        /** 【CR85s2】条目超过 10 条 ⇒ 不能用 Map.of（最多 10 对），改成静态块。 */
+        private static final java.util.Map<String, String> ENUM_CN;
+
+        static {
+            java.util.Map<String, String> m = new java.util.HashMap<String, String>();
+            m.put("KNOWN_ONLY", "只拦已知对手");
+            m.put("ALL", "拦所有非玩家实体");
+            m.put("OFF", "关闭");
+            m.put("LOW", "弱（少量粒子）");
+            m.put("MID", "中（标准）");
+            m.put("HIGH", "强（全特效）");
+            m.put("BLOCK", "硬拦（不启动）");
+            m.put("MARK", "仅标记");
+            m.put("EXECUTE", "全链处决");
+            m.put("HEALTH_ONLY", "只改血");
+            m.put("HEALTH_PIN", "只改血·钉死");
+            ENUM_CN = java.util.Collections.unmodifiableMap(m);
+        }
 
         private Component text() {
             String raw = String.valueOf(getter.get());

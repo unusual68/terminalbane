@@ -134,10 +134,16 @@ public class BaneSwordItem extends SwordItem {
         if (!BaneConfig.leftClickKill) {
             return true;
         }
-        // 【CR85s】左键攻击方式=只改血：只写血，不走处决链（不 die/不除名/不拆甲）
-        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY) {
-            if (SwordEntry.claim(attacker instanceof Player pp ? pp : null, target, "hurtEnemyHealthOnly")) {
-                HealthOnlyAttack.strike(target, attacker instanceof Player pp ? pp : null);
+        // 【CR85s】左键攻击方式=只改血 / 只改血·钉死：只写血，不走处决链（不 die/不除名/不拆甲）
+        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY
+                || BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_PIN) {
+            if (SwordEntry.claim(attacker instanceof Player p3 ? p3 : null, target, "hurtEnemyHealthOnly")) {
+                Player pp = attacker instanceof Player p2 ? p2 : null;
+                if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_PIN) {
+                    HealthOnlyAttack.strikePin(target, pp);
+                } else {
+                    HealthOnlyAttack.strike(target, pp);
+                }
                 notifyChain(attacker);
             }
             return true;
@@ -198,10 +204,15 @@ public class BaneSwordItem extends SwordItem {
         if (!BaneConfig.leftClickKill) {
             return false;
         }
-        // 【CR85s】左键攻击方式=只改血：只写血，消费这次左键（不让原版再补一次伤害），不 die/不除名
-        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY) {
+        // 【CR85s】左键攻击方式=只改血 / 只改血·钉死：只写血，消费这次左键（不让原版再补一次伤害）
+        if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY
+                || BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_PIN) {
             if (SwordEntry.claim(player, entity, "leftClickHealthOnly")) {
-                HealthOnlyAttack.strike(entity, player);
+                if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_PIN) {
+                    HealthOnlyAttack.strikePin(entity, player);
+                } else {
+                    HealthOnlyAttack.strike(entity, player);
+                }
                 notifyChain(player);
             }
             return true;
