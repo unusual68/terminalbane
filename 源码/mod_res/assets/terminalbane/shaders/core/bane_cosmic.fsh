@@ -36,7 +36,9 @@ void main() {
     vec4 spr = texture(Sampler0, texCoord0);
     // 【CR85d】mask 兼容两种图：旧图用 alpha 当轮廓；寰宇图是“黑底白剑”不透明图 ⇒ 用亮度。
     float mask = spr.a * max(spr.r, max(spr.g, spr.b));
-    if (mask < 0.02) {
+    // 【CR85q · 2026-10-23 实机】mask 只有 35 个亮像素（16×16 的细剑轮廓）⇒ 原阈值 0.02 会把
+    //   “边缘半亮像素”整片丢掉，叠加后肉眼看就是“星空层没画”。阈值降到 0.008。
+    if (mask < 0.008) {
         discard; // 只画星空层贴图轮廓内
     }
     float t = time;
@@ -52,10 +54,12 @@ void main() {
     c += star(cu8, base * 16.0 + vec2( t * 0.110, -t * 0.085), 0.42);
     // 亮度与闪烁（整层轻微呼吸，避免“死星图”）
     float tw = 0.82 + 0.18 * sin(t * 2.1 + base.x * 90.0 + base.y * 70.0);
-    c *= 1.15 * tw;
+    // 【CR85q】原来 ×1.15：按实机纹理离线算过，整层平均亮度只有 ~16/255（附加混合后几乎看不见）。
+    //   抬到 ×3.4，并把基础 alpha 从 0.80 提到 0.95 —— 目标平均亮度 ~48、峰值打满。
+    c *= 3.4 * tw;
     // 偏冷色调（它家星空偏冷紫/蓝白）
     c *= vec3(0.92, 0.97, 1.10);
-    float a = mask * opacity * (0.80 + 0.20 * sin(t * 1.6));
+    float a = mask * opacity * (0.95 + 0.05 * sin(t * 1.6));
     // 附加混合（RenderType = ADDITIVE）：颜色按 alpha 预乘
     fragColor = linear_fog(vec4(c * a * ColorModulator.rgb, a * ColorModulator.a),
                            vertexDistance, FogStart, FogEnd, FogColor);

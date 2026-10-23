@@ -56,7 +56,8 @@ public final class HandRenderProbe {
     /** 一行摘要（自检/诊断用）。 */
     public static String line() {
         return "手持探针：进" + ENTERED.get() + "/完" + COMPLETED.get()
-                + "（剑" + SWORD_ENTERED.get() + "/其它" + OTHER_ENTERED.get() + "）";
+                + "（剑" + SWORD_ENTERED.get() + "/其它" + OTHER_ENTERED.get() + "）"
+                + "｜星空层提交=" + com.terminalbane.client.cosmic.BaneCosmicModel.submitted();
     }
 
     /** 每 10 秒最多一条（由手持探针事件里调用）。 */

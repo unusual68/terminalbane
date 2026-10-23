@@ -39,6 +39,15 @@ public final class BaneCosmicModel implements BakedModel {
     private final BakedModel base;
     private final List<BakedModel> extras;
     private static boolean loggedOnce;
+    /** 【CR85q】附加层“真的被提交去画”的次数（每次 getRenderTypes 命中一次 +1）。
+     *  <p>用来区分两种“星空层看不见”：① 根本没提交（模型/pass 链断）② 提交了但画出来是空的
+     *  （着色器/纹理问题）。每 10 秒随 D14 摘要打一行。 */
+    private static final java.util.concurrent.atomic.AtomicLong SUBMITTED =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    public static long submitted() {
+        return SUBMITTED.get();
+    }
 
     public BaneCosmicModel(BakedModel base, List<BakedModel> extras) {
         this.base = base;
@@ -171,6 +180,7 @@ public final class BaneCosmicModel implements BakedModel {
         @Override
         public List<RenderType> getRenderTypes(ItemStack stack, boolean fabulous) {
             try {
+                SUBMITTED.incrementAndGet(); // 【CR85q】提交计数（诊断用，不影响渲染）
                 RenderType type = renderType.get();
                 if (type != null) {
                     return List.of(type);
