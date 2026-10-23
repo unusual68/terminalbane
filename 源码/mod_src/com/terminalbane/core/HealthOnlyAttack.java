@@ -1,9 +1,14 @@
 package com.terminalbane.core;
 
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -32,8 +37,77 @@ public final class HealthOnlyAttack {
     /** 只改血判定为「已死」的次数。 */
     private static final AtomicLong DEAD = new AtomicLong();
     private static volatile String last = "无";
+    /** 【CR85s】2 tick 后复核：只改血在“每 tick 回夹”的靶子上会当场假死，必须晚一拍再读一次。 */
+    private static final Queue<Pending> PENDING = new ConcurrentLinkedQueue<Pending>();
+    private static final AtomicLong BOUNCED = new AtomicLong();
+
+    private static final class Pending {
+        final UUID id;
+        final ServerLevel level;
+        final String type;
+        final float before;
+        final float immediate;
+        int ticks = 2;
+
+        Pending(UUID id, ServerLevel level, String type, float before, float immediate) {
+            this.id = id;
+            this.level = level;
+            this.type = type;
+            this.before = before;
+            this.immediate = immediate;
+        }
+    }
 
     private HealthOnlyAttack() {
+    }
+
+    /** 由 {@link GuardTicker#tick(MinecraftServer)} 每 tick 调用（2 tick 后复核）。 */
+    static void afterTick(MinecraftServer server) {
+        if (PENDING.isEmpty()) {
+            return;
+        }
+        try {
+            for (Pending p = PENDING.peek(); p != null; p = PENDING.peek()) {
+                if (p.ticks-- > 0) {
+                    break; // 队列按提交顺序，队头没到点 => 后面也没到
+                }
+                PENDING.poll();
+                float after = Float.NaN;
+                boolean removed = true;
+                try {
+                    Entity e = find(p.level, p.id);
+                    removed = e == null || e.isRemoved();
+                    if (e instanceof LivingEntity le) {
+                        after = le.getHealth();
+                    }
+                } catch (Throwable t) {
+                    SilentWatch.note("HealthOnlyAttack.verify", t);
+                }
+                boolean bounced = !removed && !(after <= 0.0F);
+                if (bounced) {
+                    BOUNCED.incrementAndGet();
+                }
+                GuardEvents.reportThrottled("healthOnlyAfter",
+                        "[只改血·2 tick 后] " + p.type + " 血 " + trim(p.before) + " → 即时 " + trim(p.immediate)
+                                + " → 复核 " + (removed ? "已不在世界" : trim(after))
+                                + (bounced ? "｜★回夹（目标自己把血写回去了）" : ""));
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.afterTick", t);
+        }
+    }
+
+    private static Entity find(ServerLevel level, UUID id) {
+        try {
+            for (Entity e : level.getAllEntities()) {
+                if (e != null && id.equals(e.getUUID())) {
+                    return e;
+                }
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.find", t);
+        }
+        return null;
     }
 
     /**
@@ -73,9 +147,18 @@ public final class HealthOnlyAttack {
             if (dead) {
                 DEAD.incrementAndGet();
             }
-            last = typeName(living) + " 血 " + trim(before) + "→" + trim(after)
-                    + "（字段写 " + fields + "）" + (dead ? "｜已死" : "｜仍活");
-            GuardEvents.reportThrottled("healthOnlyHit", "[只改血] " + last);
+            last = typeName(living) + " 血 " + trim(before) + "→即时" + trim(after)
+                    + "（字段写 " + fields + "）" + (dead ? "｜即时已死" : "｜仍活");
+            GuardEvents.reportThrottled("healthOnlyHit", "[只改血] " + last
+                    + "（2 tick 后自动复核；对“每 tick 回夹”的靶子即时值不算数）");
+            // 2 tick 后复核（由 GuardTicker 驱动）：把「当场写下去」与「下一 tick 被目标写回」分开
+            try {
+                if (living.level() instanceof ServerLevel sl) {
+                    PENDING.offer(new Pending(living.getUUID(), sl, typeName(living), before, after));
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.enqueue", t);
+            }
             return dead;
         } catch (Throwable t) {
             SilentWatch.note("HealthOnlyAttack.strike", t);

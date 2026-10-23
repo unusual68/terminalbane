@@ -100,6 +100,12 @@ public final class GuardTicker {
         } catch (Throwable ignored) {
             /* 允许：兜底维持失败不能连累 tick */
         }
+        // 【CR85s】只改血的 2 tick 后复核（诊断：区分“当场写下去”与“下一 tick 被回夹”）
+        try {
+            HealthOnlyAttack.afterTick(server);
+        } catch (Throwable ignored) {
+            /* 允许：诊断失败不能连累 tick */
+        }
         // 【D4 · 2026-10-20】防御有效性自检（内部 60 秒节流；异常会当场补注册 + 兜底维持）
         try {
             DefenseSelfCheck.tick(server);
