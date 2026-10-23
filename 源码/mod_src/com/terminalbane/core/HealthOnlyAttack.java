@@ -147,6 +147,14 @@ public final class HealthOnlyAttack {
         float before = 0.0F;
         float after = 0.0F;
         int fields = 0;
+        // 【CR85x · 2026-10-23】★绝不在客户端写血★
+        //   实机证据（19:54 局）：客户端实体也被钉名单命中 ⇒ 客户端每 tick 做反射/换表，
+        //   getHealth 被写成 0 ⇒ 客户端把实体当“已死”（不再正常渲染/追踪），
+        //   玩家看到的是旧位置的模型，而真正判定箱在服务端位置 ⇒ “只能打旁边的空气”。
+        //   客户端还会因此长时间不 tick（K 键界面打不开）。所有写血只在服务端做。
+        if (living.level() == null || living.level().isClientSide()) {
+            return false;
+        }
         byte[] prev = Suppressor.enterBypass();
         try {
             if (!ReadyGate.lethalOk()) {
@@ -232,6 +240,9 @@ public final class HealthOnlyAttack {
                         "[只改血·钉死] 游戏尚未就绪 ⇒ 不起钉（与全链处决同口径）");
                 return false;
             }
+            if (living.level() == null || living.level().isClientSide()) {
+                return false; // 【CR85x】客户端不写血（见 strike 顶部注释）
+            }
             if (!(living.level() instanceof ServerLevel sl)) {
                 return false;
             }
@@ -257,6 +268,10 @@ public final class HealthOnlyAttack {
             return;
         }
         if (!(self instanceof LivingEntity living)) {
+            return;
+        }
+        // 【CR85x】客户端实体也可能命中同一 UUID —— 这里直接跳过，绝不写客户端血量
+        if (living.level() == null || living.level().isClientSide()) {
             return;
         }
         try {
@@ -300,9 +315,19 @@ public final class HealthOnlyAttack {
                     PINS.remove(p.id);
                     PINNED_FAILED.incrementAndGet();
                     float after = e instanceof LivingEntity le2 ? le2.getHealth() : Float.NaN;
+                    String diag = "";
+                    try {
+                        boolean dod = e instanceof LivingEntity le3 && le3.isDeadOrDying();
+                        boolean alive = e.isAlive();
+                        int dt = deathTimeOf(e);
+                        diag = "｜deathTime=" + dt + "｜isDeadOrDying=" + dod + "｜isAlive=" + alive
+                                + "｜pos=" + e.blockPosition().toShortString();
+                    } catch (Throwable ignored) {
+                        /* 允许：诊断字段取不到就不显示 */
+                    }
                     GuardEvents.reportThrottled("healthPinFailed",
-                            "[只改血·钉死] " + p.type + " 超时仍在（血=" + trim(after) + "）"
-                                    + "⇒ 血的读取层没被写穿，需要 agent 侧中性化它的 mixin/存储类 "
+                            "[只改血·钉死] " + p.type + " 超时仍在（血=" + trim(after) + "）" + diag
+                                    + " ⇒ 血的读取层没被写穿，或原版 deathTime 没推进"
                                     + "｜累计失败 " + PINNED_FAILED.get());
                 }
             }
@@ -311,8 +336,31 @@ public final class HealthOnlyAttack {
         }
     }
 
+    /** 读原版 deathTime（f_20919_）；取不到返回 -1。 */
+    private static int deathTimeOf(Entity e) {
+        try {
+            Class<?> k = e.getClass();
+            int guard = 0;
+            while (k != null && guard++ < 16) {
+                for (java.lang.reflect.Field f : k.getDeclaredFields()) {
+                    if ("f_20919_".equals(f.getName())) {
+                        f.setAccessible(true);
+                        return f.getInt(e);
+                    }
+                }
+                k = k.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+            /* 允许：字段名随映射变化时静默 */
+        }
+        return -1;
+    }
+
     /** 写 0：原版同步项 + 行为指纹字段 + 目标自己的 writeProtectedHealth（若存在）。 */
     private static void writeZero(LivingEntity living) {
+        if (living.level() == null || living.level().isClientSide()) {
+            return; // 【CR85x】双保险：客户端一律不写
+        }
         byte[] prev = Suppressor.enterBypass();
         try {
             try {

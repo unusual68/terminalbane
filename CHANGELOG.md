@@ -1,5 +1,31 @@
 # Changelog
 
+## CR85x — 2026-10-23（★客户端也在写血★：打空拳/看见假位置/客户端 84–168 秒不 tick/K 打不开，全是它）
+
+> 依据 `运行取证/rz-20261023-1950`（19:50–19:57）。玩家症状：**打不到本尊、打它旁边的空气才掉血；改血没用；结尾按 K 打不开界面**。
+
+### 定因
+
+- `HealthOnlyAttack.beforeBaseTick` 注入在 `LivingEntity.baseTick`，**客户端实体也会命中同一 UUID 的钉名单** ⇒ 客户端每 tick 也在 `setHealth(0)` + 反射字段探测 + `HealthManager` 表换写；
+- 客户端 `getHealth()` 被写成 0 ⇒ 客户端把实体当“已死”：不再正常渲染/追踪，屏幕上是**旧位置的残影**；服务端判定箱仍在真实位置 ⇒ **点残影没伤害、点旁边空气反而命中**；
+- 同一份每 tick 反射/换表的开销落在客户端 tick 上 ⇒ 日志里 `客户端已 84/96/…/168 秒没有 tick`；输入处理也在 tick 里 ⇒ **K 键打不开界面**。
+- 面板血这一刀其实是成功的：本局 `[面板血] … entry=true｜表内值=0.0｜getHealth=0.0`（silverlight/iron_golem/alarm 都写穿）。
+
+### 修
+
+1. **所有写血只在服务端**：`strike` / `strikePin` / `beforeBaseTick` / `writeZero` 全部加 `level.isClientSide()` 早退；
+2. 超时诊断补齐：`deathTime=…｜isDeadOrDying=…｜isAlive=…｜pos=…`（下一局能直接判断是“血没写穿”还是“deathTime 没推进”）。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿。
+- 装机：mod `66486850…` / agent `e60e86ba…`，回滚点 `preCR85x-20261023-121444`。
+
+### 下一局
+
+- 客户端应恢复正常：实体在本尊位置可见可打、K 能开；
+- 只改血·钉死打 boss：若 `血=0.0` 但仍超时，看新增的 `deathTime=`：0 ⇒ 原版死亡检查没被触发（isDeadOrDying 被对手覆盖）；≥20 仍不消失 ⇒ 它的 remove 被拦，需要 agent 侧补。
+
 ## CR85w — 2026-10-23（omnimobs 面板血仍杀不动的第二刀：entrySet 绕过 + 失败留证）
 
 > 依据 `运行取证/rz-20261023-1415`（14:15–14:19）：silverlight 与 flashfur 被钉死成功，但 **iron_golem 血=200.0 超时**（14:18:58 起钉 → 14:18:59 超时）。
