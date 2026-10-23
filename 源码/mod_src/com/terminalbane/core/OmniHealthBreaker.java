@@ -73,8 +73,17 @@ public final class OmniHealthBreaker {
                 if (mapObj instanceof Map<?, ?> m && m.containsKey(e)) {
                     @SuppressWarnings("unchecked")
                     Map<Object, Object> mm = (Map<Object, Object>) m;
-                    mm.put(e, 0.0F);
-                    zeroed = true;
+                    // 【CR85v】普通 put 会被 AccessChecker 栈校验静默吞掉 ⇒ 读回验证 + Unsafe 换表兜底
+                    zeroed = zeroInMap(mm, e);
+                    if (!zeroed) {
+                        try {
+                            java.lang.reflect.Field hv = hm.getDeclaredField("healthValues");
+                            hv.setAccessible(true);
+                            zeroed = replaceMapWithPlainUnsafe(hv, e);
+                        } catch (Throwable ignored2) {
+                            /* 允许：换表失败就保持旧行为 */
+                        }
+                    }
                 }
             } catch (Throwable ignored) {
             }
@@ -162,6 +171,152 @@ public final class OmniHealthBreaker {
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 【CR85v · 2026-10-23】**只改血**版本：把 omnimobs 系的“面板外血量”清零，但**不触发任何自毁/删除**。
+     *
+     * <p>为什么需要：这个 mod 的 `BossEntity` 被它自己的 coremod 改写了
+     * `getHealth / isAlive / isDeadOrDying` 三个方法的**返回值**，全部改读
+     * `HealthManager._a/_b/_c`（静态弱表 `healthValues`，默认值取 `getMaxHealth()`）。
+     * 因此我们写原版血量、写同步数据项、写字段指纹**统统读不回来**（本局实证：iron_golem 血恒 160），
+     * 只改血模式必须先把这个表清零。
+     *
+     * <p>做法：**优先直接访问私有静态字段 `healthValues`**（方法可能已被 agent 类级封印成“恒返回默认”，
+     * 但字段还在），失败再退 `getHealthHashMap()`；顺带清 `iFrames / healTimer`。
+     * 不调用 `setHealth`（那条路有 `AccessChecker` 栈校验），也不调 death/remove。
+     *
+     * @return true = 至少把表/字段写动了
+     */
+    public static boolean zeroHealthOnly(Entity e) {
+        try {
+            if (e == null || BaneCore.isRealPlayer(e)) {
+                return false;
+            }
+            String cn = e.getClass().getName();
+            if (!cn.startsWith("flashfur.omnimobs")) {
+                return false;
+            }
+            boolean zeroed = false;
+            // ① 私有静态字段（绕过可能被封印的方法体）
+            try {
+                Class<?> hm = healthManagerClass;
+                if (hm == null) {
+                    hm = Class.forName("flashfur.omnimobs.entities.anticheat.HealthManager", false, e.getClass().getClassLoader());
+                    healthManagerClass = hm;
+                }
+                java.lang.reflect.Field field = null;
+                try {
+                    field = hm.getDeclaredField("healthValues");
+                    field.setAccessible(true);
+                } catch (Throwable ignored) {
+                    field = null;
+                }
+                Object mapObj = null;
+                if (field != null) {
+                    try {
+                        mapObj = field.get(null);
+                    } catch (Throwable ignored) {
+                        mapObj = null;
+                    }
+                }
+                if (!(mapObj instanceof Map<?, ?>)) {
+                    try {
+                        mapObj = hm.getMethod("getHealthHashMap").invoke(null);
+                    } catch (Throwable ignored) {
+                        mapObj = null;
+                    }
+                }
+                if (mapObj instanceof Map<?, ?> m) {
+                    @SuppressWarnings("unchecked")
+                    Map<Object, Object> mm = (Map<Object, Object>) m;
+                    zeroed = zeroInMap(mm, e);
+                    if (!zeroed && field != null) {
+                        // 【CR85v】这个表是被保护的：`put` 要过 AccessChecker 的栈校验（我们不在白名单）
+                        //   ⇒ 反射 put 是“静默不写”。退路：用 Unsafe 把静态字段整体换成普通 WeakHashMap
+                        //   （先复制旧内容，保留其它 boss 的血；换完之后它自己的写入也照常走普通 map）。
+                        zeroed = replaceMapWithPlainUnsafe(field, e);
+                    }
+                }
+            } catch (Throwable ignored) {
+                /* 允许：拿不到表就当“不是这一类”，交给通用写血路径 */
+            }
+            // ② 无敌帧 / 自回血计时清 0（否则它自己的 tick 会把血补回来）
+            try {
+                java.lang.reflect.Field f = findField(e.getClass(), "iFrames");
+                if (f != null) {
+                    f.setAccessible(true);
+                    f.setInt(e, 0);
+                    zeroed = true;
+                }
+            } catch (Throwable ignored) {
+                /* 允许：没有 iFrames 字段的目标（非 omnimobs boss）跳过 */
+            }
+            try {
+                java.lang.reflect.Field f = findField(e.getClass(), "healTimer");
+                if (f != null) {
+                    f.setAccessible(true);
+                    f.setInt(e, 0);
+                    zeroed = true;
+                }
+            } catch (Throwable ignored) {
+                /* 允许：没有 healTimer 字段的目标跳过 */
+            }
+            return zeroed;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 普通 put 并**读回验证**（防护盾表把 put 静默吞掉，返回的 value 不是证据）。 */
+    private static boolean zeroInMap(Map<Object, Object> mm, Object key) {
+        try {
+            mm.put(key, Float.valueOf(0.0F));
+            Object v = mm.get(key);
+            return v instanceof Number n && n.floatValue() <= 0.0F;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * 【CR85v】**绕过被保护的静态血量表**：把 `HealthManager.healthValues` 这个静态字段整体换成普通
+     * `WeakHashMap`（Unsafe 写静态字段，绕开 final 与类型检查），旧条目先原样复制，再把目标血放 0。
+     * 之后它自己的 `put/get` 都走普通 map（不再受 AccessChecker 栈校验影响）。
+     */
+    private static boolean replaceMapWithPlainUnsafe(java.lang.reflect.Field field, Object key) {
+        try {
+            Object cur = null;
+            try {
+                cur = field.get(null);
+            } catch (Throwable ignored) {
+                /* 允许：拿不到旧表就建空表 */
+            }
+            java.util.WeakHashMap<Object, Object> fresh = new java.util.WeakHashMap<Object, Object>();
+            if (cur instanceof Map<?, ?> m) {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Map<Object, Object> mm = (Map<Object, Object>) m;
+                    fresh.putAll(mm);
+                } catch (Throwable ignored) {
+                    /* 允许：旧表读不全就只放目标 */
+                }
+            }
+            fresh.put(key, Float.valueOf(0.0F));
+            Class<?> u = Class.forName("sun.misc.Unsafe");
+            java.lang.reflect.Field uf = u.getDeclaredField("theUnsafe");
+            uf.setAccessible(true);
+            Object unsafe = uf.get(null);
+            java.lang.reflect.Method base = u.getMethod("staticFieldBase", java.lang.reflect.Field.class);
+            java.lang.reflect.Method off = u.getMethod("staticFieldOffset", java.lang.reflect.Field.class);
+            java.lang.reflect.Method putObj = u.getMethod("putObject", Object.class, long.class, Object.class);
+            Object b = base.invoke(unsafe, field);
+            long o = ((Long) off.invoke(unsafe, field)).longValue();
+            putObj.invoke(unsafe, b, o, fresh);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

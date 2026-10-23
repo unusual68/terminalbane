@@ -1,5 +1,36 @@
 # Changelog
 
+## CR85v — 2026-10-23（只改血对 omnimobs 失效定因：血量在受保护的静态表里；Unsafe 换表绕过）
+
+> 依据 `运行取证/rz-20261023-1308`（13:08–13:16）：`铁傀儡 iron_golem 血=160.0 / 4.3`、`super_steve 血=20.0` 超时；而 healthtestentity 的 tier2/tier4 与 silverlight 都被钉死成功。
+
+### 定因（反编译 omnimobs-0.3.5，非推测）
+
+- `coremod/GetHealthPatcher*` 只对 `BossEntity` 生效：把 `getHealth/isAlive/isDeadOrDying` 的 return 改成 `HealthManager._a/_b/_c`；
+- `HealthManager.healthValues` 是 `private static final ProtectedWeakHashMap`，`_a` = `getOrDefault(e, getMaxHealth())`；
+- `ProtectedWeakHashMap.put/remove/clear/...` 全部先过 `AccessChecker.checkAccess()`（按**调用栈包名白名单**），
+  不通过就**静默不写**（返回 value 但没写进去）⇒ 我们此前的 `map.put(e,0)` 看起来成功、实际没写；
+- `BossEntity.tick()` 在 `super.tick()`（含死亡检查）之后按 healTimer 回血。
+
+### 修（`OmniHealthBreaker.zeroHealthOnly`，只改血版本）
+
+1. 直接读私有静态字段 `healthValues`（方法可能已被 agent 类级封印，字段还在）；
+2. `put` 后**读回验证**（不信返回值）；
+3. 验证失败 ⇒ `Unsafe.staticFieldBase/staticFieldOffset + putObject` 把整个字段换成**普通 WeakHashMap**（先 putAll 复制旧条目，再放 0）——换表后它自己的读写不再受 AccessChecker 影响；
+4. 顺带清 `iFrames / healTimer`；
+5. `HealthOnlyAttack` 的 strike 与钉血路径都接上它；钉血 mixin 在 baseTick HEAD 每 tick 重写 0。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（mixin 59/113 失败 0、冒烟 147/147、文档全部重生成）。
+- 装机：mod `d9bb09cf…` / agent `e60e86ba…`，回滚点 `preCR85v-20261023-053335`。
+
+### 待验
+
+- omnimobs boss（iron_golem 等）应能在 20 tick 左右被钉死移除；若仍超时，看血值：
+  - 仍=160 ⇒ 换表没生效（它把字段重新赋值/或表类型不符），下一刀改按 WeakHashMap 内部表直接写；
+  - 变成个位数 ⇒ 只是回血竞争，缩短钉血周期/清 healTimer 即可。
+
 ## CR85u — 2026-10-23（加强改血：baseTick HEAD 钉血 + 泛化血量写入器 + 同步层钉 0）
 
 > 目标：把「只改血·钉死」从“依赖 tick 相位顺序”升级为**顺序无关**，并把“只认 writeProtectedHealth 一个名字”扩成泛化写入。

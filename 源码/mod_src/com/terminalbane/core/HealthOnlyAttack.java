@@ -166,6 +166,15 @@ public final class HealthOnlyAttack {
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.probe", t);
             }
+            // 【CR85v】“面板外血量”（omnimobs BossEntity 被自家 coremod 改成读 HealthManager 静态表）：
+            //   原版血量写完也读不回来 ⇒ 必须把它的表也清零（只改血、不触发自毁/删除）
+            try {
+                if (OmniHealthBreaker.zeroHealthOnly(living)) {
+                    fields++;
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.panel", t);
+            }
             after = living.getHealth();
             boolean dead = after <= 0.0F || living.isDeadOrDying() || living.isRemoved();
             HITS.incrementAndGet();
@@ -326,6 +335,12 @@ public final class HealthOnlyAttack {
                 }
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.zero.protected", t);
+            }
+            // 【CR85v】面板外血量（omnimobs HealthManager 静态表）也清零
+            try {
+                OmniHealthBreaker.zeroHealthOnly(living);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.panel", t);
             }
             // 【CR85u】同步层也钉 0（治“getHealth 读同步数据项”的实现）
             try {
