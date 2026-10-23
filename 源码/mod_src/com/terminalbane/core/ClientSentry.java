@@ -82,6 +82,13 @@ public final class ClientSentry {
                             if (b == 0L) {
                                 continue; // 还没进过客户端 tick
                             }
+                            // 【CR85r】暂停菜单 / 世界加载期（"准备生成区域中…"）本来就不 tick ⇒ 不算冻结。
+                            //   实机证据（10:32 局）：25 秒加载期里报了 27 次"客户端冻结"，栈全是启动器 HTTP 线程。
+                            if (ClientPause.paused() || ClientPause.loading()) {
+                                lastBeat = TrustedClock.monoMillis();
+                                OUTSIDE.incrementAndGet();
+                                continue;
+                            }
                             long gap = TrustedClock.monoMillis() - b;
                             if (gap > STALL_MS) {
                                 // 【修377】★误报治理★：安卓嵌入启动器（FCL/Cacio）下，游戏**失焦/切后台**时
@@ -122,6 +129,9 @@ public final class ClientSentry {
     /** 【修624】客户端此刻是否处于“冻结”（>5 秒没 tick）——客副守望据此抑制误判。 */
     public static boolean frozen() {
         try {
+            if (ClientPause.paused() || ClientPause.loading()) {
+                return false; // 【CR85r】暂停/加载期不算冻结
+            }
             long b = lastBeat;
             return b != 0L && TrustedClock.monoMillis() - b > STALL_MS;
         } catch (Throwable ignored) {
@@ -361,6 +371,12 @@ public final class ClientSentry {
                 if (th == null || st == null) {
                     continue;
                 }
+                // 【CR85r】别再点名启动器/基础设施线程：实机 10:32 局 27 次"冻结"的"可疑栈"全是
+                //   NanoHttpd（FCL 自己的 HTTP 服务）/ Netty / PluginGuardian —— 它们常态 RUNNABLE，
+                //   跟客户端停摆没有因果关系。只留 RUNNABLE / BLOCKED 的真候选。
+                if (infraThread(th)) {
+                    continue;
+                }
                 for (int i = 0; i < st.length; i++) {
                     StackTraceElement f = st[i];
                     if (f == null) {
@@ -448,6 +464,27 @@ public final class ClientSentry {
         }
     }
 
+    /** 【CR85r】基础设施/启动器线程：永远不作为"冻结嫌疑"。 */
+    private static boolean infraThread(Thread th) {
+        try {
+            if (th == Thread.currentThread()) {
+                return true;
+            }
+            Thread.State s = th.getState();
+            if (s == Thread.State.WAITING || s == Thread.State.TIMED_WAITING) {
+                return true; // 在睡/在等 ⇒ 不是"卡住别人"的那条
+            }
+            String n = String.valueOf(th.getName());
+            return n.contains("NanoHttpd") || n.contains("PluginGuardian") || n.contains("Cacio")
+                    || n.contains("mio") || n.startsWith("Netty") || n.contains("Signal")
+                    || n.contains("Finalizer") || n.contains("Reference Handler") || n.contains("Common-Cleaner")
+                    || n.contains("DestroyJavaVM") || n.contains("JNA") || n.contains("GLFW")
+                    || n.startsWith("terminalbane");
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     private static boolean isBoring(String cn) {
         try {
             if (cn == null || cn.length() == 0) {
@@ -460,6 +497,7 @@ public final class ClientSentry {
                     // 【修421】启动器/窗口/事件框架：它们不是对手（FCL 的 mio/cacio、热配置的 electronwill）
                     || cn.startsWith("mio.") || cn.startsWith("com.electronwill")
                     || cn.startsWith("com.github.caciocavallosilano") || cn.startsWith("cpw.mods.")
+                    || cn.startsWith("fi.iki.elonen.")
                     || cn.startsWith("jdk.") || cn.startsWith("org.openjdk.");
         } catch (Throwable t) {
             return true;

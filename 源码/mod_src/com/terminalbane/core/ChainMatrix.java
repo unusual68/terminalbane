@@ -61,6 +61,13 @@ public final class ChainMatrix {
                 return;
             }
 
+            // 【CR85r】暂停/世界加载期：所有链本来就不推进 ⇒ 重置基准，不判停摆
+            if (ClientPause.paused() || ClientPause.loading()) {
+                long now2 = TrustedClock.monoMillis();
+                serverTickStamp = now2;
+                serverPatrolStamp = now2;
+                clientStamp = now2;
+            }
             long st = GuardTicker.lastTickMs;
             long sp = WipeSentinel.ROUNDS.get();
             // 【2026-10-21 · 评审 P0-1】客户端**存活**与客户端**功能**分开：

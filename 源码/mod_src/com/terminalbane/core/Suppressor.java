@@ -117,6 +117,22 @@ public final class Suppressor {
                     || target.getClass().getName().startsWith("com.terminalbane")) {
                 return; // 【第32轮修200】自家实体（雷霆等）永不进压制名单
             }
+            // 【CR85r · 2026-10-23】★幽灵不登记★：实机 10:32 局，打一个"世界清单里已经不存在"的目标时
+            //   每次攻击都会把它重新登记进 LIST ⇒ 记忆对账 6 秒后又摘掉 ⇒ 台账每 25 秒一条
+            //   「记忆对账：摘掉 1 条」（10:35:19 / 10:35:40 / 10:36:07 三连）。登记前先看它是否还在世界里。
+            try {
+                if (target.isRemoved()) {
+                    SilentWatch.count("Suppressor#ghostRegister");
+                    return;
+                }
+                net.minecraft.world.level.Level lv = target.level();
+                if (lv != null && lv.getEntity(target.getId()) != target) {
+                    SilentWatch.count("Suppressor#ghostRegister");
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // 允许：判据异常时按“可能还在”处理（继续登记，行为与旧版一致）
+            }
             boolean reviver200 = isReviverLikely(target); // 【第32轮修200】复活型标志（只有它进入“隔离期”）
             // 【第32轮修204】通用复活锁：同 UUID 被清掉后又回来 → 自动升级为“复活型”（隔离+类型清场），不再依赖点名
             if (!reviver200 && BaneConfig.respawnLock && tombstoneHit(target.getUUID())) {

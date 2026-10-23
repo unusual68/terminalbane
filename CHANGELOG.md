@@ -1,5 +1,63 @@
 # Changelog
 
+## CR85r — 2026-10-23（按「仪表盘不可信」评审逐条核账：修 28 条自伤 ERROR / 停摆误报 / 幽灵重复登记）
+
+> 依据 `运行取证/rz-20261023-1032`（10:32–10:37 一局）。评审的 8 条硬伤**逐条核过**：6 条成立并已修，2 条是读法/设计问题（见文末）。
+
+### 1. 28 条 ERROR 是自己打的（已修）
+
+**证据**：全树 33 条 ERROR，28 条是 `[terminalbane-late-sweep-Worker/ERROR] Could not find parent plz/lizi/…javassist/AttributeInfo … in classloader AppClassLoader`（+ `An error occurred building event handler`）。
+
+**机制**：`retrofitClassesByNames0` 在 retransform 前把 TCCL 统一设成 `GAME_LOADER`；对手把 javassist 阴影进自己包，兄弟类在**它自己的加载器**里 ⇒ Forge 的 `EventSubclassTransformer` 按 TCCL 解析父类失败，一次刷 28 条。
+
+**修**：retransform 期间 TCCL = **目标类自己的加载器**（取不到才退回 GAME_LOADER），结束后还原；日志带出 TCCL 类名便于复核。
+
+### 2. 停摆哨兵把「加载期」当「被冻住」（已修）
+
+**证据**：10:33:58 / 10:35:26 `客户端已 11/24 秒没有 tick`；10:35:07 `服务端已 6 秒没有 tick`；同期日志是 `准备生成区域中：0%` 连刷。线程快照里 Render thread 是 RUNNABLE。
+
+**修**：`ClientPause.loading()`（反射 `Minecraft.getOverlay() != null`，500ms 缓存）。`ClientSentry` / `TickSentry` / `ChainMatrix` 三处统一在 **暂停 || 加载** 时重置基准、不计停摆；`ClientSentry.frozen()` 同步豁免。
+
+### 3. 可疑栈点名点到了启动器（已修）
+
+**证据**：`可疑线程栈：NanoHttpd Main Listener…`（FCL 自己的 HTTP 服务）、Netty `takeTask`、PluginGuardian。
+
+**修**：两个哨兵的 `topThirdPartyFrames` 加 `infraThread()`：跳过 `NanoHttpd / PluginGuardian / Cacio / mio / Netty / JNA / GLFW / 信号/清理线程`，且**只留 RUNNABLE/BLOCKED**（WAITING/TIMED_WAITING 一律不算）；`fi.iki.elonen` 加入 isBoring。
+
+### 4. 记忆对账被同一只幽灵反复触发（已修根，且可对号）
+
+**证据**：10:35:19 / 10:35:40 / 10:36:07 三条 `摘掉 1 条`（10:36:30 一条 12）。
+
+**机制**：目标已不在世界清单，但**每次攻击都会把它重新登记**进压制名单 ⇒ 6 秒后对账又摘一次，无限循环。
+
+**修**：`Suppressor.register` 登记前查 `isRemoved()` / `level.getEntity(id) != target` ⇒ 幽灵不登记；`MemoryReconcile` 台账带上被摘 UUID 前 8 位（上次只有条数，无法对号才被判“不幂等”）。
+
+### 5. 「移除未生效」21 条重复（已修）
+
+同一 id 5 秒内只记一条台账，其余只计数（10:32 局 silverlight id=3 / iron_golem id=542 / pig2 id=593 各刷 5~7 条）。
+
+### 6. 指标文案（已澄清，非接线错误）
+
+`Mixin闸=放0/拦0` 是**闸门裁决次数**（高危注入点被闸门管住时才算），`混入应用=58` 是启动期挂载数 —— 两者本来不同源。自检行现在写明这一点。
+
+### 评审里两条不算缺陷
+
+- **`修626-BJ` 只提议不封**：这是 `proposeOnly` 的既定语义（audit-first：先看、先提议、你点头才动手），不是“演的”。要它直接封就设 `proposeOnly=false`，或在 K→提议页批准。
+- **自证 `0/4`、`2/26`、`2/46` 跳变**：分母分别是「本侧（客户端 4）」「本侧（服务端 26）」「全局 46」，场景没触发就不加分子 —— 是口径不同，不是计数器乱跳。
+- `封印前校验` 的 VerifyError 否决**每局一次**（00:56 / 08:23 / 10:33 三局各一条），是安全阀按设计工作，不是“还在反复动原版核心”。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（mixin 58/112 失败 0、冒烟 147/147、全树 hard findings 0）。
+- 装机：mod `43016674…` / agent `e60e86ba…`，回滚点 `preCR85r-20261023-034904`。
+
+### 下一局看什么
+
+- ERROR 数应回到个位数（28 条自伤消失）；
+- `客户端冻结` / `tick 停摆` 在世界加载期不再刷；
+- `可疑栈` 里不再出现 NanoHttpd；
+- 记忆对账台账带 id，且同一幽灵不再每 25 秒刷一条。
+
 ## CR85q — 2026-10-23（剑「星空/光效层看不见」定因：mask 太小 + 亮度不足；并加提交计数）
 
 > 依据 `运行取证/rz-20261023-0821`（08:21–08:25 一局，CR85p 装机后首局）。玩家描述：**剑身看得见，星空/光效那层没了，一直如此**。

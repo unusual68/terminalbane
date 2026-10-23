@@ -62,6 +62,9 @@ public final class MemoryReconcile {
                 }
             }
             int dropped = 0;
+            // 【CR85r】把被摘的 UUID 前 8 位带上：上一版只报条数，台账里三条一模一样的「摘掉 1 条」
+            //   根本看不出是不是同一条记录（评审就是据此判"不幂等"）。现在能对号。
+            StringBuilder ids = new StringBuilder();
             for (UUID id : Suppressor.trackedUuids()) {
                 if (live.contains(id)) {
                     MISSING.remove(id);
@@ -80,6 +83,12 @@ public final class MemoryReconcile {
                     } catch (Throwable ignored) {
                     }
                     dropped++;
+                    if (ids.length() < 60) {
+                        if (ids.length() > 0) {
+                            ids.append(',');
+                        }
+                        ids.append(String.valueOf(id).substring(0, 8));
+                    }
                 } else {
                     MISSING.put(id, Integer.valueOf(n));
                 }
@@ -88,10 +97,11 @@ public final class MemoryReconcile {
                 DROPPED.addAndGet(dropped);
                 lastNote = "摘 " + dropped + " 条（连续 " + STRIKES + " 轮缺席）";
                 ActionLedger.record("memoryReconcile",
-                        "记忆对账：摘掉 " + dropped + " 条已不在世界实体清单的记录 + 解除隔离名单");
+                        "记忆对账：摘掉 " + dropped + " 条已不在世界实体清单的记录（id=" + ids
+                                + "）+ 解除隔离名单");
                 GuardEvents.reportThrottled("memReconcile",
                         "[修626-V C1 记忆对账] 我们的记忆里有 " + dropped + " 条目标的实体已经不在世界清单里"
-                                + "（命令搜不到）⇒ 已摘除 + 解除隔离名单（停止对幽灵输出）");
+                                + "（id=" + ids + "；命令搜不到）⇒ 已摘除 + 解除隔离名单（停止对幽灵输出）");
             }
         } catch (Throwable ignored) {
         }

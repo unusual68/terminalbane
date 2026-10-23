@@ -179,8 +179,13 @@ public final class MixinGate {
     /** 自检行（一屏看全）。 */
     public static String summary() {
         try {
+            // 【CR85r】文案澄清：这三个数不是一回事 ——
+            //   放/拦 = **闸门裁决次数**（被闸门管住的高危注入点每次进入都算一次，开局没触发就是 0）；
+            //   混入应用 = **成功挂上的 mixin 数**（58 个是启动期就定了的，跟裁决计数无关）。
+            //   旧文案把两者并排，评审据此判"放0/拦0 与 58 个混入矛盾 ⇒ 指标没接线"——其实只是读法问题。
             StringBuilder sb = new StringBuilder("Mixin闸=放").append(ALLOWED.sum())
-                    .append("/拦").append(BLOCKED.sum());
+                    .append("/拦").append(BLOCKED.sum())
+                    .append("（闸门裁决次数；与右侧“混入应用”是两回事）");
             // 【修626-CS41】把"类别开关是否真的跳过了 mixin"也报出来（此前只报运行时闸门计数，
             //   开关坏了也看不出来：实测关掉三类后仍是 放10444/拦0）
             try {

@@ -2404,8 +2404,37 @@ public final class TBAgent {
             if (hits.isEmpty()) {
                 return 0;
             }
-            int ok = retransformBatch(inst, hits);
+            // 【CR85r · 2026-10-23】★TCCL 必须是**目标类自己的加载器**★。
+            //   实机证据（10:32 局）：late-sweep 线程 retransform 对手 mod 的阴影库类（plz.lizi…javassist）时，
+            //   Forge 的 EventSubclassTransformer 按 TCCL 解析父类 ⇒ 用了 AppClassLoader ⇒ 同 jar 的兄弟类
+            //   （AttributeInfo / CtBehavior…）解析不到 ⇒ 一次刷出 28 条「Could not find parent …」ERROR（占全树 85%）。
+            //   原来这里统一设 GAME_LOADER（Forge 转换器），对“自己的统一类加载器下的第三方类”并不成立。
+            //   现在优先用 hits[0] 的类加载器（就是定义这些兄弟类的那个），取不到才退回 GAME_LOADER。
+            ClassLoader oldTccl = Thread.currentThread().getContextClassLoader();
+            ClassLoader targetCl = null;
+            try {
+                targetCl = hits.get(0).getClassLoader();
+            } catch (Throwable ignored) {
+                AgentLog.count("silent:TBAgent");
+            }
+            if (targetCl == null) {
+                targetCl = GAME_LOADER;
+            }
+            int ok;
+            try {
+                if (targetCl != null) {
+                    Thread.currentThread().setContextClassLoader(targetCl);
+                }
+                ok = retransformBatch(inst, hits);
+            } finally {
+                try {
+                    Thread.currentThread().setContextClassLoader(oldTccl);
+                } catch (Throwable ignored) {
+                    AgentLog.count("silent:TBAgent");
+                }
+            }
             AgentLog.info("[断链·补课] 已 retransform " + hits.size() + " 个承载物类（成功 " + ok
+                    + "，TCCL=" + (targetCl == null ? "null" : targetCl.getClass().getName())
                     + "）—— 方法级哑火规则现在生效");
             return ok;
         } catch (Throwable t) {

@@ -62,8 +62,9 @@ public final class TickSentry {
                             if (b == 0L) {
                                 continue; // 还没进过世界
                             }
-                            if (ClientPause.paused()) {
-                                // 单机开菜单/暂停：服务端 tick 本来就会停，不能算停摆
+                            if (ClientPause.paused() || ClientPause.loading()) {
+                                // 单机开菜单/暂停 / 世界加载期：服务端 tick 本来就会停，不能算停摆
+                                // 【CR85r】加载期（"准备生成区域中…"）实测能连停 24 秒 ⇒ 必须一起豁免
                                 lastBeat = TrustedClock.monoMillis();
                                 continue;
                             }
@@ -143,6 +144,10 @@ public final class TickSentry {
                 if (th == null || st == null) {
                     continue;
                 }
+                // 【CR85r】只留 RUNNABLE / BLOCKED 的真候选；启动器/Netty 等基础设施线程永远不点名
+                if (infraThread(th)) {
+                    continue;
+                }
                 for (int i = 0; i < st.length; i++) {
                     StackTraceElement f = st[i];
                     if (f == null) {
@@ -171,6 +176,27 @@ public final class TickSentry {
             SilentWatch.note("TickSentry.stack", t);
         }
         return sb.toString();
+    }
+
+    /** 【CR85r】基础设施/启动器线程：永远不作为"停摆嫌疑"。 */
+    private static boolean infraThread(Thread th) {
+        try {
+            if (th == Thread.currentThread()) {
+                return true;
+            }
+            Thread.State s = th.getState();
+            if (s == Thread.State.WAITING || s == Thread.State.TIMED_WAITING) {
+                return true;
+            }
+            String n = String.valueOf(th.getName());
+            return n.contains("NanoHttpd") || n.contains("PluginGuardian") || n.contains("Cacio")
+                    || n.contains("mio") || n.startsWith("Netty") || n.contains("Signal")
+                    || n.contains("Finalizer") || n.contains("Reference Handler") || n.contains("Common-Cleaner")
+                    || n.contains("DestroyJavaVM") || n.contains("JNA") || n.contains("GLFW")
+                    || n.startsWith("terminalbane");
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static boolean isBoring(String cn) {

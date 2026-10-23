@@ -136,6 +136,9 @@ public final class KillService {
 
     /** 成功抹除计数（供界面/自检显示）。 */
     private static final AtomicLong ERASED = new AtomicLong();
+    /** 【CR85r】"移除未生效"台账去重：entityId → 上次记录时刻（同 id 5s 内只记一条）。 */
+    private static final java.util.concurrent.ConcurrentHashMap<Integer, Long> LAST_UNVERIFIED =
+            new java.util.concurrent.ConcurrentHashMap<Integer, Long>();
     /** 被拒绝计数（空值/客户端侧/真玩家/借刀面）。 */
     private static final AtomicLong REFUSED = new AtomicLong();
     /** 【复核 P2】"已被移除过"而跳过的计数（让 isRemoved() 字段口径的边界可见）。 */
@@ -277,8 +280,18 @@ public final class KillService {
                 SilentWatch.note("KillService.verify2", t);
             }
             if (!gone) {
-                ActionLedger.record("eraseUnverified", "移除未生效（对手拦截）: " + entity.getType()
-                        + " id=" + entity.getId());
+                // 【CR85r】同一目标的重试不该刷成 21 条一模一样的台账（实机 10:32 局：
+                //   silverlight id=3 / iron_golem id=542 / pig2 id=593 各刷了 5~7 条）。
+                //   每个 id 每 5 秒最多记一条，其余只计数。
+                long nowMs = TrustedClock.monoMillis();
+                Long lastAt = LAST_UNVERIFIED.get(entity.getId());
+                if (lastAt == null || nowMs - lastAt.longValue() >= 5000L) {
+                    LAST_UNVERIFIED.put(entity.getId(), Long.valueOf(nowMs));
+                    ActionLedger.record("eraseUnverified", "移除未生效（对手拦截）: " + entity.getType()
+                            + " id=" + entity.getId() + "（同 id 5s 内只记一条）");
+                } else {
+                    SilentWatch.count("KillService#eraseUnverifiedDup");
+                }
                 return false;
             }
             ERASED.incrementAndGet();
