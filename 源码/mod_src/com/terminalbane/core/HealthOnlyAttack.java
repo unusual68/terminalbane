@@ -176,6 +176,15 @@ public final class HealthOnlyAttack {
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.probe", t);
             }
+            // 【CR87h】自定义生命（如 DiexvCreeperEntity 的 haveDiexv/giveDiexv）：
+            //   它的死亡判定不看 getHealth，必须把自定义生命也清零。
+            try {
+                if (CustomLifeProbe.zero(living)) {
+                    fields++;
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.customLife", t);
+            }
             // 【CR85v】“面板外血量”（omnimobs BossEntity 被自家 coremod 改成读 HealthManager 静态表）：
             //   原版血量写完也读不回来 ⇒ 必须把它的表也清零（只改血、不触发自毁/删除）
             try {
@@ -398,6 +407,12 @@ public final class HealthOnlyAttack {
             if (e.isRemoved()) {
                 return true;
             }
+            // 【CR87h】兜底前再清一次自定义生命：否则 haveDiexv()>0 仍会 cancel tickDeath/remove。
+            try {
+                CustomLifeProbe.zero(e);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.forceDeath.customLife", t);
+            }
             boolean set = setDeathTimeOf(e, 20);
             boolean ticked = invokeTickDeath(e);
             boolean removed = e.isRemoved();
@@ -532,6 +547,13 @@ public final class HealthOnlyAttack {
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.zero.protected", t);
             }
+            // 【CR87h】自定义生命：DiexvCreeperEntity 的 haveDiexv/giveDiexv 不在 health 命名空间里，
+            //   必须单独清零；否则它的 haveDiexv()>0 会继续 cancel tickDeath/remove。
+            try {
+                CustomLifeProbe.zero(living);
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.zero.customLife", t);
+            }
             // 【CR85v】面板外血量（omnimobs HealthManager 静态表）也清零
             try {
                 OmniHealthBreaker.zeroHealthOnly(living);
@@ -608,6 +630,7 @@ public final class HealthOnlyAttack {
         return "只改血=中" + HITS.get() + "/死" + DEAD.get()
                 + "｜钉死=成" + PINNED_KILLED.get() + "/败" + PINNED_FAILED.get()
                 + "/兜底" + PINNED_FORCED.get()
+                + "｜" + CustomLifeProbe.line()
                 + "（最近：" + last + "）";
     }
 

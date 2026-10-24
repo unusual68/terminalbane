@@ -1,5 +1,49 @@
 # Changelog
 
+## CR87h — 2026-10-25（自定义生命探针：治 diexv 的 haveDiexv/giveDiexv）
+
+> 用户实测：`leftClickMode=HEALTH_PIN` 杀不了 `net.diexv.diexvcreeper.entity.DiexvCreeperEntity`。
+
+### 1. 根因
+
+DiexvCreeperEntity 的生命不是 `getHealth()`，而是自己的 `diexv`（0~1000）：
+
+- `haveDiexv()` 返回它；`giveDiexv(float)` / `damageDiexv(float)` 写它；
+- `LivingEntityMixin` 在 `haveDiexv() > 0` 时 cancel `tickDeath` / `remove` / `setRemoved`，
+  把 `isDeadOrDying` 强制 false、`isAlive` 强制 true；
+- 所以把原版 `health` 写 0 没用；`healthWritersOf` 只找名字含 `health` 的方法，
+  `giveDiexv` 不在这个命名空间里，从来没被调用过；
+- 另外 `DiexvUtil.GetHealth=true` 会让 `haveDiexv()` 恒 1000；`revive=true` 会在移除后
+  由 `DiexvCreeperReviveMixin` 在 `lastKnownPos` 重新生成。
+
+### 2. 修法
+
+- 新增 `core/CustomLifeProbe`：按**方法形状**找 `float haveXxx()` +
+  `void damageXxx/giveXxx/setXxx(float)`；优先 `damage(have)`，再退 `give(0)`/`set(0)`；
+  写后必须读回 `haveXxx() <= 0` 才算成功，失败留证 `[自定义血] ... 仍 X`。
+- 新增 `core/DiexvLifeBreaker`：对 `net.diexv.diexvcreeper` 前缀实体关
+  `DiexvUtil.GetHealth=false`、`revive=false`，并把目标从 `lifeLockedEntities` 移除。
+- 接线：`HealthOnlyAttack.strike`（HEALTH_ONLY）、`writeZero`（HEALTH_PIN 每 tick）、
+  `forceDeath`（30 tick 兜底前）都会先清自定义生命；`line()` 增加 `自定义血=扫/命/清/败`。
+
+### 3. 验证与装机
+
+- `tools/selfcheck.sh` 全绿（EXIT=0）；mixin 审计 60/119，冒烟 147/147；
+- 构建：mod `088884f0f556eead95c07d268d8f7065`（2,866,834 B）；agent 不变 `b170cd32…`；
+- 装机回滚点：`preCR87h-20261024-185426`。
+
+### 4. 下一局验收
+
+对 `diexv_creeper` 打一次 HEALTH_PIN，日志应出现：
+
+```text
+[自定义血] DiexvCreeperEntity have 1000.0 → 0
+[只改血·钉死] diexv_creeper 已被移除
+```
+
+若仍失败，看 `[自定义血] ... 仍 X` 与 `DiexvMixin 拦截 ...`：
+前者说明 `GetHealth` 锁/上限没关，后者说明 `haveDiexv` 还没清零。
+
 ## CR87g — 2026-10-25（三层改血：真值 getter 封印 + pin-only 接管 + 死亡链兜底）
 
 > 用户要求“三层都做”。三层是递进的：**存储层写穿 → 读边界仲裁 → 死亡链兜底**；
