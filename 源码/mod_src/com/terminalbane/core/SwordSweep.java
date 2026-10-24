@@ -57,6 +57,12 @@ public final class SwordSweep {
             if (!BaneConfig.swordSweep || sp == null) {
                 return false;
             }
+            // 【CR86a · 2026-10-24】左键攻击方式不是“全链处决”时，自带判定**不得**再跑处决链。
+            //   实机（09:02 局）：切成 HEALTH_PIN 后左键仍出现 killTrace 全链（拆甲/破壁/真伤/die/移除）——
+            //   就是这里：挥剑触发的自带判定直接调 BaneCore.execute，完全绕过了 leftClickMode。
+            if (!BaneConfig.leftClickKill) {
+                return false;
+            }
             if (!sp.getMainHandItem().is(com.terminalbane.TerminalBaneMod.BANE_SWORD.get())) {
                 return false;
             }
@@ -86,6 +92,15 @@ public final class SwordSweep {
                 }
             } catch (Throwable t) {
                 com.terminalbane.core.SilentWatch.count("SwordSweep", t);
+            }
+            // 只改血 / 只改血·钉死：命中判定照旧，但**只写血**
+            if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_ONLY) {
+                HealthOnlyAttack.strike(target, sp);
+                return true;
+            }
+            if (BaneConfig.leftClickMode == BaneConfig.LeftClickMode.HEALTH_PIN) {
+                HealthOnlyAttack.strikePin(target, sp);
+                return true;
             }
             return BaneCore.execute(target, sp);
         } catch (Throwable t) {

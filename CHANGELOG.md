@@ -1,5 +1,35 @@
 # Changelog
 
+## CR85x2 — 2026-10-24（切成只改血后左键仍走全链：剑自带判定绕过了 leftClickMode）
+
+> 依据 `运行取证/rz-20261024-0902`（09:02–09:07）。配置 `leftClickMode=HEALTH_PIN`，但台账里仍有：
+> `killTrace … 段=[拆甲][死卡][破壁][真伤][写血][die][移除/除名][存储强摘][压制]`。
+
+### 定因
+
+`SwordSweep.onSwing`（每次左键挥剑都会跑）在服务端自己找目标后**直接调 `BaneCore.execute`** ——
+这条路径完全没读 `leftClickMode`，所以 `onLeftClickEntity`/`hurtEnemy` 里的只改血分支被它绕过去了。
+它也不读 `leftClickKill`（关掉左键处决后仍会全链）。
+
+### 修
+
+1. `SwordSweep.sweepNow` 增加 `leftClickKill` 闸；
+2. 按 `leftClickMode` 分流：
+   - `EXECUTE` ⇒ 原样 `BaneCore.execute`；
+   - `HEALTH_ONLY` ⇒ `HealthOnlyAttack.strike`；
+   - `HEALTH_PIN` ⇒ `HealthOnlyAttack.strikePin`；
+3. 命中判定、限速、日志都保留（只换“命中后做什么”）。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿。
+- 装机：mod `6b1bfe2b…` / agent `e60e86ba…`，回滚点 `preCR85x2-20261024-012056`。
+
+### 下一局验收
+
+- 切「只改血 / 只改血·钉死」后左键：台账里不应再出现 `killTrace` 全链；应出现 `[只改血]` / `[只改血·钉死] 已起钉`；
+- 同时挥剑自带的“打不中也能命中”仍然有效（只是命中后只写血）。
+
 ## CR85x — 2026-10-23（★客户端也在写血★：打空拳/看见假位置/客户端 84–168 秒不 tick/K 打不开，全是它）
 
 > 依据 `运行取证/rz-20261023-1950`（19:50–19:57）。玩家症状：**打不到本尊、打它旁边的空气才掉血；改血没用；结尾按 K 打不开界面**。
