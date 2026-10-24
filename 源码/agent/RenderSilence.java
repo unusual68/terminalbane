@@ -160,6 +160,13 @@ public final class RenderSilence {
                 if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本加载器名不含 terminalbane，这条拦不住它
                     continue;
                 }
+                // 【CR87d】后台线程**不要**对 AppClassLoader 下的第三方类做 getDeclaredMethods()：
+                //   反射枚举会解析方法签名并**加载**签名里的类型（javassist CtMethod/CtBehavior…），
+                //   而 Forge 的 EventSubclassTransformer 按 AppClassLoader 解析同 jar 父类失败
+                //   ⇒ 20:39 局那 14 条 Could not find parent 就是这条扫描触发的首载。
+                if (LoadedIndex.isAppLoaderThirdParty(c)) {
+                    continue;
+                }
                 String name = c.getName();
                 if (name.contains("terminalbane")) {
                     continue; // 我方（mod / agent / 桥）绝不动

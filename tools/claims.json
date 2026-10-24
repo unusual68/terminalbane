@@ -81,8 +81,19 @@
       "expect": {
         "max": 0
       },
+      "status": "known-bad",
+      "note": "2026-10-24 20:41 局：`[CR87c AppLoader]` 0 次触发，14 条照旧 ⇒ 错误不在 retransformBatch，而在 RenderSilence 的 getDeclaredMethods 首载签名类型；改由 CR87d 处理。"
+    },
+    {
+      "id": "CR87d-RENDER-REFLECT",
+      "claim": "RenderSilence 不再反射 AppClassLoader 第三方类（消 14 条 Could not find parent）",
+      "evidence": "game.log",
+      "pattern": "Could not find parent",
+      "expect": {
+        "max": 0
+      },
       "status": "pending",
-      "note": "2026-10-24 19:03 局实测 14 条；修法=retransformBatch 过滤 AppClassLoader 第三方类；下一局验收。"
+      "note": "2026-10-24 20:41 局实测 14 条；修法=RenderSilence.run 跳过 LoadedIndex.isAppLoaderThirdParty；下一局验收。"
     }
   ]
 }

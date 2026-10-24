@@ -1,5 +1,43 @@
 # Changelog
 
+## CR87d — 2026-10-24（20:41 局验收：CR87c 未触发；真凶是 RenderSilence 的反射首载）
+
+> 用户开了一局（20:41，agent 35534f12 / mod 3a1603ed）。
+
+### 1. 验收结果（再次纠正）
+
+| 口径 | 实测 | 判定 |
+|---|---:|---|
+| `TCCL=PreSealVerify$1` | **0** | CR85z 仍成立 |
+| `[CR87c AppLoader]` | **0 次** | CR87c 的过滤器**根本没被走到** |
+| `Could not find parent` | **14** | CR87c **没消掉** |
+
+**结论**：错误不经过 `retransformBatch`；`CR87c-APP-RETRANSFORM` 已改 **known-bad**。
+
+### 2. 真因：`RenderSilence.run` 的 `getDeclaredMethods()`
+
+20:39:13-15 的序列：`[修560 补封豁免]` → 14 条错误 → `[修302 渲染回调哑火] 命中 77 个`。
+`RenderSilence` 在 late-sweep 线程遍历所有第三方类并调用 `c.getDeclaredMethods()`；
+反射枚举会**解析方法签名并加载签名里的类型**（`javassist` 的 `CtMethod/CtBehavior`…），
+这些类由 AppClassLoader 加载，Forge 的 `EventSubclassTransformer` 随即按 AppClassLoader 解析同 jar 父类失败。
+
+### 3. 修法
+
+`RenderSilence.run` 在 `getDeclaredMethods()` 之前跳过
+`LoadedIndex.isAppLoaderThirdParty(c)` 的类：后台线程不对这类类做反射枚举。
+只做减法：不加载、不改字节；这些类不再被渲染哑火扫描，但也不会再把 javassist 拖进来。
+
+### 4. 验证
+
+- `tools/selfcheck.sh` 全绿；
+- `verify-claims.py 运行取证/rz-20261024-2041`：TCCL 0、CR87c known-bad 14、CR87d pending 14；
+- 装机：agent `3b20610b…`（782,001 B）/ mod `3a1603ed…`（2,857,776 B）；回滚点 `preCR87d-20261024-125801`。
+
+### 5. 下一局唯一验收
+
+`Could not find parent` = 0，且 `[修302 渲染回调哑火]` 的命中数应下降（AppClassLoader 那批不再参与）。
+对上后把 `CR87d-RENDER-REFLECT` 改 verified。
+
 ## CR87c — 2026-10-24（19:03 局验收：javassist 死循环拦截已消，但 14 条换根因到 retransform）
 
 > 用户开了一局（19:03，agent 08cf72a1 / mod 3a1603ed，与装机一致）。
