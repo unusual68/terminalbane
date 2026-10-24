@@ -507,8 +507,13 @@ public final class BaneConfig {
     public static int hitLightningFlashes = 30;
 
     // ------------------------------------------------------------------ 攻击 / 防御（剑本体）
+    // 【CR85z · 2026-10-24】★这几个字段必须是 volatile★：
+    //   写入方是**客户端线程**（K 菜单的 setter / AutoPages 反射写），读取方是**服务端线程**
+    //   （tick、mixin handler、SwordSweep）。没有 volatile 就没有 happens-before ⇒
+    //   "界面上拨了、服务端还是旧值"（或反过来），而这类错**不会报任何异常**。
+    //   只给"服务端热路径真的会读"的这一撮加，不是给 301 个键都加（那会把每个读都变成屏障）。
     /** 左键直接处决（onLeftClickEntity → 一刀必杀）。 */
-    public static boolean leftClickKill = true;
+    public static volatile boolean leftClickKill = true;
 
     /**
      * 【CR85s · 2026-10-23】左键攻击方式（K → 攻击页可一键切换）。
@@ -520,14 +525,14 @@ public final class BaneConfig {
      *       ① 血压根没写进去（改血后 getHealth 仍高）② 血写进去了但目标死不了（isAlive/die 被架空）。</li>
      * </ul>
      */
-    public static LeftClickMode leftClickMode = LeftClickMode.EXECUTE;
+    public static volatile LeftClickMode leftClickMode = LeftClickMode.EXECUTE;
 
     /**
      * 【CR85x3 · 2026-10-24】血量**读写接管**（单一真值源）：
      * 打开后，被「只改血·钉死」起钉的实体，其 getHealth/setHealth/heal/isAlive/isDeadOrDying
      * 全部改走 {@link HealthTakeover} 的同一张表；关闭时完全走旧路径。
      */
-    public static boolean healthTakeover = false;
+    public static volatile boolean healthTakeover = false;
 
     /** 左键攻击方式（见 {@link #leftClickMode}）。 */
     public enum LeftClickMode {
@@ -823,7 +828,9 @@ public final class BaneConfig {
      *  出了事只能"全关"或"全开"。现在写成例如 {@code LivingWard,ServerPacketGate} 就能
      *  **只关掉那一项**（该项回到原版语义），其余照旧；台账记 {@code mixinGateOff}。
      *  <p>默认空 = 全部照旧（行为与加这个开关之前完全一致）。id 见 {@link MixinGate#allow(String)} 的传参。 */
-    public static String mixinGateOff = "";
+    // 【CR85z】volatile：MixinGate.ensureLoaded() 在**服务端/渲染线程的每个 handler** 里读它，
+    //   写方是客户端 UI 线程。非 volatile 时"拨了不生效"会表现为**随机**的（取决于 CPU 缓存），最难查。
+    public static volatile String mixinGateOff = "";
 
     /** 【修626-CS12 · 2026-10-12】**冻结动画纹理**（默认 false）。
      *  <p>定因：低帧快照显示 Render thread 卡在 `TextureManager.tick → TextureAtlas.cycleAnimationFrames
@@ -877,9 +884,10 @@ public final class BaneConfig {
 
     /** 【修626-BL】mixin 分类开关（**下次启动生效**）：攻 / 防 / 观测三类可分别关闭。
      *  未分类的 mixin（core）不受这三项影响，只有安全模式能整体跳过。 */
-    public static boolean mixinAttack = true;
-    public static boolean mixinDefense = true;
-    public static boolean mixinObserve = true;
+    // 【CR85z】volatile：MixinGate.tierAllows() 在运行期逐 handler 读（见 docs/53 §3.5 只做了一半）
+    public static volatile boolean mixinAttack = true;
+    public static volatile boolean mixinDefense = true;
+    public static volatile boolean mixinObserve = true;
     /** 【2026-10-21 · 拦截档位】0=只观测（攻/防不干预，观测保留）；1=只防御（攻不干预）；2=标准（攻+防+观测）。
      *  运行期闸门由 {@code MixinGate.allow} 按类别即时判定；类别注入开关仍受启动期决定。 */
     public static volatile int interceptionTier = 2;

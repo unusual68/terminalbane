@@ -127,6 +127,11 @@ public final class LateSweep {
             Class<?>[] all = in.getAllLoadedClasses();
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
+                // 【CR85z 2026-10-24】跳过我方隔离校验副本：副本没有真实 code source（不在 /mods/ 下），
+                //   会让"内容 mod 豁免"判据**漏判** ⇒ 把内容 mod 的类误补封。
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 if (c == null || !dot.equals(c.getName())) {
                     continue;
                 }
@@ -203,6 +208,9 @@ public final class LateSweep {
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
                 if (c == null) {
+                    continue;
+                }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本冒充"世界类"会让就绪判据提前为真
                     continue;
                 }
                 String n = c.getName();

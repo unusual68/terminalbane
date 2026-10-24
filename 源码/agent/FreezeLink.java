@@ -155,6 +155,10 @@ public final class FreezeLink {
             Class<?>[] all = in.getAllLoadedClasses();
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
+                // 【CR85z】副本没有真实 CodeSource（拿不到它属于哪个 jar）⇒ 先跳过，别让它顶替真类
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 if (c != null && dot.equals(c.getName())) {
                     return c;
                 }

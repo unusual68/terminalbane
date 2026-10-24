@@ -303,6 +303,11 @@ public final class HeldExempt {
                 if (c == null) {
                     continue;
                 }
+                // 【CR85z 2026-10-24】跳过"我方隔离校验副本"：解封要对**真类** retransform，
+                //   对副本动手等于空转，还会把 cfg 里的封印名单提前摘掉（下次真类就解不开了）。
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 String n = c.getName();
                 if (n != null && n.replace('.', '/').equals(slashName)) {
                     return c;

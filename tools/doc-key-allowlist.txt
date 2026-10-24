@@ -1,0 +1,7 @@
+# doc-key-audit.py 豁免名单（一行一个；# 后面写理由）
+# 判据见 tools/doc-key-audit.py 的文档字符串。不是"配置键"的名字放这里，别放宽正则。
+
+preCT            # 配置备份快照的字典序后缀（preCN/preCT/pre626…，不是键）
+yongAiHoldPurge  # 方法名（BaneSwordItem.java 的私有方法），不是配置键
+unblockCommands  # 已删除的历史键（docs/70 §四/§六 明确写"已删"），留名字是为了告诉读者别再加回来
+wardSelfCheck    # 已并入自检体系的历史键（docs/70 §六 明确写"不再有独立开关"）

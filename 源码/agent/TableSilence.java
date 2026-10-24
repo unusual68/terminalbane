@@ -71,6 +71,9 @@ public final class TableSilence {
                 if (c.getClassLoader() == null) {
                     continue; // bootstrap：原版 / JDK，绝不动
                 }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本是我们自己的校验产物，不是"对手的表"
+                    continue;
+                }
                 String dot = c.getName();
                 if (!isCandidate(dot, guards, boxes)) {
                     continue;

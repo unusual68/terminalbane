@@ -63,11 +63,17 @@ final class PreSealVerify {
                     return defineClass(n, b, 0, b.length);
                 }
             };
+            // 【CR85z · 2026-10-24】★登记这个加载器是"我方造的副本"★。
+            //   不登记就会重演实机那个坑：副本永久留在 getAllLoadedClasses() 里，
+            //   被"按名字找类"的代码当成真的 ⇒ TCCL 被设成副本的加载器（parent=AppClassLoader）
+            //   ⇒ 每局 14 条「Could not find parent …」。见 IsolationCopies 的类注释。
+            IsolationCopies.register(iso);
             Class<?> cls;
             try {
                 java.lang.reflect.Method m = iso.getClass().getDeclaredMethod("define", String.class, byte[].class);
                 m.setAccessible(true);
                 cls = (Class<?>) m.invoke(iso, binName, modified);
+                IsolationCopies.note(iso, cls);
             } catch (java.lang.reflect.InvocationTargetException ite) {
                 return judge(slash, ite.getCause() == null ? ite : ite.getCause());
             } catch (Throwable t) {

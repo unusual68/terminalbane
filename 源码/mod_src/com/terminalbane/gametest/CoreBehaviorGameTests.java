@@ -6,6 +6,7 @@ import com.terminalbane.TerminalBaneMod;
 import com.terminalbane.core.BaneConfig;
 import com.terminalbane.core.BaneCore;
 import com.terminalbane.core.BaneGuard;
+import com.terminalbane.core.HealthTakeover;
 import com.terminalbane.core.InventoryGuard;
 import com.terminalbane.core.MixinGate;
 import com.terminalbane.core.ModeGate;
@@ -618,6 +619,72 @@ public final class CoreBehaviorGameTests {
             BaneConfig.killFinishHard = oh;
             BaneConfig.killFinishEcho = oe;
             BaneConfig.safeMode = os;
+        }
+    }
+
+    /** 21) 【CR85z】血量接管：读=取表、写=进表，且**关闭开关时必须完全放行**（fail-open）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void healthTakeoverReadsAndWritesTable(GameTestHelper h) {
+        final boolean old = BaneConfig.healthTakeover;
+        try {
+            Zombie z = spawnZombie(h);
+            float max = z.getMaxHealth();
+            // ① 开关关：一次都不许接管（否则等于默认开启了"改别人的血"）
+            BaneConfig.healthTakeover = false;
+            h.assertTrue(HealthTakeover.read(z) == null, "开关关时 read() 必须返回 null（走原逻辑）");
+            h.assertFalse(HealthTakeover.write(z, 1.0F), "开关关时 write() 必须拒绝（不接管）");
+            h.assertFalse(HealthTakeover.active(z), "开关关时 active() 必须为 false");
+
+            // ② 开关开 + 登记：读到的必须是我们写进表的值
+            BaneConfig.healthTakeover = true;
+            HealthTakeover.begin(z);
+            h.assertTrue(HealthTakeover.active(z), "begin() 之后应处于接管状态");
+            h.assertTrue(HealthTakeover.write(z, max / 2.0F), "接管期间 write() 应被接住");
+            Float got = HealthTakeover.read(z);
+            h.assertTrue(got != null && Math.abs(got.floatValue() - max / 2.0F) < 0.001F,
+                    "read() 必须返回表里的值（期望 " + (max / 2.0F) + "，实际 " + got + "）");
+
+            // ③ 钳位：写超上限必须被压到 getMaxHealth()，不能把 Infinity 泄出去
+            HealthTakeover.write(z, max * 10.0F);
+            Float clamped = HealthTakeover.read(z);
+            h.assertTrue(clamped != null && clamped.floatValue() <= max + 0.001F,
+                    "超上限写入必须被钳到 getMaxHealth()（实际 " + clamped + "，上限 " + max + "）");
+
+            // ④ 写负数必须钳到 0（否则会出现"负血"这种更难查的状态）
+            HealthTakeover.write(z, -5.0F);
+            Float zero = HealthTakeover.read(z);
+            h.assertTrue(zero != null && zero.floatValue() == 0.0F, "负值必须钳到 0（实际 " + zero + "）");
+
+            // ⑤ end() 之后彻底放行
+            HealthTakeover.end(z);
+            h.assertTrue(HealthTakeover.read(z) == null, "end() 之后 read() 必须回到 null");
+            h.succeed();
+        } finally {
+            BaneConfig.healthTakeover = old;
+        }
+    }
+
+    /** 22) 【CR85z】客户端不受接管影响（CR85x 的根因回归：客户端也写血 ⇒ 残影/打空气/K 打不开）。 */
+    @GameTest(template = "empty", templateNamespace = TerminalBaneMod.MODID, timeoutTicks = 100)
+    public static void healthTakeoverIgnoresClientSide(GameTestHelper h) {
+        final boolean old = BaneConfig.healthTakeover;
+        try {
+            Zombie z = spawnZombie(h);
+            BaneConfig.healthTakeover = true;
+            // 服务端实体：正常登记
+            HealthTakeover.begin(z);
+            h.assertTrue(HealthTakeover.active(z), "服务端实体应可登记");
+
+            // 客户端侧判定：本测试跑在服务端，level.isClientSide() 必须为 false；
+            // 真正的"客户端不受影响"由 HealthTakeover 内部的 isClientSide() 早退保证，
+            // 这里用"服务端对象永远是 false"来钉住前提，避免哪天判据被写反。
+            h.assertFalse(z.level().isClientSide(), "GameTest 跑在服务端：level.isClientSide() 必须为 false");
+            h.assertTrue(HealthTakeover.read(z) != null,
+                    "服务端对象在接管期间必须能被读到（否则说明早退判据写反了）");
+            HealthTakeover.end(z);
+            h.succeed();
+        } finally {
+            BaneConfig.healthTakeover = old;
         }
     }
 

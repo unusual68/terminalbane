@@ -89,6 +89,9 @@ public final class Tripwire {
             }
             java.util.List<String> names = new java.util.ArrayList<String>();
             for (Class<?> c : in.getAllLoadedClasses()) {
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不该进"我方待重载名单"
+                    continue;
+                }
                 String n = c.getName();
                 if (n.startsWith("com.terminalbane.agent.") && in.isModifiableClass(c)) {
                     names.add(n.replace('.', '/'));

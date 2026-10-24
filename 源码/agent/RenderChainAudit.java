@@ -140,6 +140,10 @@ public final class RenderChainAudit {
     private static Class<?> findLoaded(Instrumentation inst, String dotName) {
         try {
             for (Class<?> c : inst.getAllLoadedClasses()) {
+                // 【CR85z】副本没有真实字节来源，渲染链审计会把它当"已加载的宿主"
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 if (c != null && dotName.equals(c.getName())) {
                     return c;
                 }

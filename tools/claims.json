@@ -1,0 +1,66 @@
+{
+  "_comment": "【CR85z】'声称已修' 的可机检清单。每写一条'消了 N 条 / 降到 N'，就在这里登记一条，并给出在实机日志里能数它的 grep 表达式。tools/verify-claims.py 会拿**最新一局**取证去对账。",
+  "_schema": {
+    "id": "唯一 id（一般用 CR 号）",
+    "claim": "CHANGELOG 里的原话摘要（给人看）",
+    "evidence": "取证目录下要数的文件（glob）",
+    "pattern": "Python 正则（在每行上 findall 计数）",
+    "expect": "{\"max\": N} 或 {\"min\": N}；max=0 表示'应当彻底消失'",
+    "status": "verified=已实机验收；pending=还没验收；known-bad=已知没修好（保留在表里，防止再次被当成已修）"
+  },
+  "claims": [
+    {
+      "id": "CR85r",
+      "claim": "retransform TCCL 用目标类加载器（消 28 条自伤 ERROR）",
+      "evidence": "game.log",
+      "pattern": "Could not find parent",
+      "expect": {
+        "max": 0
+      },
+      "status": "known-bad",
+      "note": "实机 10-23 10:32 起每局仍是 14 条；日志自证 TCCL=com.terminalbane.agent.PreSealVerify$1（副本加载器）。CR85z 修的是这个根因，等下一局实机验收通过后改 verified。"
+    },
+    {
+      "id": "CR85x",
+      "claim": "所有写血 server-only（治客户端 84–168 秒不 tick / 残影 / 打空气）",
+      "evidence": "game.log",
+      "pattern": "客户端已 \\d+ 秒没有 tick",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending"
+    },
+    {
+      "id": "CR85x2",
+      "claim": "切开 leftClickMode 后，左键不再走全链 killTrace",
+      "evidence": "actions.log",
+      "pattern": "\\[拆甲\\]",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending",
+      "note": "只有 leftClickMode=HEALTH_* 且真的左键打过目标时才该为 0；用来防止'SwordSweep 又绕过 mode'复发。"
+    },
+    {
+      "id": "CR85e",
+      "claim": "EntityPurge 439 次热点归零",
+      "evidence": "game.log",
+      "pattern": "EntityPurge#?[A-Za-z]*×\\d+",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending"
+    },
+    {
+      "id": "CR85z-TCCL",
+      "claim": "TCCL 不再指向隔离校验副本（PreSealVerify$1）",
+      "evidence": "game.log",
+      "pattern": "TCCL=com\\.terminalbane\\.agent\\.PreSealVerify\\$1",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending",
+      "note": "CR85z 本轮刚修；这条是它的直达验收口径。"
+    }
+  ]
+}

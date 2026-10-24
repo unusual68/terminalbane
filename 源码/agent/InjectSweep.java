@@ -163,6 +163,9 @@ public final class InjectSweep {
                     if (c == null || c.isArray() || c.isPrimitive()) {
                         continue;
                     }
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不是"真类"，巡检基线比不了
+                        continue;
+                    }
                     String dot = c.getName();
                     if (dot == null) {
                         continue;
@@ -616,6 +619,9 @@ public final class InjectSweep {
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
                 if (c == null) {
+                    continue;
+                }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】
                     continue;
                 }
                 String n = c.getName();

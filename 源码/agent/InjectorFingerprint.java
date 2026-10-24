@@ -165,6 +165,10 @@ public final class InjectorFingerprint {
                 if (c == null || c.isArray() || c.isPrimitive()) {
                     continue;
                 }
+                // 【CR85z】副本的"字节"要么读不到、要么读到的是我们改写后的验证件 ⇒ 指纹会误命中
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 String name = c.getName();
                 if (skip(name) || DONE.contains(name)) {
                     continue;

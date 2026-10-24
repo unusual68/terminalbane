@@ -1,5 +1,86 @@
 # Changelog
 
+## CR85z — 2026-10-24（★修 CR85r 那个"声称修了其实没修"的回归★：隔离校验副本 + 六道新门禁 + 装机）
+
+> 本轮是**按评审建议逐条落地**。改运行期的只有三处（隔离副本、热路径顺序、volatile），
+> 其余都是"让记录不再说谎"的门禁。`tools/selfcheck.sh` **EXIT=0**（新增 6 道门禁全绿）。
+
+### 1. 根因：我们自己造了一个假类加载器，然后把它当成真的
+
+`PreSealVerify.ok()` 为了"改完字节先验证"会 `new ClassLoader(parent){defineClass(...)}` 一份**副本**。
+这些副本**永久留在** `Instrumentation.getAllLoadedClasses()` 里，名字与真类**完全一样**，且从不登记。后果三条：
+
+1. `hits.get(0).getClassLoader()` 可能拿到**副本的加载器**（parent = AppClassLoader）⇒ 设成 TCCL
+   ⇒ Forge 的 `EventSubclassTransformer` 解析事件父类走 AppClassLoader ⇒ **每局 14 条**
+   `Could not find parent …` / `An error occurred building event handler`。
+   **CR85r 声称"消 28 条"，实际一条没消** —— 它自己的日志就写着
+   `[断链·补课] … TCCL=com.terminalbane.agent.PreSealVerify$1`；
+2. 拿副本去 `retransformClasses` 是**语义无效**的（没人用那个副本），白付一次 Forge 事件类重建；
+3. 副本没有真实 `CodeSource` ⇒ "内容 mod 按来源 jar 豁免补封"判据会**漏判** ⇒ 把内容 mod 的类误补封。
+
+**修法**：
+- 新增 `agent/IsolationCopies.java`：登记定义副本的加载器（弱键，不泄漏）+ `isCopy(Class)` / `isCopyLoader(ClassLoader)` + 自证行；
+- `PreSealVerify` 建完隔离加载器**立刻登记**，defineClass 成功后记下副本；
+- **30 个 `getAllLoadedClasses()` 消费者逐个过滤**（TBAgent 11 处、LateSweep/InjectSweep/ByteSelfProof 各 2 处，
+  HeldExempt、SealVerify、TableSilence、PatcherSilence、RenderSilence、RenderChainAudit、ReflectSentry、
+  InjectorFingerprint、NativeFormAudit、Tripwire、FreezeLink、OppLoopWatch 各 1 处）；
+- `retrofitClassesByNames0` 的 TCCL 三道守卫：副本不参与挑类 → 加载器是副本就退回 `GAME_LOADER`
+  → 仍取不到就**保持原 TCCL**（错的 TCCL 比"不动"更糟：会污染 Forge 的事件类解析缓存）；
+- 自检行新增 `隔离副本=登记N个加载器/挡下M次｜最近=…`（见 `SealAudit`）。
+
+### 2. 六道新门禁（本轮真正的产出：让"声称"和"文档"都无法再说谎）
+
+| 门禁 | 工具 | 治什么 |
+|---|---|---|
+| **①p 声称核查** | `tools/verify-claims.py` + `tools/claims.json` | CHANGELOG 写"消了 N 条"，就拿**最新一局实机日志**数一遍；`status=verified` 不符即红。CR85r 已经躺在表里（`known-bad`，n=14） |
+| **①q 文档键存在性** | `tools/doc-key-audit.py` + `doc-key-allowlist.txt` | docs/21·45·70 点名的键必须在源码里查得到（59 个候选，0 失配） |
+| **①r 段落↔tag** | `tools/tag-align.py` + `tag-align-ignore.txt` | 每个 `## CRxxx` 必须有同名 tag（否则"回滚到 CR85q"无法执行） |
+| **①s 仓库卫生** | `tools/repo-hygiene.py` | 大文件/二进制入库只提示不判红（`hmb-1.0.0.jar` 8.13MB 等） |
+| **④o 隔离副本回归** | `tests/TestIsolationCopies.java` | 4 条断言，含**反面对照**（真类不许被误判成副本） |
+| **④o 覆盖审计** | `tools/isolation-copy-audit.py` | 每个 `getAllLoadedClasses()` 消费者必须过滤或写 `ISOLATION-COPY-OK: <理由>` |
+
+### 3. 顺带修掉的两个"工具自己会说谎"
+
+1. `tools/switch_audit_lib.py` 的 boolean 默认值正则把修饰符写死成 `public (static )?boolean` ⇒
+   给 5 个键加 `volatile` 后，它们从统计里**凭空消失**（docs/20 的"代码共 238 个"变成 233）。
+   现在允许任意顺序的 `public/static/volatile/final`。**审计工具把"加了 volatile"误报成"键没了"**，比不审计更危险。
+2. `repo-hygiene.py` 非 strict 模式用 ❌ 输出，而 selfcheck 这一步是"只提示" ⇒ 读日志的人会以为门禁红了。改成 ⚠️。
+
+### 4. 热路径与可见性（评审 §2.4 / §3.3）
+
+- `LivingEntityHealthTakeoverMixin` 的 5 个 handler：**把最廉价的短路提到最前**
+  （`if (!HealthTakeover.enabled()) return;`），再问 `MixinGate`。
+  `getHealth / isAlive / isDeadOrDying` 是全服最高频的三个调用，绝大多数时候没有实体在被接管 ——
+  原来每次都要付 `ensureLoaded` 的字符串比较 + `tierAllows` 的 `indexOf`/Map 查。语义完全不变。
+- `BaneConfig` 六个键改 `volatile`：`leftClickKill` / `leftClickMode` / `healthTakeover` /
+  `mixinGateOff` / `mixinAttack|Defense|Observe`（写方=客户端 UI 线程，读方=服务端 tick/mixin handler）。
+  只给"服务端热路径真的会读"的这一撮加，不是给 301 个键都加。
+
+### 5. 测试
+
+- 新增 2 条 GameTest（**21 → 23**）：`healthTakeoverReadsAndWritesTable`（读=取表 / 写=进表 / 超上限与负值钳位 /
+  `end()` 后放行）、`healthTakeoverIgnoresClientSide`（钉住"服务端对象必须先能读到"，防判据写反）。
+  这两条补的正是 CR85t~CR85x3 那一整套**零测试覆盖**的新功能。
+
+### 6. tag 对齐（评审 §3.5）
+
+按 `git log` 把 20 个 CHANGELOG 段落补打了 tag（`CR85g`…`CR85x3`、`CR85e`/`CR85f` 合并到 `1bd702d`）；
+删掉一个孤儿 tag `CR85c`（CHANGELOG 里没有这一段）。
+`CR84/CR82/CR81/CR80/CR77/CR70/CR69` 在**当前历史里找不到对应提交**（仓库只保留 CR66 之后），
+写进 `tag-align-ignore.txt` 冻结——瞎指一个提交比不打更糟。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` **EXIT=0**（48→54 个阶段；新增 6 道门禁全绿）。
+- 装机：agent `de1214d2…` / mod `77144b85…`，回滚点 `preCR85z-20261024-055231`，STRICT_MD5_CHECK 通过。
+
+### 下一局验收（写进 claims.json，跑 `tools/verify-claims.py`）
+
+1. `grep -c 'Could not find parent'` = **0**（现在是 14）；
+2. `grep -c 'TCCL=com.terminalbane.agent.PreSealVerify\$1'` = **0**（现在是 5）；
+3. 自检行里出现 `隔离副本=登记N个加载器/挡下M次`，且 N>0。
+   三条都对上之后，把 `claims.json` 里 `CR85r` / `CR85z-TCCL` 的状态从 `known-bad`/`pending` 改成 `verified`。
+
 ## CR85y — 2026-10-24（★记录又一次说谎★：配置键总表被生成成"0 个键"并入库约一天；三份生成物补 --check 与门禁）
 
 > 触发：本轮评审逐份核对 `docs/`，发现 `docs/30-配置键总表.md` 正文是 **"agent 侧（0 个键）/ mod 侧（0 个键）"**，

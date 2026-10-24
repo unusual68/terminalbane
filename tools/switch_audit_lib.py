@@ -40,7 +40,13 @@ PROT_MOD = ['defenseEnabled', 'holderWard', 'holderWardRead', 'holderWardNoRemov
     'fieldIsolation', 'klassGuard', 'dataWriteGuard', 'worldReadGuard', 'worldGenGuard', 'attrGuard',
     'syncTypeGuard', 'respawnLock', 'swordGuard', 'swordDropGuard', 'mixinAttack', 'mixinDefense', 'mixinObserve']
 
-_BOOL_DEF = re.compile(r'^[ \t]*public (?:static )?boolean (\w+)\s*=\s*(true|false);', re.M)
+# 【CR85z · 2026-10-24】★修饰符不能写死成 "(?:static )?"★：
+#   本轮给 5 个服务端热路径会读的键加了 volatile（leftClickKill/leftClickMode/healthTakeover/
+#   mixinAttack/mixinDefense/mixinObserve/mixinGateOff），结果它们的默认值从这里**凭空消失**，
+#   docs/20 的"代码共 238 个 boolean 字段"立刻变成 233 —— 审计工具把"加了 volatile"误报成"键没了"。
+#   现在允许任意顺序的 public/static/volatile/final 修饰符。
+_BOOL_DEF = re.compile(
+    r'^[ \t]*public\s+(?:(?:static|volatile|final)\s+)*boolean\s+(\w+)\s*=\s*(true|false);', re.M)
 
 
 def protection_keys(side):

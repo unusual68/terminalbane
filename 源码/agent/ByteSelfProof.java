@@ -315,6 +315,9 @@ public final class ByteSelfProof {
                 if (c == null) {
                     continue;
                 }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本没有真实 code source ⇒ 自证基线必错
+                    continue;
+                }
                 try {
                     if (check(c) != null) {
                         n++;
@@ -334,6 +337,9 @@ public final class ByteSelfProof {
         try {
             for (Class<?> c : in.getAllLoadedClasses()) {
                 if (c == null) {
+                    continue;
+                }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】
                     continue;
                 }
                 String n = c.getName();
@@ -486,6 +492,9 @@ public final class ByteSelfProof {
             }
             int n = 0;
             for (Class<?> c : inst.getAllLoadedClasses()) {
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本的字节永远"对不上"，会刷假阳性
+                    continue;
+                }
                 try {
                     if (checkSelf(c) != null) {
                         n++;

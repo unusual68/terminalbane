@@ -79,6 +79,11 @@ public final class PatcherSilence {
                 if (c.getClassLoader() == null) {
                     continue;
                 }
+                // 【CR85z】副本的加载器是 com.terminalbane.agent.PreSealVerify$1，而副本的**类名**是目标类名
+                //   （不含 "terminalbane"）⇒ 下面那条"我方绝不动"拦不住它，必须显式跳过。
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 String name = c.getName();
                 if (name.contains("terminalbane")) {
                     continue; // 我方绝不动

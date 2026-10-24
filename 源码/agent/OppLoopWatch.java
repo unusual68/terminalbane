@@ -130,6 +130,10 @@ public final class OppLoopWatch {
             Class<?>[] all = inst.getAllLoadedClasses();
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
+                // 【CR85z】副本是"只定义未初始化"的空壳：反射读它的字段只会得到默认值 ⇒ 看不看都一样
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 if (c != null && OPP_CLASS.equals(c.getName())) {
                     return c;
                 }

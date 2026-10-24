@@ -82,6 +82,9 @@ public final class TBAgent {
             String dot = slash.replace('/', '.');
             for (Class<?> c : inst.getAllLoadedClasses()) {
                 try {
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不是"已加载的真类"
+                        continue;
+                    }
                     if (c != null && dot.equals(c.getName())) {
                         if (GAME_LOADER == null && dot.startsWith("net.minecraft.") && c.getClassLoader() != null) {
                             GAME_LOADER = c.getClassLoader();
@@ -115,6 +118,9 @@ public final class TBAgent {
             if (inst != null) {
                 for (Class<?> c : inst.getAllLoadedClasses()) {
                     if (c == null) {
+                        continue;
+                    }
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】别让副本冒充游戏类 / 污染索引
                         continue;
                     }
                     String n = c.getName();
@@ -176,6 +182,9 @@ public final class TBAgent {
             Instrumentation inst = INST;
             if (inst != null) {
                 for (Class<?> c : inst.getAllLoadedClasses()) {
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】
+                        continue;
+                    }
                     if (c != null && dot.equals(c.getName())) {
                         if (SCAN_CACHE.size() > 512) {
                             SCAN_CACHE.clear();
@@ -619,6 +628,9 @@ public final class TBAgent {
                 for (Class<?> c : inst.getAllLoadedClasses()) {
                     try {
                         if (c == null || c.isArray() || c.isPrimitive()) {
+                            continue;
+                        }
+                        if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不进封印候选
                             continue;
                         }
                         String slash = c.getName().replace('.', '/');
@@ -1680,6 +1692,9 @@ public final class TBAgent {
                                 if (c == null) {
                                     continue;
                                 }
+                                if (IsolationCopies.isCopy(c)) {   // 【CR85z】
+                                    continue;
+                                }
                                 String n = c.getName();
                                 if (!n.startsWith("net.minecraft.") || n.startsWith("net.minecraftforge.")) {
                                     continue;
@@ -2212,6 +2227,9 @@ public final class TBAgent {
                         if (c == null || cap >= 96) {
                             continue;
                         }
+                        if (IsolationCopies.isCopy(c)) {   // 【CR85z】
+                            continue;
+                        }
                         String slash = c.getName().replace('.', '/');
                         if (OpponentJars.matches(slash)) {
                             foes.add(slash);
@@ -2392,14 +2410,25 @@ public final class TBAgent {
             }
             java.util.List<Class<?>> hits = new java.util.ArrayList<Class<?>>();
             Class<?>[] all = inst.getAllLoadedClasses();
-            for (int i = 0; i < all.length && hits.size() < 8; i++) { // 【车45BD · 修549】16 → 8：单次 retransform 承载物上限降半
+            int copiesSkipped = 0;
+            for (int i = 0; i < all.length && hits.size() < 8; i++) {
                 Class<?> c = all[i];
                 if (c == null || c.isArray() || c.isPrimitive()) {
+                    continue;
+                }
+                // 【CR85z 2026-10-24】先排除「我方隔离校验副本」：PreSealVerify 每次校验都会 defineClass
+                //   一份与真类同名的副本，副本永久留在 getAllLoadedClasses() 里 => 这里会先撞上它。
+                //   拿副本去 retransform 语义无效（没人用那个副本），还会把 TCCL 带偏。见 IsolationCopies。
+                if (IsolationCopies.isCopy(c)) {
+                    copiesSkipped++;
                     continue;
                 }
                 if (want.contains(c.getName())) {
                     hits.add(c);
                 }
+            }
+            if (copiesSkipped > 0) {
+                AgentLog.info("[CR85z 隔离副本] 本次挑类跳过 " + copiesSkipped + " 个副本类");
             }
             if (hits.isEmpty()) {
                 return 0;
@@ -2410,6 +2439,12 @@ public final class TBAgent {
             //   （AttributeInfo / CtBehavior…）解析不到 ⇒ 一次刷出 28 条「Could not find parent …」ERROR（占全树 85%）。
             //   原来这里统一设 GAME_LOADER（Forge 转换器），对“自己的统一类加载器下的第三方类”并不成立。
             //   现在优先用 hits[0] 的类加载器（就是定义这些兄弟类的那个），取不到才退回 GAME_LOADER。
+            // 【CR85z 2026-10-24】★实测证伪了下面这段的前提★：日志自证 `TCCL=com.terminalbane.agent.PreSealVerify$1`
+            //   ⇒ hits[0] 拿到的是**隔离校验副本**，parent 是 AppClassLoader ⇒ 设成 TCCL 等于把事件父类
+            //   解析指向 AppClassLoader ⇒ 仍然是每局 14 条「Could not find parent …」。
+            //   CR85r 声称"消 28 条"，实际一条没消（10-23 10:32 起每一局都是 14 条）。
+            //   三道守卫：① 副本不参与挑类（上面已挡）；② 加载器是副本 ⇒ 退回 GAME_LOADER；
+            //            ③ 仍取不到 ⇒ 保持原 TCCL（错的 TCCL 比"不动"更糟：会污染 Forge 的事件类解析缓存）。
             ClassLoader oldTccl = Thread.currentThread().getContextClassLoader();
             ClassLoader targetCl = null;
             try {
@@ -2417,8 +2452,17 @@ public final class TBAgent {
             } catch (Throwable ignored) {
                 AgentLog.count("silent:TBAgent");
             }
+            if (IsolationCopies.isCopyLoader(targetCl)) {
+                AgentLog.warn("[CR85z TCCL] 目标类加载器是隔离校验副本（"
+                        + (targetCl == null ? "null" : targetCl.getClass().getName())
+                        + "）⇒ 拒绝作为 TCCL，改用游戏类加载器");
+                targetCl = null;
+            }
             if (targetCl == null) {
                 targetCl = GAME_LOADER;
+            }
+            if (targetCl == null) {
+                targetCl = oldTccl;
             }
             int ok;
             try {
@@ -2450,6 +2494,8 @@ public final class TBAgent {
                 return 0;
             }
             // 【第32轮修221b】挑类逻辑抽成 pickInjectTraceClasses（可单测；见 /tmp/T221 独立验证）
+            // ISOLATION-COPY-OK: 隔离副本过滤在 pickInjectTraceClasses 内部（见该方法的 isCopy 分支），
+            //   这里只负责把"已加载类数组"递进去。
             java.util.List<Class<?>> hits = pickInjectTraceClasses(inst.getAllLoadedClasses(), root, budget,
                     FRAMEWORK_PREFIXES);
             if (hits.isEmpty()) {
@@ -2493,6 +2539,9 @@ public final class TBAgent {
             for (int i = 0; i < all.length && hits.size() < budget; i++) {
                 Class<?> c = all[i];
                 if (c == null || c.isArray() || c.isPrimitive()) {
+                    continue;
+                }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不参与补课（retransform 副本无意义）
                     continue;
                 }
                 String n = c.getName();
@@ -2641,6 +2690,9 @@ public final class TBAgent {
             Class<?>[] all = in.getAllLoadedClasses();
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不是"已加载的真类"
+                    continue;
+                }
                 if (c != null && dot.equals(c.getName())) {
                     return c;
                 }
@@ -2842,6 +2894,10 @@ public final class TBAgent {
                 return;
             }
             for (Class<?> c : in.getAllLoadedClasses()) {
+                // 【CR85z】副本是"只定义未初始化"的空壳：把它当"已加载的 attach 入口"会**误报 Tripwire**
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 String n = c.getName();
                 // 【修292】原版 / Forge / 启动器 / 我方类不进本扫描：本扫描只认「动态 attach 入口」
                 // 与「运行时伪仪器」，对框架类做多余探测 / 连带 retransform 会触发 Forge 的
@@ -3100,6 +3156,9 @@ public final class TBAgent {
             }
             for (Class<?> c : in.getAllLoadedClasses()) {
                 if (c == null) {
+                    continue;
+                }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】
                     continue;
                 }
                 String n = c.getName();

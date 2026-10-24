@@ -130,6 +130,11 @@ public final class SealVerify {
                 Class<?> target = null;
                 try {
                     for (Class<?> c : inst.getAllLoadedClasses()) {
+                        // 【CR85z】跳过我方隔离校验副本：这里挑的是"要 retransform 的真类"，
+                        //   副本与真类同名，撞上了就会对副本动手（空转）并记为已处理。
+                        if (IsolationCopies.isCopy(c)) {
+                            continue;
+                        }
                         if (c != null && !c.isArray() && slashName.replace('/', '.').equals(c.getName())) {
                             target = c;
                             break;

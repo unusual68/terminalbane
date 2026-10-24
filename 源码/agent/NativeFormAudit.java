@@ -276,6 +276,9 @@ public final class NativeFormAudit {
                     if (c == null || c.isArray() || c.isPrimitive()) {
                         continue;
                     }
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不会带 native 方法，但会让计数翻倍
+                        continue;
+                    }
                     String dot = c.getName();
                     if (dot.startsWith("net.minecraft.") || dot.startsWith("net.minecraftforge.")
                             || dot.startsWith("cpw.mods.") || dot.startsWith("com.terminalbane.")

@@ -39,6 +39,15 @@ echo "════ ①d 代码地图一致性（docs/40 由 tools/gen-codemap.py
 python3 tools/gen-codemap.py --check | tail -1 || { echo "❌ docs/40-代码地图.md 与源码不一致 ⇒ 跑 python3 tools/gen-codemap.py 重新生成（别手改）"; exit 1; }
 echo "════ ①e 危险开关清单一致性（docs/20 由 tools/gen-dangerous.py 生成）════"
 python3 tools/gen-dangerous.py --check | tail -1 || { echo "❌ docs/20-危险开关清单.md 与实机配置/代码默认不一致 ⇒ 跑 python3 tools/gen-dangerous.py 重新生成（注意：手写正文会被原样保留）"; exit 1; }
+echo "════ ①s 仓库卫生（大文件/二进制入库；只提示，不判红）════"
+python3 tools/repo-hygiene.py | tail -6
+echo "════ ①r CHANGELOG 段落 ↔ tag 对齐（治"回滚到 CRxx"无法执行）════"
+python3 tools/tag-align.py | tail -3 || { echo "❌ 有 CHANGELOG 段落没有对应 tag ⇒ git tag <CR号> <该段提交>，或在 tools/tag-align-ignore.txt 写理由"; exit 1; }
+echo "════ ①q 手写文档点名的键必须真的存在（docs/21·45·70，治"改了不生效"的文档成因）════"
+python3 tools/doc-key-audit.py | tail -1 || { echo "❌ 文档点名了源码里查无此名的键 ⇒ 改文档，或在 tools/doc-key-allowlist.txt 写理由（别放宽正则）"; exit 1; }
+echo "════ ①p 声称核查（CHANGELOG 里"已修"的话，拿最新一局实机日志对账）════"
+python3 tools/verify-claims.py --selftest | tail -1 || { echo "❌ verify-claims 自身解析口径坏了"; exit 1; }
+python3 tools/verify-claims.py | tail -12
 echo "════ ①o Mixin 清单一致性（docs/50 / docs/60 由 gen-mixin-*.py 生成）════"
 python3 tools/gen-mixin-doc.py --check | tail -1 || { echo "❌ docs/50-Mixin 分类清单.md 与源码不一致（新加 mixin 忘了重生成）⇒ 跑 python3 tools/gen-mixin-doc.py"; exit 1; }
 python3 tools/gen-mixin-targets.py --check | tail -1 || { echo "❌ docs/60-Mixin 目标与配对表.md 与源码不一致 ⇒ 跑 python3 tools/gen-mixin-targets.py"; exit 1; }
@@ -114,6 +123,13 @@ if true; then
   javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestPreSealVerify.java tests/TestWardSealHelper.java 2>/dev/null || { echo "❌ javac 编译失败：TestPreSealVerify"; exit 1; }
   java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes com.terminalbane.agent.TestPreSealVerify "$SRG" | tail -2 || { echo "❌ 封印前校验多方法回归失败（坏方法不在第一个就会漏过）"; exit 1; }
 fi
+
+echo "════ ④o 隔离校验副本：登记/过滤/反面对照（治「我们自己造的假类被当成真的」）════"
+if true; then
+  javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/asm.jar -d /tmp/ltest/classes tests/TestIsolationCopies.java 2>/dev/null || { echo "❌ javac 编译失败：TestIsolationCopies"; exit 1; }
+  java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes com.terminalbane.agent.TestIsolationCopies | tail -2 || { echo "❌ 隔离校验副本回归失败（登记了但认不出 / 或把真类也过滤掉了）"; exit 1; }
+fi
+python3 tools/isolation-copy-audit.py | tail -1 || { echo "❌ 有 getAllLoadedClasses 消费者绕过了隔离副本过滤（新代码请加 isCopy 或 ISOLATION-COPY-OK 理由）"; exit 1; }
 
 echo "════ ④n 配置自救：列表值行内注释拆分 + UTF-8（治 heldNsExtra 乱码 token）════"
 if true; then

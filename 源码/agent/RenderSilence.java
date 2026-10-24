@@ -157,6 +157,9 @@ public final class RenderSilence {
                 if (c.getClassLoader() == null) {
                     continue; // bootstrap：原版 / JDK，绝不动
                 }
+                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本加载器名不含 terminalbane，这条拦不住它
+                    continue;
+                }
                 String name = c.getName();
                 if (name.contains("terminalbane")) {
                     continue; // 我方（mod / agent / 桥）绝不动

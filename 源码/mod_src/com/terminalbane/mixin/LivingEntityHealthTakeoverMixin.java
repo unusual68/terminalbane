@@ -30,6 +30,15 @@ public abstract class LivingEntityHealthTakeoverMixin {
     @Inject(method = "m_21223_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$takeoverGetHealth(CallbackInfoReturnable<Float> cir) {
         try {
+            // 【CR85z · 2026-10-24】★先做最廉价的短路★：
+            //   getHealth / isAlive / isDeadOrDying 是全服**最高频**的三个调用，绝大多数时候
+            //   根本没有任何实体在被接管。原顺序是"每次调用都先过 MixinGate.allow"
+            //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
+            //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
+            //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
+            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+                return;
+            }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverGetHealth")) {
                 return;
             }
@@ -45,6 +54,15 @@ public abstract class LivingEntityHealthTakeoverMixin {
     @Inject(method = "m_21153_(F)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$takeoverSetHealth(float value, CallbackInfo ci) {
         try {
+            // 【CR85z · 2026-10-24】★先做最廉价的短路★：
+            //   getHealth / isAlive / isDeadOrDying 是全服**最高频**的三个调用，绝大多数时候
+            //   根本没有任何实体在被接管。原顺序是"每次调用都先过 MixinGate.allow"
+            //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
+            //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
+            //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
+            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+                return;
+            }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverSetHealth")) {
                 return;
             }
@@ -59,6 +77,15 @@ public abstract class LivingEntityHealthTakeoverMixin {
     @Inject(method = "m_5634_(F)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$takeoverHeal(float amount, CallbackInfo ci) {
         try {
+            // 【CR85z · 2026-10-24】★先做最廉价的短路★：
+            //   getHealth / isAlive / isDeadOrDying 是全服**最高频**的三个调用，绝大多数时候
+            //   根本没有任何实体在被接管。原顺序是"每次调用都先过 MixinGate.allow"
+            //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
+            //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
+            //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
+            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+                return;
+            }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverHeal")) {
                 return;
             }
@@ -73,6 +100,15 @@ public abstract class LivingEntityHealthTakeoverMixin {
     @Inject(method = "m_6084_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$takeoverIsAlive(CallbackInfoReturnable<Boolean> cir) {
         try {
+            // 【CR85z · 2026-10-24】★先做最廉价的短路★：
+            //   getHealth / isAlive / isDeadOrDying 是全服**最高频**的三个调用，绝大多数时候
+            //   根本没有任何实体在被接管。原顺序是"每次调用都先过 MixinGate.allow"
+            //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
+            //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
+            //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
+            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+                return;
+            }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsAlive")) {
                 return;
             }
@@ -88,6 +124,15 @@ public abstract class LivingEntityHealthTakeoverMixin {
     @Inject(method = "m_21224_", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$takeoverIsDeadOrDying(CallbackInfoReturnable<Boolean> cir) {
         try {
+            // 【CR85z · 2026-10-24】★先做最廉价的短路★：
+            //   getHealth / isAlive / isDeadOrDying 是全服**最高频**的三个调用，绝大多数时候
+            //   根本没有任何实体在被接管。原顺序是"每次调用都先过 MixinGate.allow"
+            //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
+            //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
+            //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
+            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+                return;
+            }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsDeadOrDying")) {
                 return;
             }

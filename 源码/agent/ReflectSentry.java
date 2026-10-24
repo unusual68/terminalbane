@@ -141,6 +141,10 @@ public final class ReflectSentry {
             }
             for (int i = 0; i < all.length; i++) {
                 Class<?> c = all[i];
+                // 【CR85z】副本是"只定义未初始化"的空壳：对它做反射监视只会得到默认值
+                if (IsolationCopies.isCopy(c)) {
+                    continue;
+                }
                 if (c != null && dotName.equals(c.getName())) {
                     return c;
                 }

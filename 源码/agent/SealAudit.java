@@ -164,6 +164,9 @@ final class SealAudit {
             sb.append("｜").append(Fingerprints.summary());
             sb.append("｜").append(BehaviorSeal.summary());
             sb.append("｜").append(PreSealVerify.summary());
+            // 【CR85z】隔离校验副本的自证：登记了几个加载器、挡下多少次冒充。
+            //   这一行是"TCCL 为什么不再指向 PreSealVerify$1"的可观测证据。
+            sb.append("｜").append(IsolationCopies.line());
             sb.append("｜").append(NoSealMemory.summary());
             sb.append("｜").append(NeverTouch.summary());
             sb.append("｜").append(SealShield.summary());
