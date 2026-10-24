@@ -70,8 +70,19 @@
       "expect": {
         "max": 0
       },
+      "status": "known-bad",
+      "note": "2026-10-24 19:03 局（agent 08cf72a1 / mod 3a1603ed）：仍 14 条；死循环拦截已不再碰 javassist（0 次），根因是 LateSweep 的 retransform 本身 ⇒ 修法改为 CR87c：AppClassLoader 下第三方 mod 类一律不 retransform。"
+    },
+    {
+      "id": "CR87c-APP-RETRANSFORM",
+      "claim": "AppClassLoader 下第三方 mod 类不再 retransform（消 14 条 Could not find parent）",
+      "evidence": "game.log",
+      "pattern": "Could not find parent",
+      "expect": {
+        "max": 0
+      },
       "status": "pending",
-      "note": "2026-10-24 17:30 局实测 14 条；修法=CallFix.isFrameworkClass 识别 /javassist/ 库；下一局验收。"
+      "note": "2026-10-24 19:03 局实测 14 条；修法=retransformBatch 过滤 AppClassLoader 第三方类；下一局验收。"
     }
   ]
 }

@@ -138,6 +138,37 @@ final class RetrofitQueue {
         return batch;
     }
 
+    /**
+     * 【CR87c】过滤掉「AppClassLoader 下的第三方 mod 类」：这些类不 retransform。
+     * <p>实机 19:03 局：LateSweep 把 plz/lizi/supersteve/api/javassist/*、flashfur/…、
+     * SuperSteveEntity$1 送进来，Forge 重建事件 handler 时按 AppClassLoader 解析同 jar 的兄弟类失败
+     * ⇒ 14 条 Could not find parent + 14 条 An error occurred building event handler。
+     * <p>只做减法：不改字节、不触发加载；这些类首载期仍走正常 transform 管线。
+     */
+    static List<Class<?>> retransformable(List<Class<?>> batch) {
+        List<Class<?>> out = new ArrayList<Class<?>>(batch == null ? 0 : batch.size());
+        int skipped = 0;
+        try {
+            if (batch != null) {
+                for (int i = 0; i < batch.size(); i++) {
+                    Class<?> c = batch.get(i);
+                    if (LoadedIndex.isAppLoaderThirdParty(c)) {
+                        skipped++;
+                        continue;
+                    }
+                    out.add(c);
+                }
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:RetrofitQueue");
+        }
+        if (skipped > 0) {
+            AgentLog.throttled("cr87c-apploader", "[CR87c AppLoader] 本次跳过 " + skipped
+                    + " 个第三方类（不 retransform：Forge 事件重建按 AppClassLoader 解析不到同 jar 父类）");
+        }
+        return out;
+    }
+
     /** 自证行。 */
     static String line() {
         return "补课队列=普通" + DEFERRED.size() + "/优先" + PRIORITY.size()

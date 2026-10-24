@@ -25,6 +25,35 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class LoadedIndex {
 
+    /**
+     * 【CR87c】AppClassLoader 下的第三方 mod 类（不是原版/Forge/我方/JDK/库）。
+     * <p>这些类**不能 retransform**：Forge 重建事件 handler 时按该类的加载器解析同 jar 的父类，
+     * AppClassLoader 看不到 mod jar 的兄弟类 ⇒ 每局 14 条 Could not find parent（19:03 局实证）。
+     * <p>只做判据，不改字节、不触发加载。
+     */
+    static boolean isAppLoaderThirdParty(Class<?> c) {
+        try {
+            if (c == null) {
+                return false;
+            }
+            ClassLoader l = c.getClassLoader();
+            if (l == null || l != ClassLoader.getSystemClassLoader()) {
+                return false;
+            }
+            String n = c.getName().replace('.', '/');
+            return !(n.startsWith("net/minecraft/") || n.startsWith("net/minecraftforge/")
+                    || n.startsWith("com/terminalbane/") || n.startsWith("java/")
+                    || n.startsWith("javax/") || n.startsWith("jdk/") || n.startsWith("sun/")
+                    || n.startsWith("com/sun/") || n.startsWith("com/mojang/")
+                    || n.startsWith("cpw/mods/") || n.startsWith("org/spongepowered/")
+                    || n.startsWith("org/lwjgl/") || n.startsWith("io/netty/")
+                    || n.startsWith("it/unimi/") || n.startsWith("org/apache/")
+                    || n.startsWith("com/google/") || n.startsWith("kotlin/"));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** 游戏类加载器（从已加载的 net.minecraft.* 类身上问出来）。 */
     static volatile ClassLoader GAME_LOADER;
 

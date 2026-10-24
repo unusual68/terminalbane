@@ -2381,8 +2381,8 @@ public final class TBAgent {
         }
         return false;
     }
-
     private static int retransformBatch(Instrumentation inst, java.util.List<Class<?>> batch) {
+        batch = RetrofitQueue.retransformable(batch); if (batch.isEmpty()) return 0; // 【CR87c】AppClassLoader 下第三方 mod 类不 retransform
         try {
             BaneTransformer.enterSelfTransform(); // 【第32轮修110】标记：自己发起的 retransform 跳过“还原基线”
             try {

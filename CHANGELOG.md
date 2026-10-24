@@ -1,5 +1,45 @@
 # Changelog
 
+## CR87c — 2026-10-24（19:03 局验收：javassist 死循环拦截已消，但 14 条换根因到 retransform）
+
+> 用户开了一局（19:03，agent 08cf72a1 / mod 3a1603ed，与装机一致）。
+
+### 1. 验收结果（先纠正上一轮的判断）
+
+| 口径 | 实测 | 判定 |
+|---|---:|---|
+| `TCCL=PreSealVerify$1` | **0** | CR85z 仍成立 |
+| `[死循环拦截] …javassist…` | **0**（本局） | CR87a 的库判据**生效** |
+| `Could not find parent` | **14** | CR87a **没消掉**；根因不是死循环拦截 |
+| `An error occurred building event handler` | **14** | 同上 |
+
+**结论**：CR87a 只治了“死循环拦截改写 javassist”，14 条还在；`claims.json` 里 `CR87a-APP-LOADER` 已改 **known-bad**。
+
+### 2. 新根因：LateSweep 的 retransform 本身
+
+19:03:01-02 的 14 条全部来自 `terminalbane-late-sweep-Worker`，
+类都是 `plz/lizi/supersteve/api/javassist/*`、`flashfur/omnimobs/screen/EntityRemoverCheckbox`、
+`plz/lizi/supersteve/entity/SuperSteveEntity$1`，加载器都是 **AppClassLoader**。
+Forge 重建事件 handler 时按 **该类的加载器** 解析同 jar 的父类 ⇒ 兄弟类不可见 ⇒ 14 条。
+
+### 3. 修法：`retransformBatch` 统一过滤
+
+- 新增 `TBAgent.isAppLoaderThirdParty(Class)`：`getClassLoader() == 系统加载器` 且不是
+  原版/Forge/我方/JDK/库 ⇒ 判为“AppClassLoader 下的第三方 mod 类”；
+- `retransformBatch` 在**唯一入口**过滤：这些类一律不 retransform，日志
+  `[CR87c AppLoader] 本次跳过 N 个…`；
+- 只做减法：不改字节、不触发类加载；这些类首载期仍走正常 transform 管线。
+
+### 4. 验证
+
+- `tools/selfcheck.sh` 全绿；
+- `verify-claims.py 运行取证/rz-20261024-1906`：TCCL 0、CR87a known-bad 14、CR87c pending 14；
+- 装机：agent `35534f12…`（781,965 B）/ mod `3a1603ed…`（2,857,776 B）；回滚点 `preCR87c-20261024-112433`。
+
+### 5. 下一局唯一验收
+
+`Could not find parent` = 0 且 `[CR87c AppLoader]` 有跳过计数；对上后把 `CR87c-APP-RETRANSFORM` 改 verified。
+
 ## CR87b — 2026-10-24（提高评分第一步：一屏体检 + 静默 top5 + tick 均/样本）
 
 > 目标不是加功能，是让"这局哪里在悄悄失败、性能比上局好还是坏"在**一个页面**里回答。
