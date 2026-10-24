@@ -337,16 +337,31 @@ public final class BanePagesExtra {
                 }
                 // 【第32轮修167】拦截计数行（第 6 行）
                 String line6 = "§b[拦截]§r " + AgentBridge.interceptCounts();
+                // 【CR87b】第 7/8 行：静默 top5 + tick 均/峰 + 会话摘要（一屏回答"这局哪里在悄悄失败"）
+                String line7 = "§b[静默]§r 共 " + com.terminalbane.core.SilentWatch.count()
+                        + " 次 ｜ top5：" + com.terminalbane.core.SilentWatch.topTags(5);
+                String line8 = "§b[性能]§r tick 均 " + com.terminalbane.core.LagLedger.avgMs()
+                        + "ms / 峰 " + com.terminalbane.core.LagLedger.peakMs()
+                        + "ms / 卡顿 " + com.terminalbane.core.LagLedger.spikeCount()
+                        + " ｜ " + com.terminalbane.core.SessionDigest.line();
                 host.mc().player.displayClientMessage(Component.literal(line1), false);
                 host.mc().player.displayClientMessage(Component.literal(line2), false);
                 host.mc().player.displayClientMessage(Component.literal(line3), false);
                 host.mc().player.displayClientMessage(Component.literal(line4), false);
                 host.mc().player.displayClientMessage(Component.literal(line5), false);
                 host.mc().player.displayClientMessage(Component.literal(line6), false);
+                host.mc().player.displayClientMessage(Component.literal(line7), false);
+                host.mc().player.displayClientMessage(Component.literal(line8), false);
                 b.setMessage(Component.literal("§a已发送（看聊天栏）"));
             } catch (Throwable ignored) {
             }
         }));
+        // 【CR87b】一屏体检：不点按钮也能看到"静默 top5 / tick 均峰 / 会话摘要"
+        host.add(new StatusOption(() -> "§b[本局体检]§r 静默=" + com.terminalbane.core.SilentWatch.count()
+                + " ｜ top5：" + com.terminalbane.core.SilentWatch.topTags(5)
+                + " ｜ tick 均=" + com.terminalbane.core.LagLedger.avgMs()
+                + "ms 峰=" + com.terminalbane.core.LagLedger.peakMs()
+                + "ms ｜ " + com.terminalbane.core.SessionDigest.line()));
         host.add(new BooleanOption("血量哨兵（被写血 → 立即纠正 + 记账）",
                 "【第32轮修107】学它家防打击体系：带剑时血量被外部异常改写（NaN / 超上限 / 被归零）→ 立即回写正常值，并记一条事件（控制台可见）。",
                 () -> BaneConfig.swordBloodSentinel, v -> BaneConfig.swordBloodSentinel = v));

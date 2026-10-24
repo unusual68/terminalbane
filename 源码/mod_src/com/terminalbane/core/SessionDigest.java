@@ -88,6 +88,13 @@ public final class SessionDigest {
         sb.append(" 否决=").append(SurfaceSelfProof.FLIPS.get());
         sb.append(" 卡顿=").append(LagLedger.spikeCount());
         sb.append(" 峰=").append(LagLedger.peakMs()).append("ms");
+        // 【CR87b】均/样本：只加字段、不改旧字段顺序；tools/session-digest.py 对未知字段是忽略的。
+        sb.append(" 均=").append(LagLedger.avgMs()).append("ms");
+        sb.append(" 样本=").append(LagLedger.sampleCount());
+        String top5 = SilentWatch.topTags(5);
+        if (top5 != null && !top5.isEmpty()) {
+            sb.append(" 静默top5=").append(top5);
+        }
         sb.append(" 裁=").append(HealthTakeover.line());
         sb.append(" 链=").append(ChainMatrix.line());
         append(sb);

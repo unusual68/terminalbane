@@ -64,6 +64,16 @@ public final class LagLedger {
     public static long spikeCount() {
         return SPIKES.get();
     }
+
+    /** 【CR87b】最近统计窗口的 tick 平均间隔（ms）——和 peakMs 一起进"本局体检"。 */
+    public static long avgMs() {
+        return winN > 0 ? (winSum / winN) : 0L;
+    }
+
+    /** 【CR87b】最近统计窗口的样本数（0 = 还没跑满一个窗口）。 */
+    public static int sampleCount() {
+        return winN;
+    }
     private static int winN = 0;
     private static long lastFps = -1L;
     private static long lastForensicMs = 0L;

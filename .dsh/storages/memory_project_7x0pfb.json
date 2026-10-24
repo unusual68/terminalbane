@@ -95,6 +95,26 @@
         ],
         "createdAt": 1792834010781,
         "updatedAt": 1792834010781
+      },
+      "eb245dee-3880-44af-afba-6e38ed4888f8": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR87a 实机验收结论（2026-10-24 17:30 局，agent c806f3ed）：① CR85z 的隔离副本/TCCL 修复**成立**——`TCCL=PreSealVerify$1` 0 次，`[CR85z 隔离副本]` 每轮跳过 14–25 个副本类；② 但 `Could not find parent` 仍 14 条，根因不是 TCCL，而是 `plz.lizi.supersteve.api.javassist.*` 被 AppClassLoader 加载后、死循环拦截改写 `CtBehavior` 触发 Forge 事件 handler 重建、按 AppClassLoader 解析同 jar 兄弟类失败；修法=把 `/javassist/` 判为库类（CallFix.isFrameworkClass），别再改它；③ 反射哨兵把 BaneCore 懒加载误报成 detach/exclude，已改为“见过一次后消失才告警”。验收口径：下一局 `Could not find parent` 应为 0（claims.json 的 CR87a-APP-LOADER）。",
+        "keywords": [
+          "dshamc",
+          "cr87a",
+          "tccl",
+          "presealverify",
+          "could not find parent",
+          "javassist",
+          "appclassloader",
+          "反射哨兵",
+          "验收"
+        ],
+        "createdAt": 1792836677351,
+        "updatedAt": 1792836677351
       }
     }
   }

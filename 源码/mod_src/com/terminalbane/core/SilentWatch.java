@@ -254,6 +254,35 @@ public final class SilentWatch {
         }
     }
 
+    /** 【CR87b】紧凑 topN：只给"点位×次数"，不带异常详情（给一屏体检用，避免一行 600 字）。 */
+    public static String topTags(int n) {
+        try {
+            int lim = n <= 0 ? 1 : n;
+            java.util.List<Map.Entry<String, Integer>> all =
+                    new java.util.ArrayList<Map.Entry<String, Integer>>(BY_WHERE.entrySet());
+            java.util.Collections.sort(all, new java.util.Comparator<Map.Entry<String, Integer>>() {
+                @Override
+                public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) {
+                    int va = a.getValue() == null ? 0 : a.getValue().intValue();
+                    int vb = b.getValue() == null ? 0 : b.getValue().intValue();
+                    return Integer.compare(vb, va);
+                }
+            });
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < all.size() && i < lim; i++) {
+                Map.Entry<String, Integer> e = all.get(i);
+                if (sb.length() > 0) {
+                    sb.append('、');
+                }
+                sb.append(e.getKey()).append('×').append(e.getValue());
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            note("SilentWatch.topTags", t);
+            return "";
+        }
+    }
+
     private static String shorten(String s) {
         if (s == null) {
             return "";
