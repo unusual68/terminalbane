@@ -327,10 +327,13 @@ public final class HealthOnlyAttack {
                     float after = e instanceof LivingEntity le2 ? le2.getHealth() : Float.NaN;
                     String diag = "";
                     try {
+                        float prot = e instanceof LivingEntity le3 ? protectedHealthOf(le3) : Float.NaN;
                         boolean dod = e instanceof LivingEntity le3 && le3.isDeadOrDying();
                         boolean alive = e.isAlive();
                         int dt = deathTimeOf(e);
                         diag = "｜deathTime=" + dt + "｜isDeadOrDying=" + dod + "｜isAlive=" + alive
+                                + "｜protected=" + trim(prot)
+                                + "｜写入器=" + healthWritersOf(e.getClass()).length
                                 + "｜pos=" + e.blockPosition().toShortString();
                     } catch (Throwable ignored) {
                         /* 允许：诊断字段取不到就不显示 */
@@ -366,6 +369,36 @@ public final class HealthOnlyAttack {
         return -1;
     }
 
+    /**
+     * 【CR87f】反射读 `protected$getProtectedHealth()`（healthtestentity 这类“血藏在别处”的靶子的唯一真值源）。
+     * 取不到返回 NaN；只用于诊断，不参与任何写血决策。
+     */
+    private static float protectedHealthOf(LivingEntity e) {
+        try {
+            for (java.lang.reflect.Method m : e.getClass().getMethods()) {
+                String n = m.getName();
+                if (!"protected$getProtectedHealth".equals(n) && !"protectedHealth".equals(n)) {
+                    continue;
+                }
+                if (m.getParameterCount() != 0) {
+                    continue;
+                }
+                Class<?> rt = m.getReturnType();
+                if (rt != float.class && rt != Float.class) {
+                    continue;
+                }
+                m.setAccessible(true);
+                Object v = m.invoke(e);
+                if (v instanceof Number num) {
+                    return num.floatValue();
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：诊断读不到就返回 NaN */
+        }
+        return Float.NaN;
+    }
+
     /** 写 0：原版同步项 + 行为指纹字段 + 目标自己的 writeProtectedHealth（若存在）。 */
     private static void writeZero(LivingEntity living) {
         if (living.level() == null || living.level().isClientSide()) {
@@ -390,7 +423,14 @@ public final class HealthOnlyAttack {
                 SilentWatch.note("HealthOnlyAttack.zero.probe", t);
             }
             try {
-                for (java.lang.reflect.Method w : healthWritersOf(living.getClass())) {
+                java.lang.reflect.Method[] ws = healthWritersOf(living.getClass());
+                if (ws.length == 0) {
+                    // 【CR87f】没有写入器时留证：下一局直接看到“类没被识别”，不用再猜
+                    GuardEvents.reportThrottled("healthWriterNone:" + living.getClass().getName(),
+                            "[只改血·钉死] 未找到血量写入器（类=" + living.getClass().getName()
+                                    + "）⇒ 只靠字段/同步层，protected 读回=" + trim(protectedHealthOf(living)));
+                }
+                for (java.lang.reflect.Method w : ws) {
                     try {
                         w.invoke(living, Float.valueOf(0.0F));
                     } catch (Throwable ignored) {
@@ -443,8 +483,14 @@ public final class HealthOnlyAttack {
                         if (!n.contains("health")) {
                             continue;
                         }
+                        // 【CR87f】★这里曾经把 writeProtectedHealth 自己排除了★：
+                        //   `health` 的字符里含 `heal` ⇒ 旧的 n.contains("heal") 恒真
+                        //   ⇒ Tier2~4 唯一的“多层写 0”入口从来没被调用过（血恒读回 150/200）。
+                        //   现在只排除**真正的 heal 语义**（heal、healXxx）与 setHealth，
+                        //   `writeProtectedHealth` / `syncProtectedHealth` 一律保留。
+                        boolean healLike = n.equals("heal") || n.startsWith("heal");
                         if (n.contains("max") || n.contains("min") || n.contains("damage")
-                                || n.contains("heal") || n.equals("sethealth")) {
+                                || healLike || n.equals("sethealth")) {
                             continue;
                         }
                         try {

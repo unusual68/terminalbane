@@ -30,4 +30,16 @@ public class LivingEntityHealthPinMixin {
     private void terminalbane$healthPinBeforeBaseTick(CallbackInfo ci) {
         HealthOnlyAttack.beforeBaseTick(this);
     }
+
+    /**
+     * 【CR87f】再补一道 `LivingEntity.tick()`（SRG `m_8119_`）的 HEAD：
+     * 目标（healthtestentity Tier2~4）是在自己的 `m_8119_` 里、`super.m_8119_()` **之后**
+     * 才把血夹回 ≥1；在 super 的 HEAD 先写 0，能保证这次 super 里的 baseTick 看到 0，
+     * 即使 `m_6075_` 的注入因映射/其他 mixin 顺序没跑到，deathTime 也能继续推进。
+     * 只写血，不调 die/remove；不在钉名单时只做一次空 Map 查询。
+     */
+    @Inject(method = "m_8119_", at = @At("HEAD"), remap = false)
+    private void terminalbane$healthPinBeforeTick(CallbackInfo ci) {
+        HealthOnlyAttack.beforeBaseTick(this);
+    }
 }

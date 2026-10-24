@@ -1,5 +1,48 @@
 # Changelog
 
+## CR87f — 2026-10-24（修“只改血·钉死”杀不死 healthtestentity Tier2~4：`health` 里含 `heal`）
+
+> 用户实测：`leftClickMode=HEALTH_PIN` 对 healthtestentity 的生物无效。根因不是“写不进去”，
+> 而是**我们自己的写入器筛选把 `writeProtectedHealth` 排除了**。
+
+### 1. 根因（有代码级证据）
+
+`HealthOnlyAttack.healthWritersOf()` 里有这一行：
+
+```java
+if (n.contains("max") || n.contains("min") || n.contains("damage")
+        || n.contains("heal") || n.equals("sethealth")) continue;
+```
+
+`"writeProtectedHealth".toLowerCase()` 里**包含 `"heal"`**（`health` 的前四个字母就是 `heal`）
+⇒ 这个方法从“候选写入器”里被剔除。Tier2~4 的血存在 Map/AES/原生桥/堆外缓冲里，
+`setHealth(0)` 和单字段指纹都写不穿，唯一的多层入口就是 `writeProtectedHealth(0)`；
+它被排除后，钉血每 tick 写的 0 全落空，30 tick 后读回 150/200（实机 `tier2_silverfish 超时仍在（血=150.0）`）。
+
+### 2. 修法
+
+- **过滤改成只排除真正的 heal 语义**：`n.equals("heal") || n.startsWith("heal")`；
+  `writeProtectedHealth` / `syncProtectedHealth` 一律保留；
+- **`writeZero` 增加留证**：没有找到写入器时打 `[只改血·钉死] 未找到血量写入器（类=…）`；
+- **失败诊断增加 `protected=` 与 `写入器=N`**：下一局不用再猜是哪一层没写穿；
+- **`LivingEntityHealthPinMixin` 增补 `m_8119_`（`LivingEntity.tick`）HEAD 注入**：
+  在目标自己的 `m_8119_` 调 `super` 之前再写一次 0，保证这次 `baseTick` 的死亡检查看到 0；
+  原 `m_6075_` 注入保留，两道兜底。
+
+### 3. 验证
+
+- 构建：mod `63c7551b91bfe528734a615ee0731eae`（2,858,432 B）；agent 不变 `c582520f`（783,390 B）；
+- `tools/mixin-audit.sh`：60 个 mixin / 119 个注入点，失败 0；
+- `tools/smoke-mod.py`：147/147；`tools/artifact-audit.py`：产物与装机完全一致；
+- `tools/mixin-gate-bytecode-audit.py`：73/73；
+- 装机回滚点：`preCR87f-20261024-153717`。
+
+### 4. 下一局唯一验收
+
+对 `tier1~4_silverfish` 各打一次（`leftClickMode=HEALTH_PIN`）：
+日志应出现 `[只改血·钉死] <tier> 已被移除`；若仍失败，新诊断行会带
+`protected=<值>｜写入器=<N>`，据此判定是“写入器没找到”还是“deathTime 没推进”。
+
 ## CR87e — 2026-10-24（先修别的：TBAgent 3056 → 2901，补课执行块拆成 RetrofitExec）
 
 > 用户明确说"先修别的"：暂停 14 条根因追查，改做确定性的复杂度拆解。

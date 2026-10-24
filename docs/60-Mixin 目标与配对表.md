@@ -13,7 +13,7 @@
 | `ClientPacketListener` | `CustomPayloadAuditMixin`（attack·1）；`ClientDirectGateMixin`（defense·6）；`PacketGuardMixin`（defense·1）；`PosTraceMixin`（observe·2） |
 | `Entity` | `EntityTickGateMixin`（attack·1）；`TargetArmorBreakMixin`（attack·1）；`TeleportGuardMixin`（defense·1）；`SetPosTraceMixin`（defense·8）；`EntityRemovedGuardMixin`（defense·1）；`HolderWardEntityMixin`（defense·7） |
 | `EntityTickList` | `EntityTickListAddGuardMixin`（attack·1）；`EntityTickListNullGuardMixin`（core·1） |
-| `LivingEntity` | `LivingEntityTickGateMixin`（attack·1）；`LivingEntityHealthPinMixin`（attack·1）；`LivingEntityHealthTakeoverMixin`（attack·5）；`LivingWardMixin`（attack·6）；`SwordSweepMixin`（core·1）；`LivingEntityHealthGateMixin`（defense·2）；`EffectTraceMixin`（observe·2）；`DamageTraceMixin`（observe·2） |
+| `LivingEntity` | `LivingEntityTickGateMixin`（attack·1）；`LivingEntityHealthPinMixin`（attack·2）；`LivingEntityHealthTakeoverMixin`（attack·5）；`LivingWardMixin`（attack·6）；`SwordSweepMixin`（core·1）；`LivingEntityHealthGateMixin`（defense·2）；`EffectTraceMixin`（observe·2）；`DamageTraceMixin`（observe·2） |
 | `ParticleEngine` | `ParticleFreezeMixin`（attack·1）；`ParticleGuardMixin`（defense·1） |
 | `ServerGamePacketListenerImpl` | `ServerPacketGateMixin`（attack·12）；`KickGuardMixin`（defense·1） |
 
@@ -39,7 +39,7 @@
 | `Level` | attack | 1 | 1 |
 | `LevelTicks` | attack | 1 | 1 |
 | `LightningBoltRenderer` | core | 1 | 7 |
-| `LivingEntity` | attack/core/defense/observe | 8 | 20 |
+| `LivingEntity` | attack/core/defense/observe | 8 | 21 |
 | `Minecraft` | defense | 1 | 1 |
 | `Mob` | defense | 1 | 2 |
 | `MouseHandler` | observe | 1 | 1 |
