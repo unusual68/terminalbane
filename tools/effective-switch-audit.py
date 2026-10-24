@@ -143,8 +143,11 @@ def main():
                 enum_bugs.append((os.path.relpath(f, ROOT), line, keys[0]))
 
     # ---------- 陈旧重复源码（编译不进构建，改它等于没改） ----------
+    # 【CR87a】源码/mod_core **不是**陈旧目录：构建/build-agent.sh 从这里拷 4 件影子源
+    #   （BaneModRegistry / HookBridge / NativeProbe / HookBridge165）进 agent 工程编译；
+    #   它由 tools/shadow-sync-audit.py 审计（H1/H2/H3）。把它列成"改了等于没改"会让告警指向一个真在用的目录。
     stale_dirs = []
-    for d in ("源码/mod_core", "源码/agent_old", "源码/mod_old"):
+    for d in ("源码/agent_old", "源码/mod_old"):
         if os.path.isdir(os.path.join(ROOT, d)):
             stale_dirs.append(d)
 

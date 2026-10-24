@@ -38,6 +38,10 @@ public final class ReflectSentry {
     private static final long REPAIR_MIN_GAP_MS = 300000L;
     private static volatile boolean started = false;
     private static volatile long lastMs = 0L;
+    /** 【CR87a】"曾经见过"标记：只有见过之后消失才算被摘；开局没加载 ≠ 被 detach（懒加载误报）。 */
+    private static volatile boolean SEEN_CORE = false;
+    private static volatile boolean SEEN_CFG = false;
+    private static volatile boolean SEEN_GUARD = false;
 
     private ReflectSentry() {
     }
@@ -78,39 +82,58 @@ public final class ReflectSentry {
         //   原先用自身 CL 的 Class.forName 永远 CNFE ⇒ 慢性误报）
         Class<?> core = findLoaded(inst, "com.terminalbane.core.BaneCore");
         if (core == null) {
-            CNF_FAIL.incrementAndGet();
-            bad = true;
-            AgentLog.throttled("rs-1", "[修460 反射哨兵] ①已加载类中找不到我方核心类 BaneCore"
-                    + "⇒ 疑被 detach/exclude（累计 " + CNF_FAIL.get() + "）");
+            if (SEEN_CORE) {
+                CNF_FAIL.incrementAndGet();
+                bad = true;
+                AgentLog.throttled("rs-1", "[修460 反射哨兵] ①已加载类中找不到我方核心类 BaneCore"
+                        + "⇒ 疑被 detach/exclude（累计 " + CNF_FAIL.get() + "）");
+            } else {
+                // 【CR87a】BaneCore 是懒加载的：开局几轮没加载 ≠ 被摘。见过一次之后消失才是铁证。
+                AgentLog.infoOnce("rs-1-lazy", "[修460 反射哨兵] ①核心类尚未加载（懒加载，暂不告警）");
+            }
+        } else {
+            SEEN_CORE = true;
         }
         // ② 字段反射（【车45EE ·修595】同样走已加载名单）
         try {
             Class<?> cfgCls = findLoaded(inst, "com.terminalbane.core.BaneConfig");
             if (cfgCls == null) {
-                throw new ClassNotFoundException("BaneConfig 未在已加载名单");
+                if (SEEN_CFG) {
+                    throw new ClassNotFoundException("BaneConfig 未在已加载名单");
+                }
+                // 【CR87a】同①：未加载时只记一次，不当作 reflectstrip。
+                AgentLog.infoOnce("rs-2-lazy", "[修460 反射哨兵] ②配置类尚未加载（懒加载，暂不告警）");
+            } else {
+                SEEN_CFG = true;
+                // 【接手轮 · 复核 P2】原来读的是 `codeDefense` —— BaneConfig 里**没有这个字段**
+                //   ⇒ 每次必然 NoSuchFieldException ⇒ FIELD_FAIL 一路涨、日志常驻「疑被 reflectstrip」
+                //   （**永久误报**，会掩盖真的 reflectstrip）。这里改读一个**真实存在**的字段：
+                //   `safeMode`（public static boolean，BaneConfig:724）。
+                Field f = cfgCls.getField("safeMode");
+                f.setAccessible(true);
+                f.getBoolean(null);
             }
-            // 【接手轮 · 复核 P2】原来读的是 `codeDefense` —— BaneConfig 里**没有这个字段**
-            //   ⇒ 每次必然 NoSuchFieldException ⇒ FIELD_FAIL 一路涨、日志常驻「疑被 reflectstrip」
-            //   （**永久误报**，会掩盖真的 reflectstrip）。这里改读一个**真实存在**的字段：
-            //   `safeMode`（public static boolean，BaneConfig:724）。
-            Field f = cfgCls.getField("safeMode");
-            f.setAccessible(true);
-            f.getBoolean(null);
         } catch (Throwable t) {
             FIELD_FAIL.incrementAndGet();
             bad = true;
-            AgentLog.throttled("rs-2", "[修460 反射哨兵] ②字段反射失败（读 BaneConfig.codeDefense）⇒ 疑被 reflectstrip："
+            AgentLog.throttled("rs-2", "[修460 反射哨兵] ②字段反射失败（读 BaneConfig.safeMode）⇒ 疑被 reflectstrip："
                     + t + "；累计 " + FIELD_FAIL.get());
         }
         // ③ 跨类加载器反射（读 mod 侧 GuardTicker.lastTickMs）
         try {
             Class<?> tk = findLoaded(inst, "com.terminalbane.core.GuardTicker");
             if (tk == null) {
-                CROSS_FAIL.incrementAndGet();
-                bad = true;
-                AgentLog.throttled("rs-3", "[修460 反射哨兵] ③跨类加载器反射：找不到 mod 侧 GuardTicker "
-                        + "⇒ 疑被 detach/exclude 或 reflectstrip（累计 " + CROSS_FAIL.get() + "）");
+                if (SEEN_GUARD) {
+                    CROSS_FAIL.incrementAndGet();
+                    bad = true;
+                    AgentLog.throttled("rs-3", "[修460 反射哨兵] ③跨类加载器反射：找不到 mod 侧 GuardTicker "
+                            + "⇒ 疑被 detach/exclude 或 reflectstrip（累计 " + CROSS_FAIL.get() + "）");
+                } else {
+                    // 【CR87a】未加载时只记一次；见过之后消失才算被摘。
+                    AgentLog.infoOnce("rs-3-lazy", "[修460 反射哨兵] ③GuardTicker 尚未加载（懒加载，暂不告警）");
+                }
             } else {
+                SEEN_GUARD = true;
                 Method m = tk.getDeclaredMethod("tickFromAgent");
                 m.setAccessible(true);
             }

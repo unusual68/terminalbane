@@ -18,7 +18,7 @@
         "max": 0
       },
       "status": "known-bad",
-      "note": "实机 10-23 10:32 起每局仍是 14 条；日志自证 TCCL=com.terminalbane.agent.PreSealVerify$1（副本加载器）。CR85z 修的是这个根因，等下一局实机验收通过后改 verified。"
+      "note": "2026-10-24 17:30 局（agent c806f3ed）：TCCL 已不再指向副本（0 次），但 14 条 Could not find parent 仍在——根因转为 AppClassLoader 下 super-steve 阴影 javassist 的父子解析；CR87a 用库判据修，待下一局验收。"
     },
     {
       "id": "CR85x",
@@ -59,8 +59,19 @@
       "expect": {
         "max": 0
       },
+      "status": "verified",
+      "note": "2026-10-24 17:30 局（agent c806f3ed）实测：TCCL=PreSealVerify$1 出现 0 次；[CR85z 隔离副本] 跳过 14–25 个副本类。"
+    },
+    {
+      "id": "CR87a-APP-LOADER",
+      "claim": "阴影 javassist 库不再被死循环拦截改写（消 14 条 Could not find parent）",
+      "evidence": "game.log",
+      "pattern": "Could not find parent",
+      "expect": {
+        "max": 0
+      },
       "status": "pending",
-      "note": "CR85z 本轮刚修；这条是它的直达验收口径。"
+      "note": "2026-10-24 17:30 局实测 14 条；修法=CallFix.isFrameworkClass 识别 /javassist/ 库；下一局验收。"
     }
   ]
 }

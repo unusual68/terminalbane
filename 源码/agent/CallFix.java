@@ -256,6 +256,12 @@ public final class CallFix {
                 || classSlash.startsWith("com/mojang/")
                 || classSlash.startsWith("cpw/mods/")
                 || classSlash.startsWith("org/spongepowered/")
+                // 【CR87a】阴影 javassist（如 plz/lizi/supersteve/api/javassist/…）是**库**，不是对手：
+                //   17:30 局实测，死循环拦截改写 CtBehavior 后，Forge 重建事件 handler 时按 AppClassLoader
+                //   解析同 jar 的兄弟类（AttributeInfo / CtMember…）失败 ⇒ 14 条 Could not find parent。
+                //   库类不参与"对手改写"，与 org/objectweb/asm 同口径。
+                || classSlash.startsWith("javassist/")
+                || classSlash.contains("/javassist/")
                 || classSlash.startsWith("java/")
                 || classSlash.startsWith("javax/")
                 || classSlash.startsWith("jdk/")

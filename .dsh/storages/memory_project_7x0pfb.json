@@ -10,6 +10,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 1,
         "source": "agent",
         "content": "dshamc：改 BaneConfig 配置字段的声明修饰符（如加 volatile）会牵动三个审计脚本的字段正则 —— tools/smoke-mod.py、tools/audit-pages.py、tools/effective-switch-audit.py。不同步就会表现为「字段从审计里消失」（S3/S4/S30b 假绿）或「诊断计数器被要求配读写键」（S3/S4 误红）。CR85e 已让三处正则接受 public static volatile，并把 coverageMissing/coverageMissingKeys 加进 smoke 的 RUNTIME_ONLY_FIELDS。",
         "keywords": [
@@ -26,12 +27,14 @@
           "s30b"
         ],
         "createdAt": 1792644058309,
-        "updatedAt": 1792644058309
+        "updatedAt": 1792644058309,
+        "lastUsedAt": 1792833316201
       },
       "35289f92-3450-44d8-80ba-c8671e474bdf": {
         "namespace": "project",
         "status": "approved",
         "injected": true,
+        "hitCount": 1,
         "source": "agent",
         "injectedAuto": false,
         "content": "用户在 dshamc（TerminalBane）授权：git 提交与否由助手自行判断，不必每次询问。2026-10-22 用户原话「以后你自己决定提交还是不提交」。默认做法：每完成一个可验证的阶段（selfcheck 绿 + GameTest 通过）就提交一次，便于逐文件回滚；不要提交未确认的二进制资产（如待确认的贴图）。",
@@ -46,12 +49,14 @@
           "checkpoint"
         ],
         "createdAt": 1792646871594,
-        "updatedAt": 1792646871594
+        "updatedAt": 1792646871594,
+        "lastUsedAt": 1792833316201
       },
       "69578756-8d53-4811-9468-1868e76ff84e": {
         "namespace": "project",
         "status": "approved",
         "injected": true,
+        "hitCount": 1,
         "source": "agent",
         "injectedAuto": false,
         "content": "dshamc 铁律：**构建完就装机**，不要只构建就交付。用户 2026-10-22 明确要求「以后记得装机」。做法：`bash tools/install.sh <回滚标签>`（默认取 build-mod/build/reobfJar/output.jar + out/terminalbane-agent.jar，会先建 .pre<标签>-时间戳 回滚点、再覆盖、最后 STRICT_MD5_CHECK）。装机前先确认没有游戏进程（`adb-shell \"ps -A\"` 里无 java/FCL），避免替换正在跑的 jar；装完把本地/设备 md5 与回滚点路径记进交付说明。",
@@ -68,7 +73,28 @@
           "构建后部署"
         ],
         "createdAt": 1792679438982,
-        "updatedAt": 1792679438982
+        "updatedAt": 1792679438982,
+        "lastUsedAt": 1792833316201
+      },
+      "0b315dc4-cb60-4763-9f7c-bbe0ed2624ab": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc 评审/验收铁律：拿实机取证当证据前，先核对**该局日志里的 agent md5** 是否等于**当前装机 md5**（game.log 的 `[完整性] agent jar=... md5=...` 一行）。2026-10-24 评审发现：最新取证局 rz-20261024-0902 的 agent 是 e60e86ba（772,002B），而装机是 c806f3ed（780,785B）⇒ 那一局的 14+14 条 TCCL 报错是旧版遗留，既不能判 CR85z 修复失败，也不能判成功。口径：取证局 md5 ≠ 装机 md5 ⇒ 该局不能作为当前代码的验收证据。",
+        "keywords": [
+          "dshamc",
+          "评审",
+          "验收",
+          "取证",
+          "agent md5",
+          "装机",
+          "tccl",
+          "presealverify",
+          "verify-claims"
+        ],
+        "createdAt": 1792834010781,
+        "updatedAt": 1792834010781
       }
     }
   }

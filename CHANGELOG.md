@@ -1,5 +1,49 @@
 # Changelog
 
+## CR87a — 2026-10-24（实机验收：TCCL 成立、14 条换根因；修库类误改 + 两处自检误报）
+
+> 用户开了一局（17:30，agent c806f3ed，与装机一致）。这是 CR85z 之后第一份**有效**实机证据。
+
+### 1. 验收结果（先说结论，不先说做了什么）
+
+| 口径 | 实测 | 判定 |
+|---|---:|---|
+| `TCCL=PreSealVerify$1` | **0** | CR85z 的隔离副本修复**成立** |
+| `[CR85z 隔离副本] 跳过 N 个副本类` | 14–25 | 过滤在跑 |
+| `Could not find parent` | **14** | CR85r 的"消 28 条"仍不成立 |
+| `An error occurred building event handler` | **14** | 同上 |
+
+`claims.json`：`CR85z-TCCL` 改 **verified**；`CR85r` 保持 **known-bad**（14 条），
+新增 `CR87a-APP-LOADER` **pending**（下一局验收 0 条）。
+
+### 2. 14 条的新根因：不是 TCCL，是"改了库类"
+
+日志：`plz.lizi.supersteve.api.javassist.*` 由 **AppClassLoader** 加载；
+死循环拦截改写 `CtBehavior` 后，Forge 重建事件 handler 时按 AppClassLoader 解析同 jar 的
+兄弟类（`AttributeInfo` / `CtMember`…）失败 ⇒ 14 条。
+
+修法：`CallFix.isFrameworkClass` 增加 `javassist/` 与 `*/javassist/*` ——
+**javassist 是库，不是对手**，与 `org/objectweb/asm` 同口径；库类不参与死循环拦截/反射链改写。
+
+### 3. 两处"自检说谎"
+
+1. `ReflectSentry`：BaneCore 是懒加载，开局没加载被报成"疑被 detach/exclude"。
+   改为"**见过一次之后消失**才告警"；BaneConfig / GuardTicker 同口径。顺手把错误文案里的
+   `BaneConfig.codeDefense` 改成实际读取的 `safeMode`。
+2. `effective-switch-audit`：把 `源码/mod_core` 报成"未参与构建"——它其实是
+   `构建/build-agent.sh` 的 4 件影子源（BaneModRegistry / HookBridge / NativeProbe / HookBridge165），
+   已有 `shadow-sync-audit` 管；已从 stale 列表移除。
+
+### 4. 验证
+
+- `tools/selfcheck.sh` 全绿（阶段数见脚本自身输出）；
+- `verify-claims.py 运行取证/rz-20261024-1734`：TCCL 0 条、CR85r 14 条、CR87a 待下一局；
+- 构建 + 装机后记录 md5（见下方交付行）。
+
+### 5. 下一局唯一验收
+
+`Could not find parent` = 0 且 `TCCL=PreSealVerify$1` = 0；对上后把 `CR87a-APP-LOADER` 改 verified。
+
 ## CR86b — 2026-10-24（★我自己的三处数字说谎★：阶段数 53/54 写成 54/55、夹具 4 条写成 3 条）
 
 > 用户让我"看一下上一条的思维链"。回头看，**我在同一类事上又犯了一遍** ——
