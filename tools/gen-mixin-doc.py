@@ -54,7 +54,19 @@ for m, c in sorted(rows, key=lambda x: (x[1], x[0])):
 out += ['', '## 未分类的（建议逐步归类）', '']
 for m in unclassified:
     out.append(f'- `{m}`')
+# 【2026-10-24】补 --check：生成物与源码不一致 ⇒ 红。
+#   教训：CR85q..CR85x3 之间新加了 4 个 mixin（ChunkLoadFreeze / LivingEntityHealthPin /
+#   LivingEntityHealthTakeover / ItemInHandProbe），本脚本没人跑、也没有门禁 ⇒ docs/50 一直写着 56。
 p = os.path.join(root, 'docs/50-Mixin 分类清单.md')
+text = '\n'.join(out) + '\n'
+if '--check' in sys.argv:
+    cur = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+    if cur != text:
+        print(f"❌ docs/50-Mixin 分类清单.md 与源码不一致（源码 {len(mixins)} 个 mixin）"
+              f" ⇒ 跑 python3 tools/gen-mixin-doc.py 重新生成（别手改）")
+        sys.exit(1)
+    print(f"OK: docs/50-Mixin 分类清单.md 与源码一致（{len(mixins)} 个 mixin）")
+    sys.exit(0)
 os.makedirs(os.path.dirname(p), exist_ok=True)
-open(p, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+open(p, 'w', encoding='utf-8').write(text)
 print(f"已生成 {p}：共 {len(mixins)} 个，已分类 {len(mixins)-len(unclassified)}，未分类 {len(unclassified)}")

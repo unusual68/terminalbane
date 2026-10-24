@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成《Mixin 目标与配对表》：按"目标原版类"聚合，显示同一目标上有哪些攻/防/观测 mixin
    —— 这是**从源码推导**的（不手写），用来发现"我们的攻击和我们的护栏打在同一个类上"这种自交互。"""
-import json, re, os
+import json, re, os, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 mj = json.loads(re.sub(r'//.*', '', open(os.path.join(root, '源码/mod_res/terminalbane.mixins.json'), encoding='utf-8').read()))
@@ -53,6 +53,16 @@ out += ['', '## 全部目标', '', '| 目标类 | 类别 | mixin 数 | 注入点
 for t, v in sorted(rows.items()):
     cats = '/'.join(sorted({c for _, c, _ in v}))
     out.append(f'| `{t}` | {cats} | {len(v)} | {sum(n for _, _, n in v)} |')
+# 【2026-10-24】补 --check（同 gen-mixin-doc.py 的理由：没有门禁的生成物必然漂移）
 p = os.path.join(root, 'docs/60-Mixin 目标与配对表.md')
-open(p, 'w', encoding='utf-8').write('\n'.join(out) + '\n')
+text = '\n'.join(out) + '\n'
+if '--check' in sys.argv:
+    cur = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+    if cur != text:
+        print(f"❌ docs/60-Mixin 目标与配对表.md 与源码不一致（源码 {len(rows)} 个目标）"
+              f" ⇒ 跑 python3 tools/gen-mixin-targets.py 重新生成（别手改）")
+        sys.exit(1)
+    print(f"OK: docs/60-Mixin 目标与配对表.md 与源码一致（目标 {len(rows)} 个，多类共存 {len(conflicts)} 个）")
+    sys.exit(0)
+open(p, 'w', encoding='utf-8').write(text)
 print(f"已生成 {p}：目标 {len(rows)} 个，多类共存 {len(conflicts)} 个")

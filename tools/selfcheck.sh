@@ -39,6 +39,11 @@ echo "════ ①d 代码地图一致性（docs/40 由 tools/gen-codemap.py
 python3 tools/gen-codemap.py --check | tail -1 || { echo "❌ docs/40-代码地图.md 与源码不一致 ⇒ 跑 python3 tools/gen-codemap.py 重新生成（别手改）"; exit 1; }
 echo "════ ①e 危险开关清单一致性（docs/20 由 tools/gen-dangerous.py 生成）════"
 python3 tools/gen-dangerous.py --check | tail -1 || { echo "❌ docs/20-危险开关清单.md 与实机配置/代码默认不一致 ⇒ 跑 python3 tools/gen-dangerous.py 重新生成（注意：手写正文会被原样保留）"; exit 1; }
+echo "════ ①o Mixin 清单一致性（docs/50 / docs/60 由 gen-mixin-*.py 生成）════"
+python3 tools/gen-mixin-doc.py --check | tail -1 || { echo "❌ docs/50-Mixin 分类清单.md 与源码不一致（新加 mixin 忘了重生成）⇒ 跑 python3 tools/gen-mixin-doc.py"; exit 1; }
+python3 tools/gen-mixin-targets.py --check | tail -1 || { echo "❌ docs/60-Mixin 目标与配对表.md 与源码不一致 ⇒ 跑 python3 tools/gen-mixin-targets.py"; exit 1; }
+echo "════ ①n 配置键总表一致性（docs/30 由 tools/gen-config-doc.py 生成）════"
+python3 tools/gen-config-doc.py --check | tail -1 || { echo "❌ docs/30-配置键总表.md 与源码不一致（拆文件后字面量搬家，扫描源也要跟着改）⇒ 跑 python3 tools/gen-config-doc.py 重新生成（别手改）"; exit 1; }
 echo "════ ①g 安全模式解析一致性（marker / 系统属性；治“半安全模式”）════"
 rm -rf /tmp/smtest && mkdir -p /tmp/smtest/src/com/terminalbane/core /tmp/smtest/classes
 cp 源码/mod_src/com/terminalbane/core/SafeMode.java /tmp/smtest/src/com/terminalbane/core/

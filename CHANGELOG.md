@@ -1,5 +1,47 @@
 # Changelog
 
+## CR85y — 2026-10-24（★记录又一次说谎★：配置键总表被生成成"0 个键"并入库一个月；三份生成物补 --check 与门禁）
+
+> 触发：本轮评审逐份核对 `docs/`，发现 `docs/30-配置键总表.md` 正文是 **"agent 侧（0 个键）/ mod 侧（0 个键）"**，
+> 且这张空表**已入库且没有门禁**。同一类问题还有 `docs/50`（写 56 个 mixin，实际 60）。
+
+### 定因（不是猜，是时间线）
+
+1. **CR85g `b67fdc0`** 把 `AgentConfig` 3491 → 1488，键的字面量（`w.println("key=值")`）搬进 **`AgentConfigTemplate.java`**；
+2. **CR85h `dcbabc5`** 把 `BaneConfig` 2065 → 1250，读键的字面量（`readBool(properties, "key", …)`）搬进 **`BaneConfigIO.java`**；
+3. `tools/gen-config-doc.py` 仍只扫 `AgentConfig.java` / `BaneConfig.java` ⇒ 两边都扫到 0；
+   而它的正则在 CR85h 之前就已经匹配不到带形参的 `readBool(properties, "k")` 写法了（旧正则要求 `"k"` 紧跟括号）；
+4. **`selfcheck.sh` 只给 docs/40（①d）和 docs/20（①e）配了 --check**，docs/30 没有 ⇒ 生成物"0 键"一路绿灯入库
+   （最早出现在 `570b207` CR85s）。
+
+后果：任何人按这张表查键，都会得到"**这个键不存在**"的错误结论 —— 与 `docs/00` 自己写的
+"历史教训：手写的清单出现过 14 个不存在的条目"是同一类病，只是这次是**生成器说谎**。
+
+### 修
+
+1. `tools/gen-config-doc.py`
+   - 扫描源改为**当前持有字面量的文件**：agent = `AgentConfigTemplate.java`（"用户能写的键"的口径），mod = `BaneConfigIO.java`；
+   - 正则支持 `readBool(properties, "k", …)` / `readEnum(…)`；
+   - 新增 `--check`；
+   - 文档头写明扫描源（下次再拆文件，看头就知道该改哪一行）。
+2. `tools/gen-mixin-doc.py` / `tools/gen-mixin-targets.py`：补 `--check`（原来只有"写"没有"核"）。
+3. `tools/selfcheck.sh` 新增两道门禁：
+   - **①o** Mixin 清单一致性（docs/50 + docs/60）；
+   - **①n** 配置键总表一致性（docs/30）。
+4. 三份生成物重跑：docs/30 = **agent 159 键 / mod 301 键**；docs/50 = **60 个 mixin**（补上 CR85q..CR85x3 期间新增的
+   `ChunkLoadFreezeMixin` / `LivingEntityHealthPinMixin` / `LivingEntityHealthTakeoverMixin` / `ItemInHandProbeMixin`）；
+   docs/60 = 39 个目标 / 多类共存 6 个；`交接材料/配置真读审计.md` 按当前 live 配置刷新。
+
+### 验证
+
+- `tools/selfcheck.sh` **EXIT=0**（含新增 ①n/①o，均绿）；两侧产物与装机 md5 仍一致（本次**不改 jar**，只改工具与文档）。
+
+### 没做的事（本轮只修"记录"，不碰运行期）
+
+- **28 条 `Could not find parent …` / `late-sweep` ERROR 仍在**：CR85r 的修复日志自己写出了根因 ——
+  `TCCL=com.terminalbane.agent.PreSealVerify$1`，即 `hits.get(0).getClassLoader()` 拿到的是
+  **PreSealVerify 的隔离校验器**，不是目标类自己的加载器。改法已定，但动的是 transformer 入口，下一轮单独做并实机验收。
+
 ## CR85x3 — 2026-10-24（评审方案落地：血量读写接管，单一真值源；按 1.20.1 事实修正 4 处）
 
 ### 采纳的（评审对的部分）
