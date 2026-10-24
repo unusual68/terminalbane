@@ -568,6 +568,10 @@ final class AgentConfigLoader {
                 } catch (Throwable ignored) {
                 }
                 cfg.proposeOnly = readBool(p, "proposeOnly", cfg.proposeOnly);
+                // 【CR86a】拦截档位（与 mod 侧同名同刻度）：0 观测 / 1 防御 / 2 标准。
+                //   非法值一律夹回 0..2 —— 写错数字不该变成"意外的全开"或"意外的全关"。
+                cfg.interceptionTier = Math.max(0, Math.min(2,
+                        readInt(p, "interceptionTier", cfg.interceptionTier)));
                 cfg.mixinSealNeedsAttribution = readBool(p, "mixinSealNeedsAttribution", cfg.mixinSealNeedsAttribution);
                 // 【审查 P0-3】这两个"逃生闸"原来**从未被读**（属假开关）：现在真正生效
                 cfg.learnOpponentJars = readBool(p, "learnOpponentJars", cfg.learnOpponentJars);

@@ -52,6 +52,18 @@ public final class LagLedger {
     private static long winStart = 0L;
     private static long winPeak = 0L;
     private static long winSum = 0L;
+
+    // 【CR86a · 2026-10-24】给「一局一行」的 SessionDigest 提供的**只读**出口。
+    //   为什么不让外部改：这两个是**指标**不是开关；只许读。
+    /** 最近统计窗口的 tick 间隔峰值（ms）。 */
+    public static long peakMs() {
+        return winPeak;
+    }
+
+    /** 本局累计卡顿次数（tick 间隔 > 500ms 的次数）。 */
+    public static long spikeCount() {
+        return SPIKES.get();
+    }
     private static int winN = 0;
     private static long lastFps = -1L;
     private static long lastForensicMs = 0L;

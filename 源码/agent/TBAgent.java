@@ -51,222 +51,41 @@ public final class TBAgent {
     // 「游戏就绪」判据 / 主动反注入 / 补课 全都静默失效（实测：世界里了还报「三个判据都没命中」）。
     // 修法：从 getAllLoadedClasses() 建「名字 → Class」索引，所有“按名字摸游戏类”的地方都走它。
 
-    /** 游戏类加载器（从已加载的 net.minecraft.* 类身上问出来）。 */
-    private static volatile ClassLoader GAME_LOADER;
-    /** 名字 → Class 的索引快照。 */
-    private static volatile java.util.Map<String, Class<?>> LOADED_INDEX;
-    /** 索引快照的时间戳（1 秒内复用）。 */
-    private static volatile long LOADED_INDEX_AT = 0L;
+    // 【CR86a · 2026-10-24】LoadedIndex.GAME_LOADER / 索引快照 / 扫描缓存 / TCCL 全部搬到 LoadedIndex（3399 → 见 CHANGELOG）。
+    //   本类只保留转发，**语义与调用点完全不变**（外部 8 处 TBAgent.applyGameContextLoader() 不用改）。
     /** 【车45S】修457 抗摘的“摘→重挂”限频时间戳：上一次真重挂的时刻（同类动作 ≥30s 只做一次，其余只计数）。
      *  依据：第45R 盘点里 `[修457 抗摘]` 一局 33 条、`selfMiss` 涨到 100+ ⇒ 反复 remove+add 白烧 CPU 与日志。 */
     private static volatile long LAST_REATTACH_457 = 0L;
 
-    /**
-     * 【修320】按**斜杠类名**从「已加载类」里取一个 Class —— **绝不触发类加载**。
-     * <p>为什么不复用 {@link #loadedIndex()}：它只挑“关心名单”里的类；而桥的 owner（EntityLookup、
-     * EntityTickList、EntitySection、ServerLevel…）不都在名单里。
-     * <p>为什么不能用 {@code Class.forName}：在 **transform 内部**调它 = 在类加载过程中触发新的类加载
-     * ⇒ 实测直接崩：{@code LinkageError: loader 'TRANSFORMER' attempted duplicate abstract class
-     * definition for net.minecraft.world.entity.Entity}（修319 的预检就是这么崩的）。
-     * <p>开销：遍历一次 {@code getAllLoadedClasses()}；调用方（BridgePrecheck）有缓存 ⇒ 每类只查一次。
-     */
+    // ================== 【CR86a · 2026-10-24】「按名字摸已加载类」已整体搬到 LoadedIndex ==================
+    //  拆走的东西（原样搬、语义不变）：LoadedIndex.GAME_LOADER / 索引快照 / 扫描缓存 / 关心名单 / TCCL 设置。
+    //  为什么拆：TBAgent 曾 3399 行（全工程最大），tools/complexity-report.py 的单文件阈值是 2000。
+    //  外部调用点（BridgePrecheck 的 3 处、8 处 applyGameContextLoader）一个都没改。
+
+    /** 【修320】按斜杠类名从「已加载类」里取 Class —— 绝不触发类加载（实现见 LoadedIndex）。 */
     static Class<?> loadedBySlashName(String slash) {
-        try {
-            if (slash == null || slash.length() == 0) {
-                return null;
-            }
-            Instrumentation inst = INST;
-            if (inst == null) {
-                return null;
-            }
-            String dot = slash.replace('/', '.');
-            for (Class<?> c : inst.getAllLoadedClasses()) {
-                try {
-                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不是"已加载的真类"
-                        continue;
-                    }
-                    if (c != null && dot.equals(c.getName())) {
-                        if (GAME_LOADER == null && dot.startsWith("net.minecraft.") && c.getClassLoader() != null) {
-                            GAME_LOADER = c.getClassLoader();
-                        }
-                        return c;
-                    }
-                } catch (Throwable ignored) {
-                    AgentLog.count("silent:TBAgent");
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-        return null;
+        return LoadedIndex.bySlashName(INST, slash);
     }
 
-    /** 刷新「名字 → Class」索引（1 秒内复用；顺手认出游戏类加载器）。 */
+    /** 刷新「名字 → Class」索引（TTL 内复用；顺手认出游戏类加载器）。 */
     private static java.util.Map<String, Class<?>> loadedIndex() {
-        java.util.Map<String, Class<?>> cur = LOADED_INDEX;
-        long now = TrustedClock.monoMillis();
-        long ttl = (CFG == null ? 5000L : Math.max(1000L, CFG.indexTtlMs)); // 第31轮修67
-        if (cur != null && now - LOADED_INDEX_AT < ttl) {
-            return cur;
-        }
-        // 【第31轮修67】不再“把所有类都塞进 HashMap”（5 万条 × 每秒重建 = GC 抖动）——
-        // 只挑我们要关心的那一小撮名字（关心名单），顺手认出游戏类加载器。
-        java.util.Set<String> want = indexWant();
-        java.util.Map<String, Class<?>> map = new java.util.HashMap<String, Class<?>>();
-        try {
-            Instrumentation inst = INST;
-            if (inst != null) {
-                for (Class<?> c : inst.getAllLoadedClasses()) {
-                    if (c == null) {
-                        continue;
-                    }
-                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】别让副本冒充游戏类 / 污染索引
-                        continue;
-                    }
-                    String n = c.getName();
-                    if (n == null) {
-                        continue;
-                    }
-                    if (want.contains(n)) {
-                        map.put(n, c);
-                        continue;
-                    }
-                    if (GAME_LOADER == null && n.startsWith("net.minecraft.") && c.getClassLoader() != null) {
-                        GAME_LOADER = c.getClassLoader();
-                        AgentLog.info("已认出游戏类加载器：" + GAME_LOADER.getClass().getName()
-                                + "（以后所有“按名字摸游戏类”都走它）");
-                        applyGameContextLoader(); // 【第31轮修73】顺手把本线程的 context CL 换成它
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-        LOADED_INDEX = map;
-        LOADED_INDEX_AT = now;
-        return map;
+        long ttl = (CFG == null ? 5000L : CFG.indexTtlMs);   // 【修67】默认 5s
+        return LoadedIndex.snapshot(INST, ttl);
     }
 
-    /**
-     * 【接手轮 · 复核 P2-6】按名字取**已加载**的类：**绝不触发类加载**。
-     *
-     * <p>为什么必须这样：本方法的主要调用者是 {@code BridgePrecheck}（在 **transform 回调里**跑）。
-     * 而它以前在索引未命中时会退回 {@code tryLoad(...)}＝{@code Class.forName(dot, false, loader)} ——
-     * 那正是本工程**踩过两次启动崩**的形态：
-     * {@code LinkageError: attempted duplicate abstract class definition}（修319 的原始事故，
-     * 以及 2026-10-16 13:34/13:35 那次进不去游戏）。
-     *
-     * <p>而现在「已加载类索引」只收 {@code VANILLA_WATCH}（原版宿主）那一小撮名字，**根本不含第三方类的桥**
-     * ⇒ BridgePrecheck 问的 owner 必然未命中 ⇒ 必然走到 {@code Class.forName}。这就是隐患本身。
-     *
-     * <p>改法：未命中就退回**一次全量扫描**（只比较名字，不加载），并缓存命中结果（未命中不缓存，
-     * 免得把"当时还没加载"钉死）。返回 null 的语义与调用方约定一致：**不阻断替换**（交给运行时三层查找）。
-     */
-    private static Class<?> findInIndex(java.util.Map<String, Class<?>> index, String name) {
-        if (name == null) {
-            return null;
-        }
-        String dot = name.indexOf('/') >= 0 ? name.replace('/', '.') : name;
-        if (index != null) {
-            Class<?> c = index.get(dot);
-            if (c != null) {
-                return c;
-            }
-        }
-        // 【接手轮 · 复核 P2-6】★不再 tryLoad（Class.forName）★：transform 里加载类 = 启动崩的同类形态。
-        Class<?> hit = SCAN_CACHE.get(dot);
-        if (hit != null) {
-            return hit;
-        }
-        try {
-            Instrumentation inst = INST;
-            if (inst != null) {
-                for (Class<?> c : inst.getAllLoadedClasses()) {
-                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】
-                        continue;
-                    }
-                    if (c != null && dot.equals(c.getName())) {
-                        if (SCAN_CACHE.size() > 512) {
-                            SCAN_CACHE.clear();
-                        }
-                        SCAN_CACHE.put(dot, c);
-                        return c;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-        return null;   // 没加载过 ⇒ 返回空（调用方按"不阻断"处理）
-    }
-
-    /** 【接手轮 · 复核 P2-6】全量扫描的命中缓存（只缓存**命中**；未命中会随加载进度变化）。 */
-    private static final java.util.Map<String, Class<?>> SCAN_CACHE =
-            new java.util.concurrent.ConcurrentHashMap<String, Class<?>>();
-
-    /**
-     * 【第31轮修73】把**当前线程的 context classloader** 换成游戏类加载器。
-     * <p>为什么必须：Forge 的 eventbus 转换器（{@code EventSubclassTransformer.buildEvents}）解析事件的
-     * 父类时用的是 **线程 context classloader**；我们的后台线程默认是 App loader ⇒
-     * 它会把 `…PlayerContainerEvent` 这类事件类解析成 `ClassNotFoundException`
-     * ⇒ “An error occurred building event handler” ⇒ 之后谁注册这个事件谁就崩（实测日志实证）。
-     */
-    /**
-     * 【第31轮修73 / 修399 收口】把当前线程的 **context classloader** 换成游戏类加载器。
-     *
-     * <p><b>为什么这是崩溃级修复</b>：本局（13:17）启动崩在
-     * `Error computing listener list for EntityJoinLevelEvent` ⇒ `MOD LOADING FAILED`，
-     * 日志铁证在**我们自己的线程**上：
-     * <pre>
-     *   [tb-inject-sweep/ERROR]: Could not find parent net/minecraftforge/event/level/LevelEvent
-     *       for class net/minecraftforge/event/level/LevelEvent$Save in classloader
-     *       jdk.internal.loader.ClassLoaders$AppClassLoader
-     *   [tb-inject-sweep/ERROR]: An error occurred building event handler
-     *   java.lang.ClassNotFoundException: net.minecraftforge.event.level.LevelEvent
-     * </pre>
-     * ⇒ 我方后台线程没设 TCCL，Forge 事件系统在**它自己的线程上下文**里解析事件父类时用了 AppClassLoader
-     * ⇒ 解析失败被 eventbus 缓存 ⇒ 后续 `EntityJoinLevelEvent` 监听器列表计算失败 ⇒ **整个 mod 加载失败**。
-     *
-     * <p>⇒ 纪律（修399 起）：**我方创建的每一个后台线程，第一件事就是调用本方法**。
-     */
+    /** 【修73 / 修399】把当前线程的 context classloader 换成游戏类加载器（实现见 LoadedIndex）。 */
     static void applyGameContextLoader() {
-        try {
-            ClassLoader gl = GAME_LOADER;
-            if (gl != null && Thread.currentThread().getContextClassLoader() != gl) {
-                Thread.currentThread().setContextClassLoader(gl);
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
+        LoadedIndex.applyGameContextLoader();
     }
 
-    /** 【第31轮修67】索引关心名单（只这些名字会被收进小索引；别再加“全部类”）。 */
-    private static volatile java.util.Set<String> INDEX_WANT;
-
-    private static java.util.Set<String> indexWant() {
-        java.util.Set<String> w = INDEX_WANT;
-        if (w != null) {
-            return w;
-        }
-        java.util.Set<String> set = new java.util.HashSet<String>();
-        for (String n : BaneTransformer.VANILLA_WATCH) {
-            set.add(n.replace('/', '.'));
-        }
-        set.add("net.minecraftforge.server.ServerLifecycleHooks");
-        set.add("net.minecraft.client.Minecraft");
-        set.add("net.minecraft.client.multiplayer.ClientLevel");
-        INDEX_WANT = set;
-        return set;
-    }
-
-    /** 【第31轮修66】**只在“已加载类索引”里找**（绝不触发类加载）—— mod 加载期只能这样摸游戏类。 */
+    /** 【修66】只在「已加载类索引」里找（最便宜的一档；mod 加载期够用）。 */
     private static Class<?> indexOnly(String name) {
-        if (name == null) {
-            return null;
-        }
-        String dot = name.indexOf('/') >= 0 ? name.replace('/', '.') : name;
-        java.util.Map<String, Class<?>> idx = loadedIndex();
-        return idx == null ? null : idx.get(dot);
+        return LoadedIndex.only(loadedIndex(), name);
+    }
+
+    /** 【接手轮 · 复核 P2-6】按名字取已加载的类：绝不触发类加载（实现见 LoadedIndex）。 */
+    private static Class<?> findInIndex(java.util.Map<String, Class<?>> index, String name) {
+        return LoadedIndex.find(INST, index, name);
     }
 
     /** 【第31轮修66】是否已经看到过 mod 的标记文件（= 客户端已在跑，可以安全反射客户端世界）。 */
@@ -2116,59 +1935,18 @@ public final class TBAgent {
      * @param slashNames 斜杠形式类名（如 net/wzz/chaoswither/utils/ChaosUtil）
      * @return 成功的类数
      */
-    /** 【车45V ·就绪门】装模期被暂缓的 retransform 请求（斜杠类名；去重、上限 4000）。 */
-    private static final java.util.Set<String> RETROFIT_DEFERRED =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    // 【CR86a · 2026-10-24】两个补课队列 + 上限 + 限频常数已整体搬到 RetrofitQueue（只搬"队列"，
+    //   **不做任何 retransform** —— 真正动手仍在下面的 retrofitClassesByNames0）。
+    //   为什么拆：这一块的策略（上限/批次/优先序）改起来频率最高，却埋在 3200 行的文件里。
 
-    /** 【修607 · 帧率止血】补课风暴抑制：单次上限 + 两次补课最小间隔 + 批间让路
-     *  （实测 13:09:34~37 一次 drain flush 42 项 = 11 批 back-to-back retransform ⇒ 服务端 2s 落后）。 */
-    private static final int DRAIN_MAX_PER_CALL = 8;   // 【修608】16 → 8（单轮波更小）
-    private static final long DRAIN_MIN_GAP_MS = 6000L; // 【修608】8s → 6s（配合“每轮都跑”尽快清余量）
-    private static volatile long lastDrainMs = 0L;
-
-    /**
-     * 【接手轮 · 2026-10-17 · 红队加固③】**对手类优先队列**。
-     *
-     * <p>为什么需要：普通补课队列**永远清不完**（实机 `余 27 → 19 → 35 → 35`），每轮只补 8 个、6 秒一轮，
-     * 而对手的代理/守护/渲染类如果排在队尾，就可能整局都没被重看过一遍。
-     * 所以：**学到的对手类走独立优先队列，先补它们**（有上限，别让对手刷爆内存）。
-     */
-    private static final java.util.Set<String> RETROFIT_PRIORITY =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
-    private static final int PRIORITY_MAX = 128;
-    /** 普通暂缓队列的积压上限（防无限增长把内存和启动时间拖坏）。 */
-    private static final int DEFERRED_MAX = 400;
-    private static final java.util.concurrent.atomic.AtomicLong DEFERRED_DROPPED =
-            new java.util.concurrent.atomic.AtomicLong();
-
-    /** 对手类入**优先**队列。 */
+    /** 对手类入**优先**队列（转发）。 */
     private static void deferRetrofitPriority(java.util.List<String> names) {
-        try {
-            for (int i = 0; i < names.size(); i++) {
-                String n = names.get(i);
-                if (n != null && n.length() > 0 && RETROFIT_PRIORITY.size() < PRIORITY_MAX) {
-                    RETROFIT_PRIORITY.add(n);
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
+        RetrofitQueue.deferPriority(names);
     }
 
-    /** 【车45V ·就绪门】把请求登记进暂缓队列（去重、上限 4000）。 */
+    /** 把请求登记进暂缓队列（转发；去重、有上限、超限计数）。 */
     private static void deferRetrofit(java.util.List<String> names) {
-        try {
-            for (int i = 0; i < names.size(); i++) {
-                String n = names.get(i);
-                if (n != null && n.length() > 0 && RETROFIT_DEFERRED.size() < DEFERRED_MAX) {
-                    RETROFIT_DEFERRED.add(n);
-                } else if (n != null && n.length() > 0) {
-                    DEFERRED_DROPPED.incrementAndGet();   // 积压超限：丢弃并计数（自证里可见）
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
+        RetrofitQueue.defer(names);
     }
 
     /** 【接手轮 · 2026-10-17】前缀宿主定向补课**只做一次**。 */
@@ -2243,7 +2021,7 @@ public final class TBAgent {
             if (!foes.isEmpty()) {
                 deferRetrofitPriority(foes);   // ★对手类优先补课★
                 AgentLog.info("[接手轮 对手补课] 已把 " + foes.size() + " 个对手类放进**优先**队列（普通队列余量 "
-                        + RETROFIT_DEFERRED.size() + "，超限丢弃累计 " + DEFERRED_DROPPED.get() + "）");
+                        + RetrofitQueue.deferredSize() + "，超限丢弃累计 " + RetrofitQueue.dropped() + "）");
             }
             deferRetrofit(hosts);
             AgentLog.info("[接手轮 前缀宿主补课] 已把 " + hosts.size() + " 个原版宿主入队 retransform"
@@ -2262,7 +2040,7 @@ public final class TBAgent {
      * `main → BaneTransformer.transform → BuiltinClassLoader.loadClass` ×
      * 另一侧 `TBAgent$13 → BytecodeEditor.drainFallbackSeals → TBAgent.retrofitClassesByNames → retransformClasses0`。
      *
-     * <p>做法：未就绪 ⇒ 记进 {@link #RETROFIT_DEFERRED} 并返回 0（**不丢请求**），
+     * <p>做法：未就绪 ⇒ 记进 {@link RetrofitQueue} 并返回 0（**不丢请求**），
      * 由 {@link #drainDeferredRetrofits()} 在就绪后补课。
      */
     /**
@@ -2306,7 +2084,7 @@ public final class TBAgent {
             if (!READY_CONFIRMED && slashNames != null && !slashNames.isEmpty()) {
                 deferRetrofit(slashNames);
                 AgentLog.throttled("retrofitGate", "[车45V就绪门] 游戏未就绪 ⇒ 暂缓 retransform（类×"
-                        + slashNames.size() + "；累计暂缓 " + RETROFIT_DEFERRED.size()
+                        + slashNames.size() + "；累计暂缓 " + RetrofitQueue.deferredSize()
                         + "）——避免与装模期类加载互等");
                 return 0;
             }
@@ -2322,38 +2100,18 @@ public final class TBAgent {
         if (!READY_CONFIRMED) {
             return 0;
         }
-        // 【修607】最小间隔：治「一次 drain 内十几批 retransform 连打」的安全点风暴
-        long nowMs = TrustedClock.monoMillis();
-        if (nowMs - lastDrainMs < DRAIN_MIN_GAP_MS) {
+        // 【修607】最小间隔：治「一次 drain 内十几批 retransform 连打」的安全点风暴（限频状态在 RetrofitQueue 里）
+        if (RetrofitQueue.throttle()) {
             return 0;
         }
-        java.util.List<String> batch;
-        try {
-            // 【审查 P1-2】两个队列都空才返回：原来普通队列空时直接 return ⇒ 优先队列（对手类）永不消费。
-            if (RETROFIT_DEFERRED.isEmpty() && RETROFIT_PRIORITY.isEmpty()) {
-                return 0;
-            }
-            // 【修607】单次最多取 16 个（余下留队列，下一轮再补）
-            batch = new java.util.ArrayList<String>(DRAIN_MAX_PER_CALL);
-            // ① 对手类优先（红队加固③）
-            java.util.Iterator<String> pit = RETROFIT_PRIORITY.iterator();
-            while (pit.hasNext() && batch.size() < DRAIN_MAX_PER_CALL) {
-                batch.add(pit.next());
-                pit.remove();
-            }
-            // ② 再补普通暂缓项（可能为空）
-            java.util.Iterator<String> it = RETROFIT_DEFERRED.iterator();
-            while (it.hasNext() && batch.size() < DRAIN_MAX_PER_CALL) {
-                batch.add(it.next());
-                it.remove();
-            }
-        } catch (Throwable t) {
+        // 【审查 P1-2】两个队列都看：原来普通队列空时直接 return ⇒ 优先队列（对手类）永不消费。
+        if (RetrofitQueue.isEmpty()) {
             return 0;
         }
+        java.util.List<String> batch = RetrofitQueue.takeBatch();
         if (batch.isEmpty()) {
             return 0;
         }
-        lastDrainMs = nowMs;
         int ok = 0;
         try {
             for (int i = 0; i < batch.size(); i += 4) { // 【车45BD · 修549】每批 16 → 4 个类
@@ -2369,7 +2127,7 @@ public final class TBAgent {
                 }
             }
             AgentLog.info("[车45V就绪门] 就绪后补课 retransform 暂缓项 ×" + batch.size()
-                    + "（成功 " + ok + "；余 " + RETROFIT_DEFERRED.size()
+                    + "（成功 " + ok + "；余 " + RetrofitQueue.deferredSize()
                     + "）——装模期不再并发 retransform【修607 限频】");
         } catch (Throwable t) {
             ErrWatch.report("drainDeferredRetrofits", t);
@@ -2388,7 +2146,7 @@ public final class TBAgent {
             // 「[断链·补课] 已 retransform 4 个承载物类」同一秒出现 —— 修292 只治了 runtime-watch 线程，
             // 没治这条统一入口）。
             try {
-                ClassLoader gl = GAME_LOADER;
+                ClassLoader gl = LoadedIndex.GAME_LOADER;
                 if (gl != null) {
                     Thread.currentThread().setContextClassLoader(gl);
                 }
@@ -2437,13 +2195,13 @@ public final class TBAgent {
             //   实机证据（10:32 局）：late-sweep 线程 retransform 对手 mod 的阴影库类（plz.lizi…javassist）时，
             //   Forge 的 EventSubclassTransformer 按 TCCL 解析父类 ⇒ 用了 AppClassLoader ⇒ 同 jar 的兄弟类
             //   （AttributeInfo / CtBehavior…）解析不到 ⇒ 一次刷出 28 条「Could not find parent …」ERROR（占全树 85%）。
-            //   原来这里统一设 GAME_LOADER（Forge 转换器），对“自己的统一类加载器下的第三方类”并不成立。
-            //   现在优先用 hits[0] 的类加载器（就是定义这些兄弟类的那个），取不到才退回 GAME_LOADER。
+            //   原来这里统一设 LoadedIndex.GAME_LOADER（Forge 转换器），对“自己的统一类加载器下的第三方类”并不成立。
+            //   现在优先用 hits[0] 的类加载器（就是定义这些兄弟类的那个），取不到才退回 LoadedIndex.GAME_LOADER。
             // 【CR85z 2026-10-24】★实测证伪了下面这段的前提★：日志自证 `TCCL=com.terminalbane.agent.PreSealVerify$1`
             //   ⇒ hits[0] 拿到的是**隔离校验副本**，parent 是 AppClassLoader ⇒ 设成 TCCL 等于把事件父类
             //   解析指向 AppClassLoader ⇒ 仍然是每局 14 条「Could not find parent …」。
             //   CR85r 声称"消 28 条"，实际一条没消（10-23 10:32 起每一局都是 14 条）。
-            //   三道守卫：① 副本不参与挑类（上面已挡）；② 加载器是副本 ⇒ 退回 GAME_LOADER；
+            //   三道守卫：① 副本不参与挑类（上面已挡）；② 加载器是副本 ⇒ 退回 LoadedIndex.GAME_LOADER；
             //            ③ 仍取不到 ⇒ 保持原 TCCL（错的 TCCL 比"不动"更糟：会污染 Forge 的事件类解析缓存）。
             ClassLoader oldTccl = Thread.currentThread().getContextClassLoader();
             ClassLoader targetCl = null;
@@ -2459,7 +2217,7 @@ public final class TBAgent {
                 targetCl = null;
             }
             if (targetCl == null) {
-                targetCl = GAME_LOADER;
+                targetCl = LoadedIndex.GAME_LOADER;
             }
             if (targetCl == null) {
                 targetCl = oldTccl;
@@ -2725,7 +2483,7 @@ public final class TBAgent {
             return loaded;
         }
         try {
-            ClassLoader gl = GAME_LOADER; // 【第31轮修64】游戏类在这个 loader 里（ModLauncher 的子加载器）
+            ClassLoader gl = LoadedIndex.GAME_LOADER; // 【第31轮修64】游戏类在这个 loader 里（ModLauncher 的子加载器）
             ClassLoader[] loaders = new ClassLoader[]{
                     gl,
                     Thread.currentThread().getContextClassLoader(),
@@ -2802,7 +2560,7 @@ public final class TBAgent {
                     // 必然 ClassNotFoundException，日志每局留一条
                     // 「Could not find parent … / An error occurred building event handler」。
                     try {
-                        ClassLoader gl = GAME_LOADER;
+                        ClassLoader gl = LoadedIndex.GAME_LOADER;
                         if (gl != null) {
                             Thread.currentThread().setContextClassLoader(gl);
                         }
@@ -2865,7 +2623,8 @@ public final class TBAgent {
                                 } catch (Throwable ignored) {
                                     AgentLog.count("silent:TBAgent");
                                 }
-                                scanRuntimeTells();
+                                // 【CR86a】运行时痕迹扫描已搬到 RuntimeTells（这里只转发）
+                                RuntimeTells.scanOnce();
                             }
                         } catch (Throwable t) {
                             // 【修294 · 分级留痕】运行期看门狗是关键路径：异常不再静默（首次必打、之后 30 秒一条）
@@ -2882,109 +2641,6 @@ public final class TBAgent {
         }
     }
 
-    /** 【修243 e4/e5】运行时痕迹：动态 attach 入口类（攻防 #8）+ 运行时伪仪器（接口形状判定）。 */
-    /** 【修250】Lambda 哨兵：已计数的可疑合成类（去重，防周期扫描反复计数）+ 明细条数（限 8）。 */
-    private static final java.util.Set<String> LAMBDA_SEEN =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static volatile int lambda244Details = 0;
-    private static void scanRuntimeTells() {
-        try {
-            Instrumentation in = instRef();
-            if (in == null) {
-                return;
-            }
-            for (Class<?> c : in.getAllLoadedClasses()) {
-                // 【CR85z】副本是"只定义未初始化"的空壳：把它当"已加载的 attach 入口"会**误报 Tripwire**
-                if (IsolationCopies.isCopy(c)) {
-                    continue;
-                }
-                String n = c.getName();
-                // 【修292】原版 / Forge / 启动器 / 我方类不进本扫描：本扫描只认「动态 attach 入口」
-                // 与「运行时伪仪器」，对框架类做多余探测 / 连带 retransform 会触发 Forge 的
-                // 事件处理器构建（EventBus 重建 handler），在非游戏类加载上下文里必然 CNFE
-                // —— 这就是每局 1 条「Could not find parent … / An error occurred building event handler」的来源。
-                if (n.startsWith("net.minecraft.") || n.startsWith("net.minecraftforge.")
-                        || n.startsWith("cpw.mods.") || n.startsWith("com.terminalbane.")) {
-                    continue;
-                }
-                if (n.startsWith("com.sun.tools.attach") || n.startsWith("sun.tools.attach")) {
-                    Tripwire.trip("检出动态 attach 入口类已加载：" + n + "（攻防 #8：二次 agent 可重获 Instrumentation）");
-                    return;
-                }
-                if (BaneTransformer.markPseudoInstrumentRuntime(c)) {
-                    try {
-                        java.util.List<String> one = new java.util.ArrayList<String>();
-                        one.add(n.replace('.', '/'));
-                        retrofitClassesByNames(one); // 让伪仪器封印立即落地
-                    } catch (Throwable ignored) {
-                        AgentLog.count("silent:TBAgent");
-                    }
-                }
-                // 【修386-W36】★隐藏类哨兵（hidden class）：JDK 用 `MethodHandles.Lookup.defineHiddenClass`
-                // 定义的类，类名带 "/0x…" 后缀且**不在任何 jar 里**。红队第十二轮解剖发现永爱有
-                // `LookupTransformer$DefineHiddenClassAdapter` + `DynamicTransformer`（运行期定义类）
-                // ⇒ 这条通道原本只被修244 的 lambda 哨兵顺带看到，现在**单独记账 + 点名 owner**。
-                if ((CFG == null || CFG.hiddenClassLog) && n.contains("/0x")) {
-                    try {
-                        String owner = n.substring(0, n.indexOf("/0x"));
-                        boolean suspect386 = ClassOrigin.fromMods(c.getProtectionDomain())
-                                || ClassOrigin.fromWritable(c.getProtectionDomain());
-                        if (suspect386 && !CallFix.isFrameworkClass(n)
-                                && !BaneTransformer.isLoaderInfra(n.replace('.', '/'))
-                                && !n.startsWith("com.terminalbane.")) {
-                            AgentLog.count("hidden386");
-                            // 【修399 降噪】改“每 owner 限量”，躲同一 owner 反复创建隐藏类刷屏
-                            //   （实测一局 196+ 行同一类日志）；超限只计数，汇总行里体现。
-                            // 【修424】降噪：原来“每 owner 限量 2 行”，但实机同一分钟有几十个 owner
-                            //   ⇒ 仍然刷屏（实测 9 分钟 120 行）。改为**每分钟最多一行聚合** + 总计数，
-                            //   细节（谁/什么类名）进汇总行统计，不再逐条落盘。
-                            hidden386Last.add(owner);
-                            long hnow = TrustedClock.monoMillis();
-                            if (hnow - hidden386AggMs > 60000L) {
-                                hidden386AggMs = hnow;
-                                AgentLog.info("[修386-W36 隐藏类] 近 1 分钟第三方 defineHiddenClass 创建"
-                                        + " 示例：" + owner + "（hidden 类名 " + n + "）"
-                                        + "｜本分钟涉及 owner 数=" + hidden386Last.size()
-                                        + "（细节已折叠，只报示例）");
-                                hidden386Last.clear();
-                            }
-                        }
-                    } catch (Throwable ignored) {
-                        AgentLog.count("silent:TBAgent");
-                    }
-                }
-                // 【第32轮修244 e3】Lambda 哨兵：合成 lambda/hidden 类（lambda 入口可藏逻辑、类名不可预期）
-                // 【第32轮修250】判据精准化 + 降噪：老判据裸 loc.contains("/sdcard") 在 FCL 下恒真
-                //（游戏装在 /storage/emulated/0/…）⇒ 原版/Forge/我方的合成类全被点名「第三方」刷屏 2434 行。
-                // 现在：来源走 ClassOrigin（libraries/versions 正经居所不算可疑）+ 豁免我方/框架/加载器底座；
-                // 明细限 8 条，之后只计数进修208 汇总行（每类只计一次）。
-                if ((CFG == null || CFG.lambdaSentinel) && (n.contains("$$Lambda") || n.contains("/0x"))) {
-                    try {
-                        boolean suspect = ClassOrigin.fromMods(c.getProtectionDomain())
-                                || ClassOrigin.fromWritable(c.getProtectionDomain());
-                        if (suspect && !CallFix.isFrameworkClass(n)
-                                && !BaneTransformer.isLoaderInfra(n.replace('.', '/'))
-                                && !n.startsWith("com.terminalbane.")) {
-                            if (LAMBDA_SEEN.add(n) && LAMBDA_SEEN.size() <= 4096) {
-                                AgentLog.count("lambda244");
-                                if (lambda244Details < 8) {
-                                    lambda244Details++;
-                                    java.security.CodeSource cs = c.getProtectionDomain().getCodeSource();
-                                    String loc = (cs == null || cs.getLocation() == null) ? "" : cs.getLocation().toString();
-                                    AgentLog.info("[修244 e3] Lambda 哨兵：可疑合成类 " + n
-                                            + "（lambda/hidden 入口可藏逻辑）来源=" + loc);
-                                }
-                            }
-                        }
-                    } catch (Throwable ignored) {
-                        AgentLog.count("silent:TBAgent");
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-    }
 
     private static Thread findThread(java.util.Map<Thread, StackTraceElement[]> all, String name) {
         for (Thread th : all.keySet()) {

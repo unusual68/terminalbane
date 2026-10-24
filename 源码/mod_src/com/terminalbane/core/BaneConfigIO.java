@@ -204,6 +204,8 @@ public static void load() {
         BaneConfig.leftClickKill = readBool(properties, "leftClickKill", BaneConfig.leftClickKill);
         BaneConfig.leftClickMode = readEnum(properties, "leftClickMode", BaneConfig.LeftClickMode.class, BaneConfig.leftClickMode);
         BaneConfig.healthTakeover = readBool(properties, "healthTakeover", BaneConfig.healthTakeover);
+        // 【CR86a】一局一行 vs 上一局（写 FCL/terminalbane-digest.txt）；默认开，只为"能对账"。
+        BaneConfig.sessionDigest = readBool(properties, "sessionDigest", BaneConfig.sessionDigest);
         BaneConfig.combatMaster = readBool(properties, "combatMaster", BaneConfig.combatMaster);
         BaneConfig.allReturnEnabled = readBool(properties, "allReturnEnabled", BaneConfig.allReturnEnabled); // 【修402】
         // 【修423】★用户要求：进游戏默认关闭「全返回」★
@@ -605,6 +607,8 @@ public static void save() {
         properties.setProperty("leftClickKill", Boolean.toString(BaneConfig.leftClickKill));
         properties.setProperty("leftClickMode", BaneConfig.leftClickMode.name());
         properties.setProperty("healthTakeover", Boolean.toString(BaneConfig.healthTakeover));
+        // 【CR86a】一局一行的会话摘要（默认开；只写一行文本，不改玩法）
+        properties.setProperty("sessionDigest", Boolean.toString(BaneConfig.sessionDigest));
         properties.setProperty("combatMaster", Boolean.toString(BaneConfig.combatMaster));
         properties.setProperty("allReturnEnabled", Boolean.toString(BaneConfig.allReturnEnabled)); // 【修402】
         properties.setProperty("allReturnLevel", Integer.toString(BaneConfig.allReturnLevel));

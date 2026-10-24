@@ -713,13 +713,16 @@ check('S49b 就绪后按特征段补课他们已加载的类', 'OpponentJars.mat
       '补课没覆盖对手类')
 
 # S50：补课队列优先级（对手类优先 + 积压上限；实机：普通队列余 27→35 永远清不完）
+# 【CR86a】补课队列的实现搬到了 RetrofitQueue（TBAgent 3399 → 3055 行），S50 两个文件都看。
 _tba4 = code_only(src(os.path.join(root, '源码/agent/TBAgent.java')))
-check('S50a 对手类走独立优先队列，且 drain 先补它们',
-      'RETROFIT_PRIORITY' in _tba4 and 'deferRetrofitPriority(' in _tba4
-      and _tba4.find('pit.next()') > 0 and _tba4.find('pit.next()') < _tba4.find('it.next()'),
+_tbq = code_only(src(os.path.join(root, '源码/agent/RetrofitQueue.java')))
+_queue_src = _tba4 + "\n" + _tbq
+check('S50a 对手类走独立优先队列，且取批时先补它们',
+      'PRIORITY' in _tbq and 'deferPriority(' in _queue_src
+      and _tbq.find('pit.next()') > 0 and _tbq.find('pit.next()') < _tbq.find('it.next()'),
       '优先队列缺失或没先补')
 check('S50b 普通暂缓队列有积压上限并计数丢弃（查**真实比较**，防只留常量）',
-      'RETROFIT_DEFERRED.size() < DEFERRED_MAX' in _tba4 and 'DEFERRED_DROPPED.incrementAndGet()' in _tba4,
+      'DEFERRED.size() < DEFERRED_MAX' in _queue_src and 'DROPPED.incrementAndGet()' in _queue_src,
       '缺真实上限比较或丢弃计数')
 
 # S51：封印 mixin handler 前必须验明归属（实机事故：把内容 mod 的 MinecraftServer.onInit 封了 ⇒ 登录被踢）

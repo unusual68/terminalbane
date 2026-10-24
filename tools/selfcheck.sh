@@ -39,6 +39,8 @@ echo "════ ①d 代码地图一致性（docs/40 由 tools/gen-codemap.py
 python3 tools/gen-codemap.py --check | tail -1 || { echo "❌ docs/40-代码地图.md 与源码不一致 ⇒ 跑 python3 tools/gen-codemap.py 重新生成（别手改）"; exit 1; }
 echo "════ ①e 危险开关清单一致性（docs/20 由 tools/gen-dangerous.py 生成）════"
 python3 tools/gen-dangerous.py --check | tail -1 || { echo "❌ docs/20-危险开关清单.md 与实机配置/代码默认不一致 ⇒ 跑 python3 tools/gen-dangerous.py 重新生成（注意：手写正文会被原样保留）"; exit 1; }
+echo "════ ①t 复杂度棘轮（键跨度 / 单文件规模 / 空 catch，只许变好不许变差）════"
+python3 tools/complexity-report.py --check | tail -4 || { echo "❌ 复杂度比基线变差（最大文件变大 / 键跨度中位上升 / 空 catch 增加）⇒ 拆或者加 SilentWatch，别靠注释凑数"; exit 1; }
 echo "════ ①s 仓库卫生（大文件/二进制入库；只提示，不判红）════"
 python3 tools/repo-hygiene.py | tail -6
 echo "════ ①r CHANGELOG 段落 ↔ tag 对齐（治"回滚到 CRxx"无法执行）════"

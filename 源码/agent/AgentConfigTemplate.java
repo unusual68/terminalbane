@@ -249,6 +249,7 @@ final class AgentConfigTemplate {
             w.println("logMaxLines=3000"); // 【修626-BE】一局日志行数上限（防刷屏）
             w.println("safeMode=false"); // 【修626-BI】安全模式：只记录不干预（进不了游戏时打开它）
             w.println("proposeOnly=true"); // 【修626-BJ】默认提议制：自动判据只提议、由界面批准
+            w.println("interceptionTier=2"); // 【CR86a】拦截档位（与 mod 侧同名同刻度）：0 观测 / 1 防御 / 2 标准
             w.println("refSealOpponents=false"); // 【修626-CI】默认不解禁引用封印（封了对方拿 null 会崩游戏）
             w.println("autoSealNeedsApproval=true"); // 【修626-CS】反向点名等自动封印路径也走提议制（写 false 恢复"学到即封"）
             w.println("stripOverrides=net/minecraft/FantasyBoundary/entity/yukari/Yukari"); // 【修626-W D1】要剥死亡链覆写的类

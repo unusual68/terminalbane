@@ -49,6 +49,17 @@ final class InterventionPolicy {
                 lastNote = "安全模式";
                 return new Decision(Act.AUDIT_ONLY, "安全模式（safeMode=true：只记录、不动任何字节）");
             }
+            // 【CR86a · 2026-10-24】★拦截档位（与 mod 侧同名同刻度）★
+            //   0 = 观测：agent 侧一个字节都不改。
+            //   为什么必须加在这一层：mod 侧早就按档位放行了，agent 侧却只有 safeMode 一个开关 ——
+            //   用户在界面上拨到"0 观测"，agent 照旧封印**字节**（它才是"进不了游戏"的那一侧：
+            //   修319 的 LinkageError: attempted duplicate abstract class definition 就是它）。
+            //   两侧不同步 = 你以为停了其实没停。
+            if (cfg != null && cfg.interceptionTier <= 0) {
+                AUDIT.incrementAndGet();
+                lastNote = "拦截档 0 观测";
+                return new Decision(Act.AUDIT_ONLY, "拦截档 0（观测）：agent 侧只记录、不改字节");
+            }
             if (NeverTouch.isProtected(classSlash, pd)) {
                 UNTOUCH.incrementAndGet();
                 lastNote = classSlash == null ? "-" : classSlash.replace('/', '.');

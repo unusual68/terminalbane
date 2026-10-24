@@ -29,6 +29,14 @@ public final class ReadyGate {
     /** Forge ServerStartedEvent ⇒ 就绪。 */
     public static void markReady() {
         serverReady = true;
+        // 【CR86a】进入世界 ⇒ 会话摘要开新的一局（digest.txt 里"局"这一列 +1）。
+        //   放在这里而不是各种 Entry 事件：ServerStartedEvent 是"资源已加载完、真的能玩了"的唯一判据，
+        //   而且单人模式退出重进会再次触发（ReadyGate 注释里已有这条纪律）。
+        try {
+            com.terminalbane.core.SessionDigest.beginWorld();
+        } catch (Throwable ignored) {
+            /* 允许：摘要不影响就绪判定 */
+        }
         // 【修422】就绪时留一行证据：若此前拦下过致命动作，一并交代（否则这事没人知道）
         long b = BLOCKED.get();
         com.terminalbane.TerminalBaneMod.LOGGER.info(

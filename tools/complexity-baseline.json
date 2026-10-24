@@ -1,0 +1,6 @@
+{
+  "biggest_file_lines": 3056,
+  "biggest_file": "agent/TBAgent.java",
+  "key_span_median": 6.0,
+  "empty_catches": 1906
+}

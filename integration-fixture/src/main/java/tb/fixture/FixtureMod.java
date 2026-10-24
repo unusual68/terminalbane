@@ -83,6 +83,65 @@ public final class FixtureMod {
             Suppressor.register(f4);
             boolean add4 = level.addFreshEntity(f4);
             out.append("safe_mixin_allows_add=").append(add4).append('\n');
+
+            // ============ 【CR86a】夹具 4 → 8 链（评审 docs/53 §4.2 要 10 条，这批先补 4 条） ============
+            // 每条都对应一个**真实事故**，不是凑数。
+            BaneConfig.safeMode = false;
+            BaneConfig.labMode = false;
+            BaneConfig.combatMaster = true;
+
+            // 5) 【HMB 方向性放行】第三方写"我方玩家"血量：只许往上/持平，不许往下。
+            //    实机事故：按包名前缀全放 ⇒ 把"秒杀我们自己"的钥匙也给了它（setHealth(0) 前缀一样对得上）。
+            boolean hmbUp = com.terminalbane.core.PlayerHealthWrite.decide(
+                    true, "com.hnhn.hmb.HmbSword", 10.0F, 15.0F) == com.terminalbane.core.PlayerHealthWrite.Verdict.ALLOW;
+            boolean hmbDown = com.terminalbane.core.PlayerHealthWrite.decide(
+                    true, "com.hnhn.hmb.HmbSword", 10.0F, 0.0F) != com.terminalbane.core.PlayerHealthWrite.Verdict.ALLOW;
+            boolean hmbThird = com.terminalbane.core.PlayerHealthWrite.decide(
+                    true, "com.evil.Fake", 10.0F, 20.0F) != com.terminalbane.core.PlayerHealthWrite.Verdict.ALLOW;
+            out.append("hmb_up_allowed=").append(hmbUp)
+               .append(" hmb_down_blocked=").append(hmbDown)
+               .append(" hmb_thirdparty_blocked=").append(hmbThird).append('\n');
+
+            // 6) 【MixinGate 逐项关闭】写进 mixinGateOff 必须**立刻**拦；清空必须**立刻**放行。
+            //    治过"loaded 闩死 ⇒ 运行期改了不生效"（那是个真实的静默失效）。
+            String oldOff = BaneConfig.mixinGateOff;
+            boolean gateOffBlocks;
+            boolean gateClearAllows;
+            try {
+                BaneConfig.mixinGateOff = "LivingWardMixin";
+                gateOffBlocks = !com.terminalbane.core.MixinGate.allow("LivingWardMixin#terminalbane$wardHurt");
+                BaneConfig.mixinGateOff = "";
+                gateClearAllows = com.terminalbane.core.MixinGate.allow("LivingWardMixin#terminalbane$wardHurt");
+            } finally {
+                BaneConfig.mixinGateOff = oldOff;
+            }
+            out.append("mixin_gate_off_blocks=").append(gateOffBlocks)
+               .append(" mixin_gate_clear_allows=").append(gateClearAllows).append('\n');
+
+            // 7) 【safeMode 越过一切】safeMode 打开时，即使 mixinGateOff 是空的也不许动手。
+            boolean safeBlocksAll;
+            try {
+                BaneConfig.safeMode = true;
+                safeBlocksAll = !com.terminalbane.core.MixinGate.allow("LivingWardMixin#terminalbane$wardHurt");
+            } finally {
+                BaneConfig.safeMode = false;
+            }
+            out.append("safemode_blocks_all=").append(safeBlocksAll).append('\n');
+
+            // 8) 【拦截档位】0 观测 ⇒ 攻/防两类 handler 一律不动手（与 agent 侧同刻度）。
+            boolean tier0Blocks;
+            boolean tier2Allows;
+            int oldTier = BaneConfig.interceptionTier;
+            try {
+                BaneConfig.interceptionTier = 0;
+                tier0Blocks = !com.terminalbane.core.MixinGate.allow("LivingWardMixin#terminalbane$wardHurt");
+                BaneConfig.interceptionTier = 2;
+                tier2Allows = com.terminalbane.core.MixinGate.allow("LivingWardMixin#terminalbane$wardHurt");
+            } finally {
+                BaneConfig.interceptionTier = oldTier;
+            }
+            out.append("tier0_blocks=").append(tier0Blocks)
+               .append(" tier2_allows=").append(tier2Allows).append('\n');
         } catch (Throwable t) {
             out.append("ERROR=").append(t).append('\n');
             t.printStackTrace();

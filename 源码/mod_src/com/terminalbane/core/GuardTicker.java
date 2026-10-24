@@ -126,6 +126,13 @@ public final class GuardTicker {
             com.terminalbane.core.LagLedger.tick(server);
         } catch (Throwable ignored) {
         }
+        // 【CR86a】一局一行：把 28 个自证类的数字压成一条可对比记录（内部 60s 节流 + 只在服务端）。
+        //   为什么放这里：GuardTicker.tick 是唯一"必定每 tick 都在服务端跑"的地方。
+        try {
+            com.terminalbane.core.SessionDigest.tick();
+        } catch (Throwable ignored) {
+            /* 允许：摘要写盘失败不能连累 tick（SessionDigest 内部已记账 + 只报一次） */
+        }
         // 【车45FB ·修619】配置覆盖自检（首帧一次）：字段在、配置文件没键 ⇒ 告警（防“点了保存没保存”再静默复发）
         try {
             BaneConfig.coverageCheckOnce();

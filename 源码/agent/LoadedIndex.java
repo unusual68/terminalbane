@@ -1,0 +1,234 @@
+package com.terminalbane.agent;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 【CR86a · 2026-10-24】**「按名字摸已加载类」的唯一入口**（从 TBAgent 3400 行里拆出来的第一块）。
+ *
+ * <p><b>为什么拆</b>：TBAgent.java 曾 3400 行，是全工程最大的文件，且同时装着
+ * 「类加载通道 / transformer / 补课队列 / 看门狗 / 诊断面」五件互不相干的事。
+ * 实测 tools/complexity-report.py：单文件 3400 行（阈值 2000）。这一块是最独立、最常被别处调用的一层，先拆它。
+ *
+ * <p><b>要守住的四条纪律</b>（每条都对应一次真实事故）：
+ * <ol>
+ *   <li><b>绝不触发类加载</b>：只扫 Instrumentation.getAllLoadedClasses()。在 transform 回调里
+ *       Class.forName = 启动崩（LinkageError: attempted duplicate abstract class definition，修319 事故）；</li>
+ *   <li><b>跳过隔离校验副本</b>：PreSealVerify 造的同名副本会冒充真类（CR85z 定因：它把 TCCL 带偏成
+ *       AppClassLoader ⇒ 每局 14 条 Could not find parent）；</li>
+ *   <li><b>索引只收「关心名单」</b>：全量塞 HashMap = 5 万条 × 每秒重建 = GC 抖动（修67）；</li>
+ *   <li><b>顺手认出游戏类加载器</b>并给当前线程设 TCCL（修64 / 修399，崩溃级修复）。</li>
+ * </ol>
+ */
+final class LoadedIndex {
+
+    /** 游戏类加载器（从已加载的 net.minecraft.* 类身上问出来）。 */
+    static volatile ClassLoader GAME_LOADER;
+
+    /** 名字 → Class 的索引快照（只含关心名单）。 */
+    private static volatile Map<String, Class<?>> SNAPSHOT;
+    /** 索引快照的时间戳（TTL 内复用）。 */
+    private static volatile long SNAPSHOT_AT = 0L;
+
+    /** 【修67】索引关心名单（只这些名字会被收进小索引；别再加「全部类」）。 */
+    private static volatile Set<String> WANT;
+
+    /** 【接手轮 · 复核 P2-6】全量扫描的命中缓存（只缓存命中；未命中会随加载进度变化）。 */
+    private static final Map<String, Class<?>> SCAN_CACHE = new ConcurrentHashMap<String, Class<?>>();
+
+    private LoadedIndex() {
+    }
+
+    // ------------------------------------------------------------------ TCCL
+
+    /**
+     * 【修73 / 修399 收口】把当前线程的 context classloader 换成游戏类加载器。
+     *
+     * <p>为什么是崩溃级：Forge 的 eventbus（EventSubclassTransformer.buildEvents）解析事件父类时
+     * 用的是线程 TCCL；我方后台线程默认是 App loader ⇒ ClassNotFoundException ⇒
+     * "An error occurred building event handler" ⇒ 之后谁注册这个事件谁就崩
+     * （实测：Error computing listener list for EntityJoinLevelEvent ⇒ MOD LOADING FAILED）。
+     *
+     * <p>纪律：我方创建的每一个后台线程，第一件事就是调用本方法。
+     * TBAgent.applyGameContextLoader() 是它的转发口，外部调用点不需要改。
+     */
+    static void applyGameContextLoader() {
+        try {
+            ClassLoader gl = GAME_LOADER;
+            if (gl != null && Thread.currentThread().getContextClassLoader() != gl) {
+                Thread.currentThread().setContextClassLoader(gl);
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:LoadedIndex");
+        }
+    }
+
+    /** 认出游戏类加载器（第一次看到 net.minecraft.* 时调用一次）。 */
+    private static void recognize(Class<?> c) {
+        try {
+            if (GAME_LOADER != null || c == null) {
+                return;
+            }
+            String n = c.getName();
+            if (n == null || !n.startsWith("net.minecraft.")) {
+                return;
+            }
+            ClassLoader l = c.getClassLoader();
+            if (l == null) {
+                return;
+            }
+            GAME_LOADER = l;
+            AgentLog.info("已认出游戏类加载器：" + l.getClass().getName()
+                    + "（以后所有「按名字摸游戏类」都走它）");
+            applyGameContextLoader(); // 【修73】顺手把本线程的 context CL 换成它
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:LoadedIndex");
+        }
+    }
+
+    // ------------------------------------------------------------------ 索引
+
+    private static Set<String> want() {
+        Set<String> w = WANT;
+        if (w != null) {
+            return w;
+        }
+        Set<String> set = new HashSet<String>();
+        for (String n : BaneTransformer.VANILLA_WATCH) {
+            set.add(n.replace('/', '.'));
+        }
+        set.add("net.minecraftforge.server.ServerLifecycleHooks");
+        set.add("net.minecraft.client.Minecraft");
+        set.add("net.minecraft.client.multiplayer.ClientLevel");
+        WANT = set;
+        return set;
+    }
+
+    /** 刷新「名字 → Class」索引（TTL 内复用；顺手认出游戏类加载器）。 */
+    static Map<String, Class<?>> snapshot(java.lang.instrument.Instrumentation inst, long ttlMs) {
+        Map<String, Class<?>> cur = SNAPSHOT;
+        long now = TrustedClock.monoMillis();
+        long ttl = Math.max(1000L, ttlMs);
+        if (cur != null && now - SNAPSHOT_AT < ttl) {
+            return cur;
+        }
+        Set<String> want = want();
+        Map<String, Class<?>> map = new HashMap<String, Class<?>>();
+        try {
+            if (inst != null) {
+                for (Class<?> c : inst.getAllLoadedClasses()) {
+                    if (c == null) {
+                        continue;
+                    }
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本别冒充游戏类 / 污染索引
+                        continue;
+                    }
+                    String n = c.getName();
+                    if (n == null) {
+                        continue;
+                    }
+                    if (want.contains(n)) {
+                        map.put(n, c);
+                        continue;
+                    }
+                    recognize(c);
+                }
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:LoadedIndex");
+        }
+        SNAPSHOT = map;
+        SNAPSHOT_AT = now;
+        return map;
+    }
+
+    /** 按斜杠类名取已加载类（绝不触发加载）。 */
+    static Class<?> bySlashName(java.lang.instrument.Instrumentation inst, String slash) {
+        try {
+            if (slash == null || slash.isEmpty() || inst == null) {
+                return null;
+            }
+            String dot = slash.replace('/', '.');
+            for (Class<?> c : inst.getAllLoadedClasses()) {
+                try {
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】
+                        continue;
+                    }
+                    if (c != null && dot.equals(c.getName())) {
+                        recognize(c);
+                        return c;
+                    }
+                } catch (Throwable ignored) {
+                    AgentLog.count("silent:LoadedIndex");
+                }
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:LoadedIndex");
+        }
+        return null;
+    }
+
+    /**
+     * 按名字取已加载的类：先查索引，未命中再全量扫一遍（不加载、只比较名字），命中结果进缓存。
+     *
+     * <p>为什么不退回 Class.forName：见类注释第 1 条（修319 启动崩）。
+     * 返回 null 的语义 = 「还没加载」⇒ 调用方按「不阻断」处理。
+     */
+    static Class<?> find(java.lang.instrument.Instrumentation inst, Map<String, Class<?>> index, String name) {
+        if (name == null) {
+            return null;
+        }
+        String dot = name.indexOf('/') >= 0 ? name.replace('/', '.') : name;
+        if (index != null) {
+            Class<?> c = index.get(dot);
+            if (c != null) {
+                recognize(c);
+                return c;
+            }
+        }
+        Class<?> hit = SCAN_CACHE.get(dot);
+        if (hit != null) {
+            return hit;
+        }
+        try {
+            if (inst != null) {
+                for (Class<?> c : inst.getAllLoadedClasses()) {
+                    if (IsolationCopies.isCopy(c)) {   // 【CR85z】
+                        continue;
+                    }
+                    if (c != null && dot.equals(c.getName())) {
+                        if (SCAN_CACHE.size() > 512) {
+                            SCAN_CACHE.clear();
+                        }
+                        SCAN_CACHE.put(dot, c);
+                        recognize(c);
+                        return c;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:LoadedIndex");
+        }
+        return null;
+    }
+
+    /** 【修66】只在索引里找（最便宜的一档；mod 加载期够用）。 */
+    static Class<?> only(Map<String, Class<?>> index, String name) {
+        if (name == null || index == null) {
+            return null;
+        }
+        String dot = name.indexOf('/') >= 0 ? name.replace('/', '.') : name;
+        return index.get(dot);
+    }
+
+    /** 自证行（自检/体检页读）。 */
+    static String line() {
+        Map<String, Class<?>> s = SNAPSHOT;
+        return "类索引=快照" + (s == null ? "无" : s.size() + "条")
+                + "/扫描缓存" + SCAN_CACHE.size()
+                + "｜游戏类加载器=" + (GAME_LOADER == null ? "未认出" : GAME_LOADER.getClass().getSimpleName());
+    }
+}

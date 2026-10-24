@@ -534,6 +534,18 @@ public final class BaneConfig {
      */
     public static volatile boolean healthTakeover = false;
 
+    /**
+     * 【CR86a · 2026-10-24】**一局一行**的会话摘要（写 {@code FCL/terminalbane-digest.txt}）。
+     *
+     * <p>为什么要有：本工程有 28 个自证类，但**没有一个回答"这一局比上一局好还是坏"**。
+     * 实机证据：{@code lag-ledger.txt} 最后一条停在 10-09（tick 均 50ms / 峰 262~544ms），
+     * 半个月没人看 —— 数字不被人盯就等于没有。现在每 60 秒追加一行，
+     * {@code tools/verify-claims.py} / {@code tools/session-digest.py} 直接读它做 Δ。
+     *
+     * <p>默认 **true**：它只写一行文本（每 60 秒），不改任何游戏行为，且写盘失败只记一次。
+     */
+    public static volatile boolean sessionDigest = true;
+
     /** 左键攻击方式（见 {@link #leftClickMode}）。 */
     public enum LeftClickMode {
         /** 全链处决（现状）。 */

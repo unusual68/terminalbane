@@ -557,6 +557,26 @@ public final class AgentConfig {
      *  只写一条**提议**，由界面批准后才封 ⇒ 误伤从"开不了游戏"变成"多问一句"。 */
     public boolean proposeOnly = true;
 
+    /**
+     * 【CR86a · 2026-10-24】**拦截档位（agent 侧）**，与 mod 侧 {@code BaneConfig.interceptionTier} **同名同义同刻度**：
+     * <ul>
+     *   <li>{@code 0} 观测：一个字节都不改（只台账/自证）；</li>
+     *   <li>{@code 1} 防御：只放行"保护我方"的干预，进攻性封印（对点名的对手做全返回/剥覆写）不落地；</li>
+     *   <li>{@code 2} 标准：现状（攻防都做）。</li>
+     * </ul>
+     *
+     * <p><b>为什么必须加</b>：docs/52 §4 自己写着"拦截档位只覆盖 mod 侧 mixin；agent 侧仍有
+     * {@code safeMode} / 提议制两档，未合并成同一个总档"。后果是**同一个概念有两个刻度**：
+     * 用户在界面上把 mod 侧拨到"0 观测"，agent 侧照旧封印 —— 而 agent 改的是**字节**，
+     * 它才是"进不了游戏"那一侧（修319 事故）。两侧不同步 = 你以为停了其实没停。
+     *
+     * <p><b>与 safeMode 的关系</b>：{@code safeMode=true} 一票否决（等价于 0，且优先）；
+     * 本键是**更细**的刻度，{@code safeMode=false} 时才按它判。
+     *
+     * <p><b>默认 2</b>：保持现状不变（改默认值等于给所有人换行为，那是另一件事）。
+     */
+    public int interceptionTier = 2;
+
     /** 【修626-CI】是否允许"对点名对手解禁引用封印"（默认 **false**）。
      *  实机证据：封返回引用的方法 ⇒ 对方代码拿 null ⇒ NPE 崩游戏（三次事故）。收益推测、代价确定 ⇒ 默认不做。 */
     public boolean refSealOpponents = false;

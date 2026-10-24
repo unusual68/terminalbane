@@ -23,9 +23,22 @@ cat "$RES"
 
 fail=0
 check() { grep -q "$1" "$RES" || { echo "❌ 期望：$1"; fail=1; }; }
+# 【CR86a】夹具 3 → 8 链：原有 3 条 + 新增 5 条断言（每条对应一个真实事故）。
 check 'execute_external_blocked=true'
 check 'safe_suppressed=false'
 check 'mixin_blocked_add=true'
 check 'safe_mixin_allows_add=true'
+# ①HMB 方向性放行：往上给过、往下拦住、非 HMB 一律拦
+check 'hmb_up_allowed=true'
+check 'hmb_down_blocked=true'
+check 'hmb_thirdparty_blocked=true'
+# ②MixinGate 逐项关闭：写进去立刻拦、清空立刻放行（治"loaded 闩死"）
+check 'mixin_gate_off_blocks=true'
+check 'mixin_gate_clear_allows=true'
+# ③safeMode 越过一切：即使 mixinGateOff 为空也不许动手
+check 'safemode_blocks_all=true'
+# ④拦截档位：0 观测不动手、2 标准放行（与 agent 侧同刻度）
+check 'tier0_blocks=true'
+check 'tier2_allows=true'
 if [ "$fail" -ne 0 ]; then echo "❌ 生产夹具断言失败"; exit 1; fi
-echo "✅ 生产夹具通过：CallerGuard / safeMode / EntityAddGuardMixin 三链均符合预期"
+echo "✅ 生产夹具通过：8 链（CallerGuard / safeMode / EntityAddGuard / HMB 方向 / MixinGate / safeMode 越权 / 拦截档位）"

@@ -1,5 +1,92 @@
 # Changelog
 
+## CR86a — 2026-10-24（按评分建议落地：换掉错误度量 + 拆 TBAgent + 一局一行 + 两侧档位统一）
+
+> 上一轮（CR85z）把"记录说谎"钉死了；这一轮动的是**结构**。`tools/selfcheck.sh` **EXIT=0**
+> （54 → 55 阶段，新增 ①t 复杂度棘轮）。装机：agent `c806f3ed…` / mod `43050d64…`。
+
+### 1. 换掉"文件行数"这个错误度量（docs/54 §3.4 那条）
+
+**为什么换**：docs/53 的指标是"最大文件 < 1500 行"。CR85g/h 真把 `AgentConfig` 3491→1488、
+`BaneConfig` 2065→1250，指标变绿 —— 同一次提交把键字面量搬进了 `AgentConfigTemplate`/`BaneConfigIO`，
+导致 `gen-config-doc.py` 再也扫不到键、docs/30 被生成成"0 个键"并入库。
+**拆得越碎、指标越漂亮，真实的"改一个键要动几处"反而越糟。**
+
+现在量的是三件事（`tools/complexity-report.py`）：
+
+| 指标 | 实测基线 | 说明 |
+|---|---|---|
+| **键跨度**（一个键名出现在几个 .java 里） | 中位 **6** / 均值 6.35 / 最大 **42** | 42 = `safeMode`；`leftClickKill` 12 个、`healthTakeover` 8 个 |
+| 单文件规模 | `TBAgent` 3056 / `BytecodeEditor` 2076 | 硬上限 2000（**存量不算新错**） |
+| 空 catch | **1906** 处 / 335 个文件 | **不判红**，只用于决定"该给哪个子系统加 SilentWatch" |
+
+**判红口径**：**棘轮** —— 已有存量只警告，**只判"比基线变差"**（`tools/complexity-baseline.json`）。
+理由：拿一个立刻红的门禁去挡人，两天后就没人看了；而"不许变差"是能长期执行的。
+已做变异测试：故意给 TBAgent 加 70 行 ⇒ 立刻红（"最大文件从 3056 涨到 3131"）。
+
+### 2. 拆 TBAgent：3399 → 3055（三块，语义零改动）
+
+| 新文件 | 行数 | 搬走了什么 | 为什么是它 |
+|---|---:|---|---|
+| `agent/LoadedIndex.java` | 234 | `GAME_LOADER` / 索引快照 / 扫描缓存 / 关心名单 / **TCCL 设置** | 最常被别处调用的一层（BridgePrecheck 3 处、8 处 `applyGameContextLoader`） |
+| `agent/RetrofitQueue.java` | 146 | 补课队列（普通/优先/上限/取批/限频） | **策略改动最频繁**的一块，却埋在 3200 行文件里；**不含任何 retransform** |
+| `agent/RuntimeTells.java` | 191 | 运行时痕迹扫描（attach 入口 / 伪仪器 / 隐藏类 / lambda 哨兵） | 99 行、7 个 try/catch、4 条降噪判据，与类加载通道完全无关 |
+
+**外部调用点一个都没改**（`TBAgent.loadedBySlashName` / `TBAgent.applyGameContextLoader` 保留为转发）。
+**自证**：`TestIsolationCopies` 4/4、`TestResealThrottle` 8/8、mod 冒烟 147/147 全过。
+
+> 拆的过程中踩了一次自己的坑：`S50a/S50b` 两条冒烟断言原本查 TBAgent 里的队列实现，
+> 拆走后立刻红。**这是门禁该有的样子** —— 修法是让断言去看 `RetrofitQueue.java`（验证语义，不是验证位置），
+> 而不是删掉断言。
+
+### 3. 「一局一行」：把 28 个自证类压成一条能对比的记录
+
+**要治的病**：本工程有 28 个 `*Ledger/*Trace/*Audit/*Watch/*Pulse`，每个都自带 `line()`，
+但**没有一个回答"这一局比上一局好还是坏"**。最刺眼的反例：`运行取证/lag-ledger.txt`
+最后一条停在 **2026-10-09**（`tick 均 50ms / 峰 262~544ms`），半个月没人看 —— **没人盯着的数字等于没有**。
+
+- 新增 `core/SessionDigest.java`：每 60 秒往 `FCL/terminalbane-digest.txt` 追加一行
+  `[ts] 局=N 秒=N 静默=N 热点=… 否决=N 卡顿=N 峰=Nms 裁=… 链=…`；
+  只在**服务端 tick** 写（客户端不落盘 ⇒ 不会两份数字打架）、超 2000 行轮转、写盘失败只报一次；
+- 新增 `tools/session-digest.py`：读它出**「第 N 局 vs 第 N-1 局」的 Δ 表**，变差的项打 `← 变差`；
+- 进入世界（`ReadyGate.markReady`）时 `beginWorld()` ⇒ "局"这一列 +1；
+- 开关 `sessionDigest`（默认 true，只写一行文本，不改任何玩法）。
+
+### 4. 两侧档位统一：agent 侧也有 `interceptionTier` 了
+
+docs/52 §4 自己写着"拦截档位只覆盖 mod 侧 mixin；agent 侧仍有 `safeMode`/提议制两档，未合并"。
+后果不是不整齐，而是**同一个概念两个刻度**：界面把 mod 侧拨到"0 观测"，agent 照旧封印**字节** ——
+而 agent 才是"进不了游戏"的那一侧（修319 的 `duplicate abstract class definition`）。
+
+- `AgentConfig.interceptionTier`（0 观测 / 1 防御 / 2 标准，**与 mod 侧同名同刻度**，默认 2 保持现状）；
+- `AgentConfigLoader` 读它并**夹回 0..2**（写错数字不该变成"意外的全开/全关"）；
+- `InterventionPolicy.decide()`：`tier <= 0` ⇒ `AUDIT_ONLY`（"拦截档 0 观测：只记录、不改字节"）；
+- 默认模板补 `interceptionTier=2`（`check-defaults` 已验）。
+
+### 5. 生产夹具 4 → 8 链 + CI 拆 fast/full
+
+- `integration-fixture` 新增 4 条断言（每条对应一个真实事故）：
+  **HMB 方向性放行**（往上给过 / 往下拦住 / 非 HMB 一律拦）、
+  **MixinGate 逐项关闭**（写进去立刻拦、清空立刻放行 —— 治过"loaded 闩死"）、
+  **safeMode 越过一切**（mixinGateOff 为空也不许动手）、
+  **拦截档位**（tier0 不动手 / tier2 放行）；
+- `tools/production-fixture.sh` 断言从 3 条 → **12 条 check**；
+- `tools/ci.sh` 拆 **fast / full**：`bash tools/ci.sh` = fast（静态门禁 + 两侧编译，不跑 GameTest），
+  `--full` 才跑 GameTest + 生产夹具。**理由**：原来只有一条几分钟的路径 ⇒ 实际结果是"改一行也懒得跑"。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` **EXIT=0**（55 阶段；新增 **①t 复杂度棘轮** 全绿）。
+- 装机：agent `c806f3ed476617fdd4d76a496c6f7577` / mod `43050d64c2da2211f496bc9d68cc95a9`，
+  回滚点 `preCR86a-20261024-085443`，`STRICT_MD5_CHECK` 通过。
+- 夹具 jar 已重建（`integration-fixture` 编译通过）；**真服务端跑夹具需要单独一次**（`bash tools/ci.sh --full`）。
+
+### 下一局验收（三条，跑 `python3 tools/verify-claims.py`）
+
+1. `Could not find parent` = **0**（CR85z 的隔离副本修复，仍未实机验收）；
+2. `TCCL=…PreSealVerify$1` = **0**；
+3. `python3 tools/session-digest.py` 能读到**两局**并打出 Δ（证明 `SessionDigest` 真的在写）。
+
 ## CR85z — 2026-10-24（★修 CR85r 那个"声称修了其实没修"的回归★：隔离校验副本 + 六道新门禁 + 装机）
 
 > 本轮是**按评审建议逐条落地**。改运行期的只有三处（隔离副本、热路径顺序、volatile），
