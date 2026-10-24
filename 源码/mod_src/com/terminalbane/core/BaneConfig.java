@@ -522,6 +522,13 @@ public final class BaneConfig {
      */
     public static LeftClickMode leftClickMode = LeftClickMode.EXECUTE;
 
+    /**
+     * 【CR85x3 · 2026-10-24】血量**读写接管**（单一真值源）：
+     * 打开后，被「只改血·钉死」起钉的实体，其 getHealth/setHealth/heal/isAlive/isDeadOrDying
+     * 全部改走 {@link HealthTakeover} 的同一张表；关闭时完全走旧路径。
+     */
+    public static boolean healthTakeover = false;
+
     /** 左键攻击方式（见 {@link #leftClickMode}）。 */
     public enum LeftClickMode {
         /** 全链处决（现状）。 */

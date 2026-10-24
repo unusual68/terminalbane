@@ -203,6 +203,7 @@ public static void load() {
         BaneConfig.hitLightningFlashes = readInt(properties, "hitLightningFlashes", BaneConfig.hitLightningFlashes); // 【第32轮修136】
         BaneConfig.leftClickKill = readBool(properties, "leftClickKill", BaneConfig.leftClickKill);
         BaneConfig.leftClickMode = readEnum(properties, "leftClickMode", BaneConfig.LeftClickMode.class, BaneConfig.leftClickMode);
+        BaneConfig.healthTakeover = readBool(properties, "healthTakeover", BaneConfig.healthTakeover);
         BaneConfig.combatMaster = readBool(properties, "combatMaster", BaneConfig.combatMaster);
         BaneConfig.allReturnEnabled = readBool(properties, "allReturnEnabled", BaneConfig.allReturnEnabled); // 【修402】
         // 【修423】★用户要求：进游戏默认关闭「全返回」★
@@ -603,6 +604,7 @@ public static void save() {
         properties.setProperty("hitLightningFlashes", Integer.toString(BaneConfig.hitLightningFlashes)); // 【第32轮修136】
         properties.setProperty("leftClickKill", Boolean.toString(BaneConfig.leftClickKill));
         properties.setProperty("leftClickMode", BaneConfig.leftClickMode.name());
+        properties.setProperty("healthTakeover", Boolean.toString(BaneConfig.healthTakeover));
         properties.setProperty("combatMaster", Boolean.toString(BaneConfig.combatMaster));
         properties.setProperty("allReturnEnabled", Boolean.toString(BaneConfig.allReturnEnabled)); // 【修402】
         properties.setProperty("allReturnLevel", Integer.toString(BaneConfig.allReturnLevel));

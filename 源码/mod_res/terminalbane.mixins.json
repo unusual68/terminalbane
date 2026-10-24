@@ -28,6 +28,7 @@
     "LivingEntityTickGateMixin",
     "LivingEntityHealthGateMixin",
     "LivingEntityHealthPinMixin",
+    "LivingEntityHealthTakeoverMixin",
     "EntityTickListNullGuardMixin",
     "SwordSweepMixin",
     "EntityLookupGuardMixin",

@@ -45,7 +45,7 @@ public final class MixinPolicy {
                 "LevelFreezeMixin", "TickFreezeMixin", "ServerLevelFreezeMixin", "SpawnFreezeMixin",
                 "ChunkLoadFreezeMixin", "TargetArmorBreakMixin",
                 // 【CR85u】钉血 mixin：在 baseTick 死亡检查前把被钉目标的血写 0（进攻/处决辅助）
-                "LivingEntityHealthPinMixin"}) {
+                "LivingEntityHealthPinMixin", "LivingEntityHealthTakeoverMixin"}) {
             CATEGORY.put(s, ATTACK);
         }
         // ── 防：保护我方玩家/实体/物品/命令/位置 ──

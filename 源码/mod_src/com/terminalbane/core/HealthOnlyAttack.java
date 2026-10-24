@@ -246,6 +246,14 @@ public final class HealthOnlyAttack {
             if (!(living.level() instanceof ServerLevel sl)) {
                 return false;
             }
+            // 【CR85x3】读写接管（默认关）：钉血期间由我们的表当唯一真值源
+            try {
+                if (HealthTakeover.enabled()) {
+                    HealthTakeover.begin(living);
+                }
+            } catch (Throwable t) {
+                SilentWatch.note("HealthOnlyAttack.takeoverBegin", t);
+            }
             writeZero(living);
             PINS.put(living.getUUID(), new Pin(living.getUUID(), sl, typeName(living)));
             HITS.incrementAndGet();
@@ -306,6 +314,7 @@ public final class HealthOnlyAttack {
                     GuardEvents.reportThrottled("healthPinKilled",
                             "[只改血·钉死] " + p.type + " 已被移除（原版 deathTime 机制，剩余 "
                                     + p.ticks + " tick）｜累计 " + PINNED_KILLED.get());
+                    HealthTakeover.end(p.id);
                     continue;
                 }
                 if (e instanceof LivingEntity le) {
@@ -313,6 +322,7 @@ public final class HealthOnlyAttack {
                 }
                 if (--p.ticks <= 0) {
                     PINS.remove(p.id);
+                    HealthTakeover.end(p.id);
                     PINNED_FAILED.incrementAndGet();
                     float after = e instanceof LivingEntity le2 ? le2.getHealth() : Float.NaN;
                     String diag = "";
@@ -360,6 +370,12 @@ public final class HealthOnlyAttack {
     private static void writeZero(LivingEntity living) {
         if (living.level() == null || living.level().isClientSide()) {
             return; // 【CR85x】双保险：客户端一律不写
+        }
+        // 【CR85x3】接管期间同步维护表值（setHealth 会被接管 mixin 接住，这里兜 selfHeal 类路径）
+        try {
+            HealthTakeover.set(living, 0.0F);
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.takeoverSet", t);
         }
         byte[] prev = Suppressor.enterBypass();
         try {

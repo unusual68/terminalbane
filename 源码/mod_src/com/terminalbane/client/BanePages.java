@@ -38,6 +38,11 @@ public final class BanePages {
                         + "只改血=只写血量（setHealth + 行为指纹血量字段），不 die/不除名/不拆甲 —— "
                         + "用来判断「打不死」是血没写进去，还是血写了但目标死不了",
                 () -> BaneConfig.leftClickMode, v -> BaneConfig.leftClickMode = v, BaneConfig.LeftClickMode.class));
+        // 【CR85x3】血量读写接管：钉血期间读/写/判活全部走我们的表（默认关，开了才接管）
+        host.add(new BooleanOption("血量读写接管（单一真值源）",
+                "打开后：被「只改血·钉死」起钉的实体，getHealth/setHealth/heal/isAlive/isDeadOrDying 全部走我们的表；"
+                        + "对手自己的自愈/NBT 回写不再能覆盖；关闭则完全走旧路径",
+                () -> BaneConfig.healthTakeover, v -> BaneConfig.healthTakeover = v));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

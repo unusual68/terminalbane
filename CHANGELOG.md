@@ -1,5 +1,39 @@
 # Changelog
 
+## CR85x3 — 2026-10-24（评审方案落地：血量读写接管，单一真值源；按 1.20.1 事实修正 4 处）
+
+### 采纳的（评审对的部分）
+
+- 读/写必须**同时**接管，否则任一侧都会被对方还原；
+- 实体生命周期清理（移除/超时清表），防 UUID 复用；
+- 开关默认关、形状/登记不符一律 fail-open、每 handler 可单项关闭；
+- 服务端写、客户端不维护第二份表。
+
+### 修正的（评审与 1.20.1 事实不符的地方）
+
+1. **「不改实体类、只改调用点」自相矛盾**：它后面又要求在方法 HEAD 里 setReturnValue —— 那就是改实体类。本实现选实体 API 边界（LivingEntity 的五个入口），不碰对方类；
+2. **「写接管后它会帮我们维持」不成立**：它的 tick 写的是 `max(1, 读值)`，表里 0 会被写成 1 ⇒ 仍然要靠 tick 相位钉 0；
+3. **「值 0 仍 isAlive=true」是错的**：原版 `isAlive = health>0`。不接手判活，很多 mod 的 tick 第一行就 return，deathTime 永远不涨（pig2 实测）——所以本实现**接管 isAlive/isDeadOrDying**：接管期 isAlive=`!removed`、isDeadOrDying=`表≤0`；
+4. **读默认值不能写死 200**：用实体自己的 `getMaxHealth()`；
+5. **不做表落盘**：钉死是 30 tick 的临时击杀状态，落盘会让状态跨存档残留；评审的“持久化”只对长期接管有意义，本模式不需要。
+
+### 实现
+
+- `core/HealthTakeover`：`UUID → float` 表，`begin/read/write/set/end`，上限 64，全部 try/catch fail-open；
+- `mixin/LivingEntityHealthTakeoverMixin`（priority 3000，盖过对手打在 LivingEntity 上的 mixin）：getHealth/setHealth/heal/isAlive/isDeadOrDying 五个 HEAD，各自过 `MixinGate`；
+- 开关 `healthTakeover`（默认 **关**）：K → 攻击页「血量读写接管（单一真值源）」；
+- 只对「只改血·钉死」起钉的实体生效；移除/超时自动清表。
+
+### 验证与装机
+
+- `tools/selfcheck.sh` 全绿（MixinIds/GateNames/页面/文档全部重生成）。
+- 装机：mod `dea418ec…` / agent `e60e86ba…`，回滚点 `preCR85x3-20261024-013910`。
+
+### 怎么用
+
+K → 攻击页打开「血量读写接管」→ 切「只改血·钉死」→ 打目标。日志会出现 `[只改血·钉死] 已起钉`；
+若想确认接管在跑，可看 `HealthTakeover.line()` 的自证（血接管=表N/读X/写Y）。
+
 ## CR85x2 — 2026-10-24（切成只改血后左键仍走全链：剑自带判定绕过了 leftClickMode）
 
 > 依据 `运行取证/rz-20261024-0902`（09:02–09:07）。配置 `leftClickMode=HEALTH_PIN`，但台账里仍有：

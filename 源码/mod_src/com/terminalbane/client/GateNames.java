@@ -77,6 +77,18 @@ public final class GateNames {
         put("LivingEntityHealthGateMixin#terminalbane$blockSetHealth",
                 "写血闸·拦第三方写血｜关掉：第三方（含对手 mod）可以随便写你我方实体的血量");
 
+        // ── 血量读写接管（LivingEntityHealthTakeoverMixin，仅 healthTakeover 打开且实体已登记时生效）──
+        put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverGetHealth",
+                "血接管·读血量｜关掉：目标自己的 getHealth 继续生效（我们的表不再是唯一真值源）");
+        put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverSetHealth",
+                "血接管·写血量｜关掉：目标的自愈/NBT 回写会直接写进原版血量");
+        put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverHeal",
+                "血接管·拦治疗｜关掉：接管期间目标仍能 heal 把血抬回去");
+        put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsAlive",
+                "血接管·判活固定为真｜关掉：目标 0 血时 isAlive=false，很多 mod 的 tick 会整段早退（deathTime 不涨）");
+        put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsDeadOrDying",
+                "血接管·判死按表｜关掉：表里 0 血也不会进原版死亡倒计时");
+
         // ── 傀儡（MobWardMixin）──
         put("MobWardMixin#terminalbane$wardSetNoAi",
                 "傀儡·不许被关 AI｜关掉：对方 setNoAi(true) 就能让傀儡变木头");
