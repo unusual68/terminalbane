@@ -36,7 +36,7 @@ public abstract class LivingEntityHealthTakeoverMixin {
             //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
             //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
             //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
-            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+            if (!com.terminalbane.core.HealthTakeover.armed()) {
                 return;
             }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverGetHealth")) {
@@ -60,7 +60,7 @@ public abstract class LivingEntityHealthTakeoverMixin {
             //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
             //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
             //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
-            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+            if (!com.terminalbane.core.HealthTakeover.armed()) {
                 return;
             }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverSetHealth")) {
@@ -83,7 +83,7 @@ public abstract class LivingEntityHealthTakeoverMixin {
             //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
             //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
             //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
-            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+            if (!com.terminalbane.core.HealthTakeover.armed()) {
                 return;
             }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverHeal")) {
@@ -106,7 +106,7 @@ public abstract class LivingEntityHealthTakeoverMixin {
             //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
             //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
             //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
-            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+            if (!com.terminalbane.core.HealthTakeover.armed()) {
                 return;
             }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsAlive")) {
@@ -130,7 +130,7 @@ public abstract class LivingEntityHealthTakeoverMixin {
             //   （ensureLoaded 比较字符串 + safeMode/labMode + tierAllows 的 indexOf/Map 查），
             //   等于为一件几乎永远不发生的事付三层字符串处理的代价。
             //   现在：一个 static 比较先短路 ⇒ 语义完全不变，热路径成本降到接近零。
-            if (!com.terminalbane.core.HealthTakeover.enabled()) {
+            if (!com.terminalbane.core.HealthTakeover.armed()) {
                 return;
             }
             if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsDeadOrDying")) {

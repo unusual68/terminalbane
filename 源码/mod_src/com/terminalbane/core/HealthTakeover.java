@@ -32,6 +32,11 @@ public final class HealthTakeover {
 
     /** 接管中的实体：UUID → 值（服务端唯一真值）。 */
     private static final Map<UUID, Float> TABLE = new ConcurrentHashMap<UUID, Float>();
+    /** 【CR87g】pin-only：钉血目标集合。命中后 getHealth 恒 0、setHealth 回填被拒。 */
+    private static final java.util.Set<UUID> PINNED =
+            java.util.Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
+    /** 【CR87g】pin-only 的廉价热路径开关（避免每次 getHealth 都查 BaneConfig / 集合）。 */
+    private static volatile boolean PIN_ARMED;
     /** 累计接管读/写次数（自证）。 */
     private static final AtomicLong READS = new AtomicLong();
     private static final AtomicLong WRITES = new AtomicLong();
@@ -41,9 +46,44 @@ public final class HealthTakeover {
     private HealthTakeover() {
     }
 
-    /** 开关 + 服务端 + 有效实体。 */
+    /** 全局开关（原有语义）。 */
     public static boolean enabled() {
         return BaneConfig.healthTakeover;
+    }
+
+    /**
+     * 【CR87g】热路径短路：全局接管开着，或至少有一个钉血目标。
+     * <p>注意：mixin 的五个 handler 都用这个，而不是 {@link #enabled()}——
+     * 否则 `healthTakeover=false` 时 pin-only 永远进不去。
+     */
+    public static boolean armed() {
+        return BaneConfig.healthTakeover || PIN_ARMED;
+    }
+
+    /**
+     * 【CR87g】pin-only 接管：只给“只改血·钉死”的目标用。
+     * <p>表值直接 0；同时进 {@link #PINNED}，使 {@link #write} 拒绝目标自己
+     * 在 `m_8119_` 里的 `setHealth(1)` 回填。
+     */
+    public static void beginPin(LivingEntity e) {
+        try {
+            if (e == null || e.level() == null || e.level().isClientSide()) {
+                return;
+            }
+            if (TABLE.size() > MAX) {
+                TABLE.clear();
+                PINNED.clear();
+            }
+            UUID id = e.getUUID();
+            if (id == null) {
+                return;
+            }
+            TABLE.put(id, Float.valueOf(0.0F));
+            PINNED.add(id);
+            PIN_ARMED = true;
+        } catch (Throwable ignored) {
+            /* 允许：pin 接管失败就当没接管 */
+        }
     }
 
     /** 开始接管一个实体（值取它当前血量）。 */
@@ -65,7 +105,7 @@ public final class HealthTakeover {
     public static void end(Entity e) {
         try {
             if (e != null) {
-                TABLE.remove(e.getUUID());
+                end(e.getUUID());
             }
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响主流程 */
@@ -77,6 +117,10 @@ public final class HealthTakeover {
         try {
             if (id != null) {
                 TABLE.remove(id);
+                PINNED.remove(id);
+                if (PINNED.isEmpty() && TABLE.isEmpty()) {
+                    PIN_ARMED = false;
+                }
             }
         } catch (Throwable ignored) {
             /* 允许：清理失败不影响主流程 */
@@ -85,7 +129,24 @@ public final class HealthTakeover {
 
     public static boolean active(LivingEntity e) {
         try {
-            return e != null && enabled() && !TABLE.isEmpty() && TABLE.containsKey(e.getUUID());
+            if (e == null) {
+                return false;
+            }
+            UUID id = e.getUUID();
+            if (id == null) {
+                return false;
+            }
+            boolean pinned = PINNED.contains(id);
+            return (pinned || enabled()) && TABLE.containsKey(id);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 是否 pin-only 接管（供诊断/日志用）。 */
+    public static boolean pinned(LivingEntity e) {
+        try {
+            return e != null && PINNED.contains(e.getUUID());
         } catch (Throwable ignored) {
             return false;
         }
@@ -114,7 +175,14 @@ public final class HealthTakeover {
             if (!active(e) || !Float.isFinite(value) || e.level() == null || e.level().isClientSide()) {
                 return false;
             }
-            TABLE.put(e.getUUID(), Float.valueOf(clamp(e, value)));
+            UUID id = e.getUUID();
+            // 【CR87g】pin-only：目标自己的 m_8119_ 会调 super.setHealth(1) 回填；
+            //   这里必须“接住但拒绝改值”，否则 isDeadOrDying 又变 false、deathTime 停表。
+            if (PINNED.contains(id)) {
+                WRITES.incrementAndGet();
+                return true;
+            }
+            TABLE.put(id, Float.valueOf(clamp(e, value)));
             WRITES.incrementAndGet();
             return true;
         } catch (Throwable ignored) {
@@ -125,10 +193,11 @@ public final class HealthTakeover {
     /** 直接设定（供钉血两段式使用；不受 write 的客户端限制影响，但调用方保证服务端）。 */
     public static void set(Entity e, float value) {
         try {
-            if (e == null || !enabled() || e.level() == null || e.level().isClientSide()) {
+            if (e == null || !armed() || e.level() == null || e.level().isClientSide()) {
                 return;
             }
             if (TABLE.containsKey(e.getUUID()) && e instanceof LivingEntity le) {
+                // pin-only 目标：set() 是“我们自己的写”，允许改表（通常是 0）；write() 才是拒绝目标回填。
                 TABLE.put(e.getUUID(), Float.valueOf(clamp(le, value)));
             }
         } catch (Throwable ignored) {
@@ -153,6 +222,6 @@ public final class HealthTakeover {
     }
 
     public static String line() {
-        return "血接管=表" + TABLE.size() + "/读" + READS.get() + "/写" + WRITES.get();
+        return "血接管=表" + TABLE.size() + "/钉" + PINNED.size() + "/读" + READS.get() + "/写" + WRITES.get();
     }
 }

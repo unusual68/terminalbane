@@ -468,6 +468,14 @@ public final class BytecodeEditor {
             // 【修626-CS】via = "这个方法是被哪条规则选中的"（只用于**真实改写**后的留痕）
             String via = null;
             String ruleHit = sealByRule(cfg, name);
+            // 【CR87g 第一层】**真值 getter 结构封印**：
+            //   healthtestentity 这类靶子的真值是 `float protected$getProtectedHealth()`；
+            //   把它的方法体封成 `fconst_0; freturn`，等于让它的 getHealth/isAlive/isDeadOrDying
+            //   自己读到的就是 0 —— 不依赖对方 mixin priority，也不依赖我们改 LivingEntity。
+            //   判据只认**精确方法名 + ()F**，不写 mod 名；只在第三方类上生效（hostAllowed626 会再核）。
+            if (ruleHit == null && "protected$getProtectedHealth".equals(name) && "()F".equals(desc)) {
+                ruleHit = "结构:真值getter";
+            }
             // ★唯一"原版宿主"判据（【审查 P0-2】：ruleHit / 兜底 / 全返回 / mixin-handler **四条路都必须 AND 它**）★
             //   放行条件：不是原版宿主 / 显式开了 vanillaHostSeal / 被点名 / **是学到的对手**（伪装进原版命名空间的 mod）。
             boolean foeClass626 = OpponentJars.matches(classSlash);
@@ -1286,6 +1294,11 @@ public final class BytecodeEditor {
         }
         AgentLog.detail("seal",
                 "方法封印：" + classSlash.replace('/', '.') + "#" + name + desc + " → 恒返回默认值"); // 【第32轮修208】折叠
+        if (via != null && via.contains("真值getter")) {
+            // 【CR87g】这条要单独可见：它直接决定“对方自己的 getHealth 读到什么”，不能被折叠掉
+            AgentLog.info("[CR87g getter] 真值 getter 已封 0：" + classSlash.replace('/', '.')
+                    + "#" + name + desc + "（规则=" + via + "）");
+        }
     }
 
     private void logPatch(String what) {

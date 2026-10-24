@@ -1,5 +1,47 @@
 # Changelog
 
+## CR87g — 2026-10-25（三层改血：真值 getter 封印 + pin-only 接管 + 死亡链兜底）
+
+> 用户要求“三层都做”。三层是递进的：**存储层写穿 → 读边界仲裁 → 死亡链兜底**；
+> 每层单独可解释，失败时日志能指出停在哪一层。
+
+### 1. 第一层：agent 真值 getter 结构封印（`BytecodeEditor`）
+
+`healthtestentity` 的真值源是 `float protected$getProtectedHealth()`：它自己的 `m_8119_` 夹血、
+它的 `LivingEntityHealthMixin` 判 `isAlive/isDeadOrDying` 都调它。这条**绕过 `LivingEntity.getHealth`
+的 mixin priority**：agent 在类字节码层把它封成 `fconst_0; freturn`（恒 0）。
+
+- 判据只认**精确方法名 `protected$getProtectedHealth` + 描述符 `()F`**，不写 mod 名；
+- 仍走 `hostAllowed626`（原版宿主默认不封）、`SealShield`（禁封名单）、`containerProto`（数据面）三道闸；
+- 成功后单独打 `[CR87g getter] 真值 getter 已封 0：<类>#<方法>`，不再只藏在 detail 里。
+
+### 2. 第二层：pin-only 接管（`HealthTakeover` + `LivingEntityHealthTakeoverMixin`）
+
+- 新增 `PINNED` 集合与 `beginPin(entity)`：`strikePin` **无条件**登记，不再依赖 `healthTakeover` 全局开关；
+- `armed()` 取代 mixin 里的 `enabled()` 短路：只要有一个钉血目标就进入接管；
+- **写拒绝**：目标 `m_8119_` 会调 `super.setHealth(1)` 回填；`PINNED` 实体上的 `write()` 接住但**不改表**，
+  保证表值保持 0（否则 `isDeadOrDying` 又变 false、deathTime 停表）；
+- 读边界：`getHealth=0`、`isAlive=!isRemoved()`、`isDeadOrDying=true`、`heal` 取消；
+- `end()` 同时清 `TABLE/PINNED`，`PIN_ARMED` 归零；热路径仍是一次 volatile 读。
+
+### 3. 第三层：死亡链兜底（`HealthOnlyAttack.forceDeath`）
+
+钉血 30 tick 后仍 `!isRemoved()`：
+
+1. 反射把 `f_20919_`（deathTime）设 20；
+2. 反射调 `m_6153_`（tickDeath）；
+3. 仍活着 ⇒ `remove(KILLED)`。
+
+日志：`[只改血·钉死·兜底] <type> 超时后强制移除（deathTime/tickDeath/remove）`。
+这一层只对**已进入钉血名单**的目标生效，正常实体永远走不到；`line()` 增加 `兜底N` 计数。
+
+### 4. 验证与装机
+
+- 构建：agent + mod 由 `tools/selfcheck.sh` 一起编；自检全绿后 `tools/install.sh CR87g`；
+- 回滚点：`preCR87g-<时间戳>`；
+- 下一局验收：`tier1~4_silverfish` 各打一次，日志应出现 `已被移除` 或 `强制移除`；
+  失败时看 `protected=`（第一层是否生效）、`写入器=`（第二层写穿）、`deathTime=`（第三层）。
+
 ## CR87f — 2026-10-24（修“只改血·钉死”杀不死 healthtestentity Tier2~4：`health` 里含 `heal`）
 
 > 用户实测：`leftClickMode=HEALTH_PIN` 对 healthtestentity 的生物无效。根因不是“写不进去”，

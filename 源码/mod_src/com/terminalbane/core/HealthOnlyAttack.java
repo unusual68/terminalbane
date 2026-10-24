@@ -48,6 +48,8 @@ public final class HealthOnlyAttack {
     private static final AtomicLong PINNED_KILLED = new AtomicLong();
     /** 钉血失败（时间到仍在）计数。 */
     private static final AtomicLong PINNED_FAILED = new AtomicLong();
+    /** 【CR87g】超时后强制死亡（deathTime/tickDeath/remove 兜底）成功计数。 */
+    private static final AtomicLong PINNED_FORCED = new AtomicLong();
     /** 钉血兜底 tick 上限（原版 deathTime 阈值是 20）。 */
     private static final int PIN_TICKS = 30;
     /** HEAD 钉血的重入闸（writeZero 里的探测会再读 getHealth，绝不能递归）。 */
@@ -246,11 +248,10 @@ public final class HealthOnlyAttack {
             if (!(living.level() instanceof ServerLevel sl)) {
                 return false;
             }
-            // 【CR85x3】读写接管（默认关）：钉血期间由我们的表当唯一真值源
+            // 【CR87g】pin-only 接管：无条件登记（不再看全局 healthTakeover）。
+            //   表值 0 + PINNED 写拒绝 ⇒ 目标 m_8119_ 的 setHealth(1) 回填不再生效。
             try {
-                if (HealthTakeover.enabled()) {
-                    HealthTakeover.begin(living);
-                }
+                HealthTakeover.beginPin(living);
             } catch (Throwable t) {
                 SilentWatch.note("HealthOnlyAttack.takeoverBegin", t);
             }
@@ -321,8 +322,21 @@ public final class HealthOnlyAttack {
                     writeZero(le);
                 }
                 if (--p.ticks <= 0) {
+                    // 【CR87g 第三层】30 tick 还没被原版 deathTime 移除 ⇒ 强制死亡兜底。
+                    //   先设 deathTime=20 + 调 tickDeath；仍不 removed 就 remove(KILLED)。
+                    boolean forced = false;
+                    if (e instanceof LivingEntity leForce) {
+                        forced = forceDeath(leForce);
+                    }
                     PINS.remove(p.id);
                     HealthTakeover.end(p.id);
+                    if (forced) {
+                        PINNED_FORCED.incrementAndGet();
+                        GuardEvents.reportThrottled("healthPinForced",
+                                "[只改血·钉死·兜底] " + p.type + " 超时后强制移除"
+                                        + "（deathTime/tickDeath/remove）｜累计兜底 " + PINNED_FORCED.get());
+                        continue;
+                    }
                     PINNED_FAILED.incrementAndGet();
                     float after = e instanceof LivingEntity le2 ? le2.getHealth() : Float.NaN;
                     String diag = "";
@@ -367,6 +381,84 @@ public final class HealthOnlyAttack {
             /* 允许：字段名随映射变化时静默 */
         }
         return -1;
+    }
+
+    /**
+     * 【CR87g 第三层】**强制死亡兜底**：30 tick 还没被原版 deathTime 移除时使用。
+     * <p>顺序：① deathTime=20；② 反射调 `m_6153_`（tickDeath）；③ 仍 removed=false ⇒ `remove(KILLED)`。
+     * 只对已进入钉血名单的目标调用；正常实体永远走不到这里。
+     *
+     * @return true = 目标已 removed（或强制移除成功）
+     */
+    private static boolean forceDeath(LivingEntity e) {
+        try {
+            if (e == null) {
+                return false;
+            }
+            if (e.isRemoved()) {
+                return true;
+            }
+            boolean set = setDeathTimeOf(e, 20);
+            boolean ticked = invokeTickDeath(e);
+            boolean removed = e.isRemoved();
+            if (!removed) {
+                try {
+                    e.remove(Entity.RemovalReason.KILLED);
+                } catch (Throwable t) {
+                    SilentWatch.note("HealthOnlyAttack.forceDeath.remove", t);
+                }
+                removed = e.isRemoved();
+            }
+            GuardEvents.reportThrottled("healthPinForce:" + e.getUUID(),
+                    "[只改血·钉死·兜底] " + typeName(e) + " 强制死亡：deathTime=" + set
+                            + "｜tickDeath=" + ticked + "｜removed=" + removed);
+            return removed;
+        } catch (Throwable t) {
+            SilentWatch.note("HealthOnlyAttack.forceDeath", t);
+            return false;
+        }
+    }
+
+    /** 反射写原版 deathTime（f_20919_）。 */
+    private static boolean setDeathTimeOf(Entity e, int value) {
+        try {
+            Class<?> k = e.getClass();
+            int guard = 0;
+            while (k != null && guard++ < 16) {
+                for (java.lang.reflect.Field f : k.getDeclaredFields()) {
+                    if ("f_20919_".equals(f.getName())) {
+                        f.setAccessible(true);
+                        f.setInt(e, value);
+                        return true;
+                    }
+                }
+                k = k.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+            /* 允许：字段名随映射变化时静默 */
+        }
+        return false;
+    }
+
+    /** 反射调原版 tickDeath（m_6153_）；取不到返回 false。 */
+    private static boolean invokeTickDeath(LivingEntity e) {
+        try {
+            Class<?> k = e.getClass();
+            int guard = 0;
+            while (k != null && guard++ < 16) {
+                for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                    if ("m_6153_".equals(m.getName()) && m.getParameterCount() == 0) {
+                        m.setAccessible(true);
+                        m.invoke(e);
+                        return true;
+                    }
+                }
+                k = k.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+            /* 允许：映射变化时静默 */
+        }
+        return false;
     }
 
     /**
@@ -515,6 +607,7 @@ public final class HealthOnlyAttack {
     public static String line() {
         return "只改血=中" + HITS.get() + "/死" + DEAD.get()
                 + "｜钉死=成" + PINNED_KILLED.get() + "/败" + PINNED_FAILED.get()
+                + "/兜底" + PINNED_FORCED.get()
                 + "（最近：" + last + "）";
     }
 
