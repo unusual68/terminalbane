@@ -3,7 +3,7 @@
 ## CR86a — 2026-10-24（按评分建议落地：换掉错误度量 + 拆 TBAgent + 一局一行 + 两侧档位统一）
 
 > 上一轮（CR85z）把"记录说谎"钉死了；这一轮动的是**结构**。`tools/selfcheck.sh` **EXIT=0**
-> （54 → 55 阶段，新增 ①t 复杂度棘轮）。装机：agent `c806f3ed…` / mod `43050d64…`。
+> （53 → 54 阶段，新增 ①t 复杂度棘轮）。装机：agent `c806f3ed…` / mod `43050d64…`。
 
 ### 1. 换掉"文件行数"这个错误度量（docs/54 §3.4 那条）
 
@@ -70,13 +70,13 @@ docs/52 §4 自己写着"拦截档位只覆盖 mod 侧 mixin；agent 侧仍有 `
   **MixinGate 逐项关闭**（写进去立刻拦、清空立刻放行 —— 治过"loaded 闩死"）、
   **safeMode 越过一切**（mixinGateOff 为空也不许动手）、
   **拦截档位**（tier0 不动手 / tier2 放行）；
-- `tools/production-fixture.sh` 断言从 3 条 → **12 条 check**；
+- `tools/production-fixture.sh` 断言从 **4 条 → 12 条 check**；
 - `tools/ci.sh` 拆 **fast / full**：`bash tools/ci.sh` = fast（静态门禁 + 两侧编译，不跑 GameTest），
   `--full` 才跑 GameTest + 生产夹具。**理由**：原来只有一条几分钟的路径 ⇒ 实际结果是"改一行也懒得跑"。
 
 ### 验证与装机
 
-- `tools/selfcheck.sh` **EXIT=0**（55 阶段；新增 **①t 复杂度棘轮** 全绿）。
+- `tools/selfcheck.sh` **EXIT=0**（**54** 阶段；新增 **①t 复杂度棘轮** 全绿）。
 - 装机：agent `c806f3ed476617fdd4d76a496c6f7577` / mod `43050d64c2da2211f496bc9d68cc95a9`，
   回滚点 `preCR86a-20261024-085443`，`STRICT_MD5_CHECK` 通过。
 - 夹具 jar 已重建（`integration-fixture` 编译通过）；**真服务端跑夹具需要单独一次**（`bash tools/ci.sh --full`）。
@@ -158,7 +158,7 @@ docs/52 §4 自己写着"拦截档位只覆盖 mod 侧 mixin；agent 侧仍有 `
 
 ### 验证与装机
 
-- `tools/selfcheck.sh` **EXIT=0**（48→54 个阶段；新增 6 道门禁全绿）。
+- `tools/selfcheck.sh` **EXIT=0**（48→53 个阶段；新增 5 道门禁全绿）。
 - 装机：agent `de1214d2…` / mod `77144b85…`，回滚点 `preCR85z-20261024-055231`，STRICT_MD5_CHECK 通过。
 
 ### 下一局验收（写进 claims.json，跑 `tools/verify-claims.py`）

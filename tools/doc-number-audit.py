@@ -36,11 +36,13 @@ TARGETS = [
     'docs/50-Mixin 分类清单.md',
     'docs/60-Mixin 目标与配对表.md',
     'docs/70-键的合并与隐藏清单.md',
+    # 【CR86b】docs/54 是本轮评审+落地记录，「现在」那一列会被当现状读 ⇒ 纳入
+    'docs/54-评审-20261024.md',
     '源码/README.md',
     '源码/README_agent.md',
     '源码/README_mod.md',
 ]
-HIST = ('当时', '曾', '历史', '那局', '旧', '原')
+HIST = ('当时', '曾', '历史', '那局', '旧', '原', '评审时', '基线', '上一轮')
 
 
 def facts():
@@ -54,14 +56,49 @@ def facts():
             t = open(os.path.join(ROOT, '源码/mod_src/com/terminalbane/mixin', f), encoding='utf-8',
                      errors='replace').read()
             inject_src += len(re.findall(r'@Inject\b', t))
+    stage = 0
+    sc = os.path.join(ROOT, 'tools', 'selfcheck.sh')
+    if os.path.isfile(sc):
+        stage = len([ln for ln in open(sc, encoding='utf-8', errors='replace')
+                     if ln.startswith('echo "════')])
+    checks = 0
+    pf = os.path.join(ROOT, 'tools', 'production-fixture.sh')
+    if os.path.isfile(pf):
+        checks = len([ln for ln in open(pf, encoding='utf-8', errors='replace')
+                      if ln.startswith('check ')])
     return {'mixin': mixin_classes, 'inject': (inject_src,), 'defaultRequire': default_require,
-            'inject_src_only': inject_src}
+            'inject_src_only': inject_src, 'stage': stage, 'checks': checks}
+
+
+def latest_changelog():
+    """CHANGELOG 的**最新一段**（第一个 `## ` 标题到第二个之前）。"""
+    p = os.path.join(ROOT, 'CHANGELOG.md')
+    if not os.path.isfile(p):
+        return None
+    lines = open(p, encoding='utf-8', errors='replace').read().splitlines()
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.startswith('## '):
+            start = i
+            break
+    if start is None:
+        return None
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if lines[j].startswith('## '):
+            end = j
+            break
+    return '\n'.join(lines[start:end])
 
 
 RULES = [
     ('R1', re.compile(r'(\d+)\s*个\s*mixin'), 'mixin'),
     ('R2', re.compile(r'(\d+)\s*(?:个)?\s*注入点'), 'inject'),
     ('R3', re.compile(r'defaultRequire\s*[=:]\s*(\d+)'), 'defaultRequire'),
+    # 【CR86b】这两条是本轮翻车后加的：我上一轮把 53 写成 54、把 54 写成 55、把 4 条写成 3 条。
+    #   凡是「我顺手写下的自证数字」都必须由脚本核对，否则就是新一轮「记录说谎」。
+    ('R4', re.compile(r'(\d+)\s*(?:个)?\s*阶段'), 'stage'),
+    ('R5', re.compile(r'(\d+)\s*条\s*check'), 'checks'),
 ]
 
 
@@ -71,17 +108,26 @@ def main():
         'mixin': (F['mixin'],),
         'inject': (F['inject_src_only'], F['inject_src_only'] + 1),   # 源码口径 / 审计口径（+1）
         'defaultRequire': (F['defaultRequire'],),
+        'stage': (F['stage'],),
+        'checks': (F['checks'],),
     }
     print('事实值：mixin 类 %d ｜ @Inject %d（审计口径 %d）｜ injectors.defaultRequire=%s'
           % (F['mixin'], F['inject_src_only'], F['inject_src_only'] + 1, F['defaultRequire']))
     bad = 0
     checked = 0
+    sources = []
     for rel in TARGETS:
         p = os.path.join(ROOT, rel)
         if not os.path.isfile(p):
             print('   - SKIP（不存在）：%s' % rel)
             continue
-        text = open(p, encoding='utf-8', errors='replace').read()
+        sources.append((rel, open(p, encoding='utf-8', errors='replace').read()))
+    # 【CR86b】只查 CHANGELOG 的**最新一段**：历史段落在写下的那一刻是真的，后来数字变了是正常的；
+    #   但「我刚做完的自证」必须和现在一致 —— 本轮翻车（53 写成 54、54 写成 55、4 条写成 3 条）就在这段。
+    latest = latest_changelog()
+    if latest:
+        sources.append(('CHANGELOG.md（最新一段）', latest))
+    for rel, text in sources:
         for tag, rx, key in RULES:
             for m in rx.finditer(text):
                 line_no = text[:m.start()].count('\n') + 1
