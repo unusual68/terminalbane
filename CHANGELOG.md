@@ -1,5 +1,41 @@
 # Changelog
 
+## CR87e — 2026-10-24（先修别的：TBAgent 3056 → 2901，补课执行块拆成 RetrofitExec）
+
+> 用户明确说"先修别的"：暂停 14 条根因追查，改做确定性的复杂度拆解。
+
+### 1. 拆了什么
+
+`TBAgent` 里与"补课执行"相关的四件（挑类 / 资源字节匹配 / 字节包含 / retransform 批量）
+整体搬到新类 `RetrofitExec`：
+
+- `RetrofitExec.pick(...)`：名字前缀 + 资源字节里出现注入源 ⇒ 选中（纯函数）；
+- `RetrofitExec.batch(...)`：先整批、失败再逐个；入口统一过 `RetrofitQueue.retransformable`；
+- `RetrofitExec.injectTraces(...)`：上面两件的组合，给 OverwriteSeal / RenderChainSeal 调。
+
+`TBAgent` 只留 `retrofitInjectTraces` / `pickInjectTraceClasses` 两个转发方法，**外部调用点零改动**。
+
+### 2. 结果
+
+| 指标 | 前 | 后 |
+|---|---:|---:|
+| `agent/TBAgent.java` | 3056 行 | **2902 行** |
+| 新增 `agent/RetrofitExec.java` | — | 189 行 |
+| 复杂度棘轮 | 3056（基线） | 2902，**低于基线** |
+| 隔离副本过滤覆盖 | 30/30 | 30/30（新调用点已加 `ISOLATION-COPY-OK` 理由） |
+
+### 3. 验证
+
+- `tools/selfcheck.sh` 全绿（含 ④ 自伤回归 49/49、④b/④c/④d/④m/④o、影子同步、隔离副本审计）；
+- 本轮**未改玩法/防线语义**，只搬代码 + 转发；
+- 装机：agent `c582520f…`（783,390 B）/ mod `3a1603ed…`（2,857,776 B，未变）；回滚点 `preCR87e-20261024-133543`。
+
+### 4. 还没做
+
+- 配置面 441 → 320（实际只有 1 个零读键 `coverageMissing`，其余都是活键；要压只能并同族键，属产品决策）；
+- TBAgent 2902 → 2000（下一块可拆 `startStatsWriter`/`buildAudit`）；
+- 10 分钟性能基线（要实机）。
+
 ## CR87d — 2026-10-24（20:41 局验收：CR87c 未触发；真凶是 RenderSilence 的反射首载）
 
 > 用户开了一局（20:41，agent 35534f12 / mod 3a1603ed）。

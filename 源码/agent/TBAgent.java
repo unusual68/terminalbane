@@ -482,7 +482,7 @@ public final class TBAgent {
                 return;
             }
             // 4) 立即重写（走 retransformBatch：整批不行就逐个）
-            int ok = retransformBatch(inst, hits);
+            int ok = RetrofitExec.batch(inst, hits);
             AgentLog.info("封印急救：名单更新 " + changed.size() + " 条 → 已立即重写 " + ok + "/" + hits.size()
                     + " 个已加载类（封印当场生效；删除的条目 = 当场恢复）");
         } catch (Throwable t) {
@@ -1395,7 +1395,7 @@ public final class TBAgent {
                             for (int from = 0; from < classes.size(); from += batchSize) {
                                 int to = Math.min(classes.size(), from + batchSize);
                                 // 【第31轮修63】逐个重试：整批里只要有一个类不许重定义 ⇒ 整批全废
-                                ok += retransformBatch(inst, classes.subList(from, to));
+                                ok += RetrofitExec.batch(inst, classes.subList(from, to));
                                 if (to < classes.size()) {
                                     try {
                                         Thread.sleep(3000L);
@@ -1534,7 +1534,7 @@ public final class TBAgent {
                                 candidates++;
                                 batch.add(c);
                                 if (batch.size() >= Math.max(1, cfg.retrofitBatch)) {
-                                    round += retransformBatch(inst, batch);
+                                    round += RetrofitExec.batch(inst, batch);
                                     batch.clear();
                                     try {
                                         Thread.sleep(Math.max(0L, cfg.retrofitPauseMs));
@@ -1573,7 +1573,7 @@ public final class TBAgent {
                                 }
                             }
                             if (!batch.isEmpty()) {
-                                round += retransformBatch(inst, batch);
+                                round += RetrofitExec.batch(inst, batch);
                             }
                         } catch (Throwable t) {
                             // 第31轮修62：别再默默吞掉 —— 一轮里出错也要留痕（只报前 3 轮，防刷屏）
@@ -2227,7 +2227,7 @@ public final class TBAgent {
                 if (targetCl != null) {
                     Thread.currentThread().setContextClassLoader(targetCl);
                 }
-                ok = retransformBatch(inst, hits);
+                ok = RetrofitExec.batch(inst, hits);
             } finally {
                 try {
                     Thread.currentThread().setContextClassLoader(oldTccl);
@@ -2246,170 +2246,16 @@ public final class TBAgent {
     }
 
     public static int retrofitInjectTraces(String root, int budget) {
-        try {
-            Instrumentation inst = INST;
-            if (inst == null || root == null || root.isEmpty() || budget <= 0) {
-                return 0;
-            }
-            // 【第32轮修221b】挑类逻辑抽成 pickInjectTraceClasses（可单测；见 /tmp/T221 独立验证）
-            // ISOLATION-COPY-OK: 隔离副本过滤在 pickInjectTraceClasses 内部（见该方法的 isCopy 分支），
-            //   这里只负责把"已加载类数组"递进去。
-            java.util.List<Class<?>> hits = pickInjectTraceClasses(inst.getAllLoadedClasses(), root, budget,
-                    FRAMEWORK_PREFIXES);
-            if (hits.isEmpty()) {
-                return 0;
-            }
-            return retransformBatch(inst, hits);
-        } catch (Throwable t) {
-            // 【第32轮修222】失败可见：一次性报出来（原来静默 return 0，分不清“没命中”和“出错被吞”）
-            if (!retrofitFailLogged) {
-                retrofitFailLogged = true;
-                AgentLog.info("[@Overwrite封堵·主动补课] 失败（已折叠，只报一次）："
-                        + t.getClass().getName() + "：" + t.getMessage());
-            }
-            return 0;
-        }
+        return RetrofitExec.injectTraces(root, budget);
     }
 
-    private static volatile boolean retrofitFailLogged = false;
+    public static java.util.List<Class<?>> pickInjectTraceClasses(Class<?>[] all, String root, int budget,
+                                                                  String[] prefixes) {
+        return RetrofitExec.pick(all, root, budget, prefixes);
+    }
 
     /** 【第32轮修221b】补课默认只挑原版/Forge 类。 */
     public static final String[] FRAMEWORK_PREFIXES = {"net.minecraft.", "net.minecraftforge."};
-
-    /**
-     * 【第32轮修221b】**挑出需要补课的类**（纯函数，便于单测）：
-     * 名字命中任一 prefix **且** 它的资源字节里出现了该注入源（斜杠或点号形式）⇒ 选中。
-     *
-     * @param all      候选类（生产中 = Instrumentation.getAllLoadedClasses()）
-     * @param root     注入源根包（如 {@code net/wzz/chaoswither/}）
-     * @param budget   上限
-     * @param prefixes 名字前缀白名单（如 {@code {"net.minecraft."}}）
-     */
-    public static java.util.List<Class<?>> pickInjectTraceClasses(Class<?>[] all, String root, int budget,
-                                                                  String[] prefixes) {
-        java.util.List<Class<?>> hits = new java.util.ArrayList<Class<?>>();
-        try {
-            if (all == null || root == null || root.isEmpty() || budget <= 0) {
-                return hits;
-            }
-            byte[] rootSlash = root.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            byte[] rootDot = root.replace('/', '.').getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            for (int i = 0; i < all.length && hits.size() < budget; i++) {
-                Class<?> c = all[i];
-                if (c == null || c.isArray() || c.isPrimitive()) {
-                    continue;
-                }
-                if (IsolationCopies.isCopy(c)) {   // 【CR85z】副本不参与补课（retransform 副本无意义）
-                    continue;
-                }
-                String n = c.getName();
-                if (n == null) {
-                    continue;
-                }
-                boolean prefixOk = false;
-                if (prefixes != null) {
-                    for (int k = 0; k < prefixes.length; k++) {
-                        if (prefixes[k] != null && n.startsWith(prefixes[k])) {
-                            prefixOk = true;
-                            break;
-                        }
-                    }
-                }
-                if (!prefixOk) {
-                    continue;
-                }
-                if (!classReferencesAny(c, rootSlash, rootDot)) {
-                    continue;
-                }
-                hits.add(c);
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-        return hits;
-    }
-
-    /** 该类的**资源字节**里是否出现任一子串（=它引用了这个注入源）。 */
-    private static boolean classReferencesAny(Class<?> c, byte[] a, byte[] b) {
-        java.io.InputStream in = null;
-        try {
-            String res = c.getName().replace('.', '/') + ".class";
-            ClassLoader cl = c.getClassLoader();
-            in = cl == null ? ClassLoader.getSystemResourceAsStream(res) : cl.getResourceAsStream(res);
-            if (in == null) {
-                return false;
-            }
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(8192);
-            byte[] tmp = new byte[8192];
-            int r;
-            int total = 0;
-            while ((r = in.read(tmp)) > 0) {
-                bos.write(tmp, 0, r);
-                total += r;
-                if (total > 4 * 1024 * 1024) {
-                    break;
-                }
-            }
-            byte[] buf = bos.toByteArray();
-            return containsAscii217(buf, a) || containsAscii217(buf, b);
-        } catch (Throwable t) {
-            return false;
-        } finally {
-            try {
-                if (in != null) {
-                    in.close();
-                }
-            } catch (Throwable ignored) {
-                AgentLog.count("silent:TBAgent");
-            }
-        }
-    }
-
-    /** 朴素字节包含。 */
-    private static boolean containsAscii217(byte[] hay, byte[] needle) {
-        if (hay == null || needle == null || needle.length == 0 || hay.length < needle.length) {
-            return false;
-        }
-        outer:
-        for (int i = 0; i <= hay.length - needle.length; i++) {
-            for (int j = 0; j < needle.length; j++) {
-                if (hay[i + j] != needle[j]) {
-                    continue outer;
-                }
-            }
-            return true;
-        }
-        return false;
-    }
-    private static int retransformBatch(Instrumentation inst, java.util.List<Class<?>> batch) {
-        batch = RetrofitQueue.retransformable(batch); if (batch.isEmpty()) return 0; // 【CR87c】AppClassLoader 下第三方 mod 类不 retransform
-        try {
-            BaneTransformer.enterSelfTransform(); // 【第32轮修110】标记：自己发起的 retransform 跳过“还原基线”
-            try {
-                inst.retransformClasses(batch.toArray(new Class<?>[0]));
-                return batch.size();
-            } finally {
-                BaneTransformer.exitSelfTransform();
-            }
-        } catch (Throwable ignored) {
-            AgentLog.count("silent:TBAgent");
-        }
-        int ok = 0;
-        for (Class<?> c : batch) {
-            try {
-                BaneTransformer.enterSelfTransform();
-                try {
-                    inst.retransformClasses(c);
-                } finally {
-                    BaneTransformer.exitSelfTransform();
-                }
-                ok++;
-            } catch (Throwable ignored2) {
-                AgentLog.count("silent:TBAgent");
-            }
-        }
-        return ok;
-    }
 
     /**
      * 按名字加载一个类（多 classloader 轮流试）。
