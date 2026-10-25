@@ -367,7 +367,9 @@ public final class FieldReconcile {
                 /* 允许：单个数据项的类型/实现可能拿不到值，跳过它继续看其它槽 */
             }
         }
-        return best;
+        // 【CR88f · M-1】只有"精确匹配"或"接近 0"才作为同步背离证据：
+        //   不再把第一个数字槽（可能是 airSupply 等）当 best，避免假阳性。
+        return best != null && best.floatValue() <= EPS ? best : null;
     }
 
     private static float asFloat(Object o) {

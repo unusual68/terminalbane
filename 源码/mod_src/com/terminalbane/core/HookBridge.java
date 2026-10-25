@@ -1843,13 +1843,35 @@ public final class HookBridge {
     // ==================================================================
     private static final java.util.concurrent.atomic.AtomicLong FW_BLOCKED =
             new java.util.concurrent.atomic.AtomicLong();
+    /** 【CR88f · A-5】两份 HookBridge 共享的全局计数（系统属性跨类加载器可见）。 */
+    private static final String FW_BLOCKED_PROP = "terminalbane.fw.blocked";
+    private static final Object FW_LOCK = new Object();
     /** 【CR88c】字段写闸日志节流（对手循环写时不能每写一次都刷日志/事件环）。 */
     private static final java.util.concurrent.atomic.AtomicLong FW_LAST_LOG =
             new java.util.concurrent.atomic.AtomicLong();
 
     /** 【CR88b】被字段写闸拒绝的反射写次数（供自证行）。 */
     public static long fwBlockedCount() {
-        return FW_BLOCKED.get();
+        long local = FW_BLOCKED.get();
+        try {
+            long shared = Long.parseLong(System.getProperty(FW_BLOCKED_PROP, "0"));
+            return Math.max(local, shared);
+        } catch (Throwable ignored) {
+            return local;
+        }
+    }
+
+    /** 【CR88f · A-5】跨副本计数：系统属性是同一 JVM 内两个 HookBridge 副本共享的。 */
+    private static void bumpBlocked() {
+        FW_BLOCKED.incrementAndGet();
+        try {
+            synchronized (FW_LOCK) {
+                long v = Long.parseLong(System.getProperty(FW_BLOCKED_PROP, "0"));
+                System.setProperty(FW_BLOCKED_PROP, Long.toString(v + 1L));
+            }
+        } catch (Throwable ignored) {
+            /* 允许：属性写入失败时至少本地计数还在 */
+        }
     }
 
     /** 是否是我方字段（写它 = 越权；第三方没有写我方开关的合法身份）。 */
@@ -1870,7 +1892,7 @@ public final class HookBridge {
         if (!fwOurs(f)) {
             return false;
         }
-        FW_BLOCKED.incrementAndGet();
+        bumpBlocked();
         long now = System.currentTimeMillis();
         long last = FW_LAST_LOG.get();
         if (now - last > 5000L && FW_LAST_LOG.compareAndSet(last, now)) {

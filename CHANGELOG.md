@@ -1,5 +1,42 @@
 # Changelog
 
+## CR88g — 2026-10-25（评审清零：agent A-5~A-9 / mod M-1~M-7）
+
+> 按 `docs/59` 的清单逐条收口。除 A-8（TBAgent 存量 2903 行）与 M-8（Forge 不暴露 `setCanceled` 调用者）
+> 两条客观边界外，其余已修或扩展。
+
+### 1. agent 侧
+
+- **A-5**：`HookBridge` 两份副本的 `FW_BLOCKED` 计数改为共享系统属性 `terminalbane.fw.blocked`；
+  `fwBlockedCount()` 取本地/共享最大值，不再各看各的。
+- **A-6**：`tools/shadow-sync-audit.py` 的 H1 增加 `BytecodeEditor` 的 `replace(...)`/`new String[]` 扫描；
+  桥规则从 65 条扩到 **104 条**，全部命中 public static。
+- **A-7**：`fieldReflectScope = drillScoped`（含字节 token），不再只依赖 `DrillTargets.isDrill(classSlash)`。
+- **A-9**：新增 `BytecodeEditor.resetFieldAudit()`，`TBAgent.premain` 新局清空读写台账。
+- **A-8**：TBAgent 仍 2903 行（>2000），存量边界；拆分需单独 CR，本轮不动。
+
+### 2. mod 侧
+
+- **M-1**：`FieldReconcile.syncValue` 无精确匹配时只在 `best <= EPS`（接近 0）才作为同步背离证据，
+  否则返回 null，避免 `airSupply` 等假阳性。
+- **M-2**：`HealthTakeover.beginPin` 超上限改为逐条 `Iterator.remove` 逐出，不再 `TABLE.clear()+PINNED.clear()`。
+- **M-3**：`FieldIsolation` 新增守护 `fieldReconcile/readTrap/eventCancelAudit/tagSentinel/capabilityAudit/identityAudit/entryProbe`；
+  仍非全量 300+ 键（避免误伤 UI/程序写）。
+- **M-4**：`DatapackTagSentinel` 增加 `TagsUpdatedEvent` 监听，`/reload` 后用
+  `ServerLifecycleHooks.getCurrentServer()` 重扫。
+- **M-5**：`CapabilityAudit` 增加 `LevelChunk` / `BlockEntity` 两类 `AttachCapabilitiesEvent`。
+- **M-6**：`IdentityAudit.readField` 名字找不到时按期望类型（`NonNullList`/`Map`）兜底扫描字段。
+- **M-7**：`EntryProbe` 增加 `HealthTakeover.read` / `SyncHealthPin.pinNow`，共 8 个关键入口（仍非全量）。
+- **M-8**：Forge 事件不暴露 `setCanceled` 调用者，`EventCancelAudit` 只能记事件类/频率，客观边界。
+
+### 3. 验证与装机
+
+- `selfcheck.sh`：**全阶段通过（RC=0）**；mod 冒烟 147/147、mixin 60 个/119 注入点失败 0；
+  影子同步审计 **104 条桥规则全部命中**。
+- 装机：`bash tools/install.sh preCR88g` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `9ad9e2e562ad915b7fa94a5925058123`（788,705 B）；mod `bbced926309d3588d76bc06e2089cb1f`（2,898,672 B）。
+- 回滚点：`preCR88g-20261025-100541`（agent + mod 各一份；agent 备份 md5 `a77a26317c4ffd85c67f7c0c65e8fc3b`）。
+
 ## CR88f — 2026-10-25（B6 入口探针 + 模组/agent 评审修复）
 
 > 下一批原计划是 B6/B7/A8。实际只落 **B6 的 Java 层等价物**（不插字节码，避开 StackMap 风险），

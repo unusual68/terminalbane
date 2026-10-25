@@ -163,6 +163,12 @@ public final class BytecodeEditor {
             java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int FIELD_AUDIT_MAX = 64;
 
+    /** 【CR88f · A-9】换局/重载时清空读写台账（否则长局里新对手的首次读写不再记）。 */
+    public static void resetFieldAudit() {
+        FIELD_READ_AUDIT.clear();
+        FIELD_WRITE_AUDIT.clear();
+    }
+
     /** 【CR88b/CR88c】自证行片段：读=默认值 / 真读=破永爱读重定向 / 写丢=直写丢弃 / 写桥=反射写改指。 */
     public static String fieldGuardSummary() {
         return "字段闸=读" + FIELD_READ_REDIRECTED.get()
@@ -823,7 +829,8 @@ public final class BytecodeEditor {
                 && classSlash != null && !classSlash.startsWith("com/terminalbane/");
         // 反射写闸只对**点名对手**生效（避免把全世界的 Field.set 都包一层桥）；
         // 直写丢弃则按"是否写我方配置字段"结构判定，不受点名限制。
-        final boolean fieldReflectScope = cfg != null && DrillTargets.isDrill(classSlash);
+        // 【CR88f · A-7】用 drillScoped（含字节 token）而不是只看类名：对手把 helper 移出点名范围时仍能命中。
+        final boolean fieldReflectScope = drillScoped;
         // 【第32轮修105】预筛字段规则（没有字段规则就不扫字段指令，零开销）
         java.util.List<CallFix> fieldList = null;
         try {

@@ -3,6 +3,8 @@ package com.terminalbane.core;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraftforge.server.ServerLifecycleHooks;
+import net.minecraftforge.event.TagsUpdatedEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -44,6 +46,23 @@ public final class DatapackTagSentinel {
             scan(event.getServer());
         } catch (Throwable t) {
             SilentWatch.note("DatapackTagSentinel.onServerStarted", t);
+        }
+    }
+
+    /** 【CR88f · M-4】数据包重载（/reload）也会触发 TagsUpdatedEvent ⇒ 重扫，别只在开局扫一次。 */
+    @SubscribeEvent
+    public static void onTagsUpdated(TagsUpdatedEvent event) {
+        try {
+            if (!BaneConfig.tagSentinel || event == null) {
+                return;
+            }
+            // TagsUpdatedEvent 不带 server；用当前服务端（客户端侧为 null，自然跳过）。
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (server != null) {
+                scan(server);
+            }
+        } catch (Throwable t) {
+            SilentWatch.note("DatapackTagSentinel.onTagsUpdated", t);
         }
     }
 

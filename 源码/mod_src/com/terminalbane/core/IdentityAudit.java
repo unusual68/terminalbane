@@ -1,5 +1,6 @@
 package com.terminalbane.core;
 
+import net.minecraft.core.NonNullList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -55,9 +56,9 @@ public final class IdentityAudit {
                 }
                 try {
                     Inventory inv = p.getInventory();
-                    check("inv:" + id, readField(inv, "items", "f_35974_"));
+                    check("inv:" + id, readField(inv, NonNullList.class, "items", "f_35974_"));
                     Object data = p.getEntityData();
-                    check("sync:" + id, readField(data, "itemsById", "f_135345_"));
+                    check("sync:" + id, readField(data, Map.class, "itemsById", "f_135345_"));
                 } catch (Throwable t) {
                     SilentWatch.note("IdentityAudit.player", t);
                 }
@@ -93,21 +94,38 @@ public final class IdentityAudit {
     }
 
     /** 按 Mojmap / SRG 两个字段名读；拿不到返回 null（只读，不初始化）。 */
-    private static Object readField(Object target, String... names) {
-        if (target == null || names == null) {
+    private static Object readField(Object target, Class<?> expected, String... names) {
+        if (target == null) {
             return null;
         }
-        for (String n : names) {
-            try {
-                Field f = target.getClass().getDeclaredField(n);
+        if (names != null) {
+            for (String n : names) {
+                try {
+                    Field f = target.getClass().getDeclaredField(n);
+                    f.setAccessible(true);
+                    return f.get(target);
+                } catch (NoSuchFieldException ignored) {
+                    // 试下一个名字
+                } catch (Throwable t) {
+                    SilentWatch.note("IdentityAudit.readField", t);
+                    return null;
+                }
+            }
+        }
+        // 【CR88f · M-6】映射名变了也不要静默失效：按期望类型兜底找第一个可读字段。
+        try {
+            for (Field f : target.getClass().getDeclaredFields()) {
+                if (expected != null && !expected.isAssignableFrom(f.getType())) {
+                    continue;
+                }
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
                 f.setAccessible(true);
                 return f.get(target);
-            } catch (NoSuchFieldException ignored) {
-                // 试下一个名字
-            } catch (Throwable t) {
-                SilentWatch.note("IdentityAudit.readField", t);
-                return null;
             }
+        } catch (Throwable t) {
+            SilentWatch.note("IdentityAudit.readFieldFallback", t);
         }
         return null;
     }

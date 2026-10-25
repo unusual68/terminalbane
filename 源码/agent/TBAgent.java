@@ -492,6 +492,11 @@ public final class TBAgent {
 
     public static void premain(String args, Instrumentation inst) {
         try {
+            BytecodeEditor.resetFieldAudit(); // 【CR88f · A-9】新局清空读写台账
+        } catch (Throwable ignored) {
+            AgentLog.count("silent:TBAgent");
+        }
+        try {
             BootLedger.noteBoot(); // 【修462】重启哨兵：**进场极早**处打点（尾段哨兵的时间基准）
         } catch (Throwable ignored) {
             AgentLog.count("silent:TBAgent");

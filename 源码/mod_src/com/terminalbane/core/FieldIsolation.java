@@ -39,6 +39,14 @@ public final class FieldIsolation {
             "com.terminalbane.core.BaneConfig#nativeDeny",
             "com.terminalbane.core.BaneConfig#storeSentinel",
             "com.terminalbane.core.BaneConfig#refSweep",
+            // 【CR88f · M-3】CR88a~CR88f 新增的观测/防御开关也纳入关键字段守护
+            "com.terminalbane.core.BaneConfig#fieldReconcile",
+            "com.terminalbane.core.BaneConfig#readTrap",
+            "com.terminalbane.core.BaneConfig#eventCancelAudit",
+            "com.terminalbane.core.BaneConfig#tagSentinel",
+            "com.terminalbane.core.BaneConfig#capabilityAudit",
+            "com.terminalbane.core.BaneConfig#identityAudit",
+            "com.terminalbane.core.BaneConfig#entryProbe",
     };
 
     private static final Map<String, Boolean> SNAPSHOT = new ConcurrentHashMap<>();

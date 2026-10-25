@@ -166,6 +166,7 @@ public final class SyncHealthPin {
 
     /** 钉一次：写实体血量 + 写同步数据项（双保险）。 */
     private static void pinNow(LivingEntity e, float value) {
+        EntryProbe.enter("SyncHealthPin.pinNow");
         try {
             // 【车45CY · 修573】先把已被写歪的同步槽（Float 落进 INT 槽等）按声明类型复位
             SyncSlots.repairPolluted(e);

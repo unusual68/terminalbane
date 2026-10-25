@@ -177,7 +177,18 @@ def main():
             for m in re.finditer(r'com/terminalbane/core/' + cls + r'\|([A-Za-z0-9_$]+)(?:\|([^"|]*))?', t):
                 rule_refs.add((cls, m.group(1), (m.group(2) or '').strip()))
 
-    print('【H1】agent 规则里的桥调用点：%d 条（去重）' % len(rule_refs))
+    # 【CR88f · A-6】BytecodeEditor 里的桥字符串也要审计：新加的 fwFieldSet*/fwRealGet/Set
+    # 不在 AgentConfig 的 `|` 规则里；不扫这里，mod jar 缺方法时构建期不会红。
+    try:
+        be = open(os.path.join(AGENT, 'BytecodeEditor.java'), encoding='utf-8', errors='replace').read()
+        for m in re.finditer(r'replace\(b,\s*i,\s*"([A-Za-z0-9_$]+)"\s*,\s*"([^"]+)"', be):
+            rule_refs.add(('HookBridge', m.group(1), m.group(2).strip()))
+        for m in re.finditer(r'new String\[\]\{"([A-Za-z0-9_$]+)"\s*,\s*"([^"]+)"\}', be):
+            rule_refs.add(('HookBridge', m.group(1), m.group(2).strip()))
+    except OSError:
+        pass
+
+    print('【H1】agent 规则里的桥调用点：%d 条（去重，含 BytecodeEditor 字符串）' % len(rule_refs))
     by_cls = {}
     for cls, name, desc in sorted(rule_refs):
         by_cls.setdefault(cls, []).append((name, desc))

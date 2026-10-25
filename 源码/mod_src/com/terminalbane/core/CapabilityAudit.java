@@ -3,6 +3,8 @@ package com.terminalbane.core;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -37,6 +39,16 @@ public final class CapabilityAudit {
 
     @SubscribeEvent
     public static void onAttachItem(AttachCapabilitiesEvent<ItemStack> event) {
+        audit(event, event == null ? null : event.getObject());
+    }
+
+    @SubscribeEvent
+    public static void onAttachChunk(AttachCapabilitiesEvent<LevelChunk> event) {
+        audit(event, event == null ? null : event.getObject());
+    }
+
+    @SubscribeEvent
+    public static void onAttachBlockEntity(AttachCapabilitiesEvent<BlockEntity> event) {
         audit(event, event == null ? null : event.getObject());
     }
 

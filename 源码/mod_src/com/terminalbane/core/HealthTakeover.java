@@ -70,9 +70,15 @@ public final class HealthTakeover {
             if (e == null || e.level() == null || e.level().isClientSide()) {
                 return;
             }
-            if (TABLE.size() > MAX) {
-                TABLE.clear();
-                PINNED.clear();
+            // 【CR88f · M-2】超过上限只逐出最老/任意若干条，不再整表清空（旧版会把仍在世目标全部解除 pin）。
+            while (TABLE.size() > MAX) {
+                java.util.Iterator<UUID> it = TABLE.keySet().iterator();
+                if (!it.hasNext()) {
+                    break;
+                }
+                UUID old = it.next();
+                it.remove();
+                PINNED.remove(old);
             }
             UUID id = e.getUUID();
             if (id == null) {
@@ -154,6 +160,7 @@ public final class HealthTakeover {
 
     /** 读接管：返回 null = 不接管（fail-open，调用方走原逻辑）。 */
     public static Float read(LivingEntity e) {
+        EntryProbe.enter("HealthTakeover.read");
         try {
             if (!active(e)) {
                 return null;
