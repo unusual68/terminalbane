@@ -1,5 +1,41 @@
 # Changelog
 
+## CR88e — 2026-10-25（A5 参数化 + A3/A4 拦截点探针）
+
+> 继续按“只读观测 → 对手打法 → 语义等价”的顺序：A5 扩到吸收语义，A3/A4 先在 A1/A2 的拦截点记账；
+> E9 的 VarHandle 创建面已有 `HookBridge165` 守卫，写面暂不接管（VarHandle 不暴露字段身份）。
+
+### 1. A5 读陷阱参数化
+
+- `HealthFieldProbe` 抽出 `probeSourceFor(getter, fieldFilter, probeSync)`：
+  - `probeSource(e)` 仍走 `getHealth`（health 语义，探同步槽）；
+  - 新增 `probeAbsorptionSource(e)`：走 `getAbsorptionAmount`，只探名字含 `absorption` 的字段，不探同步槽。
+- `FieldReconcile.reconcileAbsorption` 在吸收背离时触发一次 `probeAbsorptionSource`（`ABSORPTION_PROBED` 每目标一次），
+  命中报 `[CR88e 读陷阱·吸收真值源]`，未命中报 `吸收未定位`。
+- 仍保持 CR88c 的纪律：每目标一次、回填读回核对、失败计 `TRAP_RESTORE_FAIL`。
+
+### 2. A3/A4 拦截点探针
+
+- `BytecodeEditor` 在 A1/A2 的拦截点加有界台账：
+  - 第三方读我方配置字段被改默认值 → `fieldRead` 台账（每“类#字段”首见，最多 64 条）；
+  - 第三方直写我方配置字段被丢弃 → `fieldWrite` 台账（同上）。
+- `HookBridge.fwRealGet/fwRealSet` 前 20 次真实读写留痕（字段 + 调用者）。
+- 诚实边界：这是**拦截点**的读写探针，不是全量 `GETFIELD/PUTFIELD` 插桩，也没有 `StackWalker` 全栈归因；
+  真正的“谁写”仍受 A2 的调用点覆盖范围限制。
+
+### 3. E9 说明
+
+- `HookBridge165` 已拦 `findVarHandle/findStaticVarHandle/unreflectVarHandle`（目标为我方/危险类/字段 ⇒ 返回 null）。
+- **写面** `VarHandle.set*` 调用点仍未接管：VarHandle 不暴露字段身份，无法选择性判断“这个句柄指向哪个字段”；
+  若强行全拦会误伤对手自己的原子状态。该面保留为明确边界，不假装已解决。
+
+### 4. 验证与装机
+
+- `selfcheck.sh`：**全阶段通过（RC=0）**；mod 冒烟 147/147、mixin 60 个/119 注入点失败 0。
+- 装机：`bash tools/install.sh preCR88e` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `f58e47d215f67870b7baca5a56b081ab`（788,237 B）；mod `6be5579e815c5265e809ca97ebb42ba8`（2,893,672 B）。
+- 回滚点：`preCR88e-20261025-083011`（agent + mod 各一份；agent 备份 md5 `50e36e5ddf2934abe522c3d6f3aa1526`）。
+
 ## CR88d — 2026-10-25（纯观测四条：K5/K6/K7 + A10）
 
 > 按上一轮建议先做**只读观测**：不改战斗链、不改字节码，只把“对手在哪一层动手”变成日志证据。

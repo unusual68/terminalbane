@@ -156,6 +156,12 @@ public final class BytecodeEditor {
     /** 【CR88c · A1】永爱 FieldHandler.getField/setField 被改指真实读写的次数。 */
     private static final java.util.concurrent.atomic.AtomicLong FIELD_HANDLER_BRIDGED =
             new java.util.concurrent.atomic.AtomicLong();
+    /** 【CR88e · A3/A4】读写探针：首次见到的“谁读/谁写我方开关”留一条台账（有界）。 */
+    private static final java.util.Set<String> FIELD_READ_AUDIT =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<String> FIELD_WRITE_AUDIT =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final int FIELD_AUDIT_MAX = 64;
 
     /** 【CR88b/CR88c】自证行片段：读=默认值 / 真读=破永爱读重定向 / 写丢=直写丢弃 / 写桥=反射写改指。 */
     public static String fieldGuardSummary() {
@@ -1126,8 +1132,12 @@ public final class BytecodeEditor {
                             }
                             changed = true;
                             FIELD_WRITE_DROPPED.incrementAndGet();
-                            logPatch("字段写重定向（丢弃）：" + fowner.replace('/', '.') + "#" + fname
-                                    + " ← " + classSlash.replace('/', '.'));
+                            String auditKey = fowner.replace('/', '.') + "#" + fname
+                                    + " ← " + classSlash.replace('/', '.');
+                            if (FIELD_WRITE_AUDIT.size() < FIELD_AUDIT_MAX && FIELD_WRITE_AUDIT.add(auditKey)) {
+                                ActionLedger.record("fieldWrite", "第三方直写我方开关（已丢弃）：" + auditKey);
+                            }
+                            logPatch("字段写重定向（丢弃）：" + auditKey);
                         }
                     }
                 } catch (Throwable ignored) {
@@ -1158,8 +1168,12 @@ public final class BytecodeEditor {
                             }
                             changed = true;
                             FIELD_READ_REDIRECTED.incrementAndGet();
-                            logPatch("字段读重定向（默认值）：" + fowner.replace('/', '.') + "#" + fname
-                                    + " ← " + classSlash.replace('/', '.'));
+                            String auditKey = fowner.replace('/', '.') + "#" + fname
+                                    + " ← " + classSlash.replace('/', '.');
+                            if (FIELD_READ_AUDIT.size() < FIELD_AUDIT_MAX && FIELD_READ_AUDIT.add(auditKey)) {
+                                ActionLedger.record("fieldRead", "第三方读我方开关（已改默认值）：" + auditKey);
+                            }
+                            logPatch("字段读重定向（默认值）：" + auditKey);
                         }
                     }
                 } catch (Throwable ignored) {

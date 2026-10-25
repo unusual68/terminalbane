@@ -105,29 +105,46 @@ public final class HealthFieldProbe {
         }
     }
 
+    /** 【CR88e · A5】健康语义的读陷阱（兼容旧调用）。 */
+    public static List<String> probeSource(LivingEntity e) {
+        if (e == null) {
+            return new ArrayList<String>();
+        }
+        return probeSourceFor(e, e::getHealth, name -> true, true);
+    }
+
+    /** 【CR88e · A5】吸收语义的读陷阱：只探名字含 absorption 的字段，不探同步槽。 */
+    public static List<String> probeAbsorptionSource(LivingEntity e) {
+        if (e == null) {
+            return new ArrayList<String>();
+        }
+        return probeSourceFor(e, e::getAbsorptionAmount,
+                name -> name != null && name.toLowerCase(java.util.Locale.ROOT).contains("absorption"), false);
+    }
+
+    /** 可抛的 float getter（让 health / absorption 共用同一套试探逻辑）。 */
+    private interface FloatGetter {
+        float get() throws Throwable;
+    }
+
     /**
-     * 【CR88b · 底层手段 A5】**读陷阱定位**：用"写试探值 → 读 getter 看是否跟随 → 立即回填"
-     * 找出 {@code getHealth()} 真正读取的字段/同步槽。
+     * 【CR88e · A5 参数化】通用读陷阱：写 {@code cur±1} → 读 getter 是否跟随 → 立即回填。
      *
-     * <p>这是 H13（SetFieldAccessWatch / ModificationWatch）在**不改字节码**前提下的语义等价物：
-     * 没有字段访问事件，就用"试探值是否被 getter 看见"来反推真值源。与 A6 多路对账配合：
-     * A6 先发现"API 与所有字段都不一致"（字段背离），A5 再定位"那它到底读的是哪个字段"。
-     *
-     * <p><b>副作用边界（诚实版）</b>：每个字段/数据项写入后**尝试回填原值**（命中与否都回填），
+     * <p>副作用边界（诚实版）：每个字段/数据项写入后**尝试回填原值**（命中与否都回填），
      * 回填结果会读回核对，失败计入 {@link #TRAP_RESTORE_FAIL} 并留 SilentWatch；
      * 只探非 final 的数字字段，跳过时间/状态/坐标类字段；单次最多 {@value #TRAP_FIELD_BUDGET} 个字段。
-     * 这是**观测**手段，不是“零写入”：它确实会短暂写试探值，调用方必须把它当写操作对待。
-     *
-     * @return 真值源名称（类简名.字段 或 sync:槽），最多 4 个；空 = 没定位到
+     * 这是**观测写**，不是零写入。
      */
-    public static List<String> probeSource(LivingEntity e) {
+    private static List<String> probeSourceFor(LivingEntity e, FloatGetter getter,
+                                               java.util.function.Predicate<String> fieldFilter,
+                                               boolean probeSync) {
         List<String> hits = new ArrayList<>();
-        if (e == null || BaneCore.isRealPlayer(e)) {
+        if (e == null || getter == null || BaneCore.isRealPlayer(e)) {
             return hits;
         }
         float api;
         try {
-            api = e.getHealth();
+            api = getter.get();
         } catch (Throwable t) {
             return hits;
         }
@@ -145,7 +162,8 @@ public final class HealthFieldProbe {
                         break;
                     }
                     if (!numeric(f.getType()) || skipTrapName(f.getName())
-                            || Modifier.isFinal(f.getModifiers())) {
+                            || Modifier.isFinal(f.getModifiers())
+                            || (fieldFilter != null && !fieldFilter.test(f.getName()))) {
                         continue;
                     }
                     budget--;
@@ -166,7 +184,7 @@ public final class HealthFieldProbe {
                     }
                     boolean matched = false;
                     try {
-                        matched = Math.abs(e.getHealth() - probe) < 0.001F;
+                        matched = Math.abs(getter.get() - probe) < 0.001F;
                     } catch (Throwable ignored) {
                         /* 允许：读失败按"未跟随"处理，仍会尝试回填原值 */
                     }
@@ -193,38 +211,40 @@ public final class HealthFieldProbe {
         } catch (Throwable t) {
             SilentWatch.count("HealthFieldProbe#probeFields", t);
         }
-        // ---- 同步层：同一套试探，写后按原类型回填并核对 ----
-        try {
-            Map<?, ?> items = dataItems(e);
-            if (items != null) {
-                for (java.util.Map.Entry<?, ?> en : items.entrySet()) {
-                    Object slot = en.getKey();
-                    Object item = en.getValue();
-                    Object v = dataItemValue(item);
-                    if (!(v instanceof Number)) {
-                        continue;
-                    }
-                    if (!SyncSlots.setNumeric(item, probe)) {
-                        continue;
-                    }
-                    boolean matched = false;
-                    try {
-                        matched = Math.abs(e.getHealth() - probe) < 0.001F;
-                    } catch (Throwable ignored) {
-                        /* 允许：读失败按"未跟随"处理，仍会尝试回填原值 */
-                    }
-                    if (!SyncSlots.setExact(item, v)) {
-                        TRAP_RESTORE_FAIL.incrementAndGet();
-                        SilentWatch.count("HealthFieldProbe#restoreSync",
-                                new IllegalStateException("同步槽回填失败：" + slot));
-                    }
-                    if (matched) {
-                        addHit(hits, "sync:" + slot);
+        // ---- 同步层：同一套试探，写后按原类型回填并核对（吸收语义不探同步槽）----
+        if (probeSync) {
+            try {
+                Map<?, ?> items = dataItems(e);
+                if (items != null) {
+                    for (java.util.Map.Entry<?, ?> en : items.entrySet()) {
+                        Object slot = en.getKey();
+                        Object item = en.getValue();
+                        Object v = dataItemValue(item);
+                        if (!(v instanceof Number)) {
+                            continue;
+                        }
+                        if (!SyncSlots.setNumeric(item, probe)) {
+                            continue;
+                        }
+                        boolean matched = false;
+                        try {
+                            matched = Math.abs(getter.get() - probe) < 0.001F;
+                        } catch (Throwable ignored) {
+                            /* 允许：读失败按"未跟随"处理，仍会尝试回填原值 */
+                        }
+                        if (!SyncSlots.setExact(item, v)) {
+                            TRAP_RESTORE_FAIL.incrementAndGet();
+                            SilentWatch.count("HealthFieldProbe#restoreSync",
+                                    new IllegalStateException("同步槽回填失败：" + slot));
+                        }
+                        if (matched) {
+                            addHit(hits, "sync:" + slot);
+                        }
                     }
                 }
+            } catch (Throwable t) {
+                SilentWatch.count("HealthFieldProbe#probeSync", t);
             }
-        } catch (Throwable t) {
-            SilentWatch.count("HealthFieldProbe#probeSync", t);
         }
         if (hits.isEmpty()) {
             TRAP_MISS.incrementAndGet();

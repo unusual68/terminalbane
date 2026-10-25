@@ -78,8 +78,10 @@ public final class FieldReconcile {
     private static final Map<UUID, Float> LAST_API = new ConcurrentHashMap<>();
     /** 已报过的"目标|种类"（同一目标同一种背离只报一次，防刷屏）。 */
     private static final java.util.Set<String> REPORTED = ConcurrentHashMap.newKeySet();
-    /** 【CR88c】已做过 A5 试探的目标（每目标只探一次；防止每秒重复写字段）。 */
+    /** 【CR88c】已做过 A5 健康试探的目标（每目标只探一次；防止每秒重复写字段）。 */
     private static final java.util.Set<UUID> PROBED = ConcurrentHashMap.newKeySet();
+    /** 【CR88e】已做过 A5 吸收试探的目标。 */
+    private static final java.util.Set<UUID> ABSORPTION_PROBED = ConcurrentHashMap.newKeySet();
 
     private static long tickCounter;
 
@@ -125,6 +127,7 @@ public final class FieldReconcile {
                     it.remove();
                     LAST_API.remove(en.getKey());
                     PROBED.remove(en.getKey());
+                    ABSORPTION_PROBED.remove(en.getKey());
                     forgetReport(en.getKey());
                     continue;
                 }
@@ -286,6 +289,21 @@ public final class FieldReconcile {
             ABSORPTION_DIVERGE.incrementAndGet();
             reportOnce(id, "吸收背离", "[CR88c 对账·吸收背离] " + e.getClass().getName()
                     + " #" + shortId(id) + " getAbsorption=" + api + " 但无 absorption 字段等于它");
+            // 【CR88e · A5 参数化】吸收背离时也做一次读陷阱（每目标一次）
+            if (BaneConfig.readTrap && ABSORPTION_PROBED.add(id)) {
+                try {
+                    List<String> src = HealthFieldProbe.probeAbsorptionSource(e);
+                    if (!src.isEmpty()) {
+                        reportOnce(id, "吸收读陷阱", "[CR88e 读陷阱·吸收真值源] " + e.getClass().getName()
+                                + " #" + shortId(id) + " getAbsorption=" + api + " ← " + String.join(",", src));
+                    } else {
+                        reportOnce(id, "吸收读陷阱未定位", "[CR88e 读陷阱·吸收未定位] " + e.getClass().getName()
+                                + " #" + shortId(id) + " getAbsorption=" + api + " 试探完 absorption 字段仍无跟随");
+                    }
+                } catch (Throwable t) {
+                    SilentWatch.count("FieldReconcile#absorptionTrap", t);
+                }
+            }
         }
     }
 
@@ -418,5 +436,6 @@ public final class FieldReconcile {
         LAST_API.clear();
         REPORTED.clear();
         PROBED.clear();
+        ABSORPTION_PROBED.clear();
     }
 }

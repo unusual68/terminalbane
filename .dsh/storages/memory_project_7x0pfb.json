@@ -249,6 +249,31 @@
         ],
         "createdAt": 1792915148980,
         "updatedAt": 1792915148980
+      },
+      "ee42fbfc-5bc1-4d86-8a3d-0d89b1385e71": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88e（2026-10-25）：A5 读陷阱参数化（HealthFieldProbe.probeSourceFor + probeAbsorptionSource，FieldReconcile 吸收背离时每目标一次试探）；A3/A4 拦截点探针（BytecodeEditor 在 A1/A2 拦截点写 fieldRead/fieldWrite 台账，HookBridge.fwRealGet/fwRealSet 前20次留痕）；E9 VarHandle 创建面已有 HookBridge165 守卫，写面 VarHandle.set* 仍未接管（VarHandle 不暴露字段身份，强行全拦会误伤）。selfcheck 全绿 RC=0；装机 agent f58e47d215f67870b7baca5a56b081ab（788,237B）/ mod 6be5579e815c5265e809ca97ebb42ba8（2,893,672B）；回滚点 preCR88e-20261025-083011。边界：A3/A4 不是全量 GETFIELD/PUTFIELD 插桩/StackWalker 归因；A5 自定义生命仍未做。",
+        "keywords": [
+          "dshamc",
+          "cr88e",
+          "a5",
+          "probeabsorptionsource",
+          "a3",
+          "a4",
+          "fieldread",
+          "fieldwrite",
+          "e9",
+          "varhandle",
+          "hookbridge165",
+          "selfcheck",
+          "装机",
+          "precr88e"
+        ],
+        "createdAt": 1792917118099,
+        "updatedAt": 1792917118099
       }
     }
   }

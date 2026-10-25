@@ -1690,7 +1690,10 @@ public final class HookBridge {
                 return null;
             }
             f.setAccessible(true);
-            FW_REAL_GET.incrementAndGet();
+            long n = FW_REAL_GET.incrementAndGet();
+            if (n <= 20L) {
+                log("真实读字段：" + obj.getClass().getName() + "#" + name + " ← " + caller());
+            }
             return f.get(obj);
         } catch (Throwable t) {
             log("真实读字段失败：" + name + " ← " + caller() + "：" + t.getClass().getSimpleName());
@@ -1712,7 +1715,10 @@ public final class HookBridge {
             }
             f.setAccessible(true);
             f.set(obj, value);
-            FW_REAL_SET.incrementAndGet();
+            long n = FW_REAL_SET.incrementAndGet();
+            if (n <= 20L) {
+                log("真实写字段：" + obj.getClass().getName() + "#" + name + " ← " + caller());
+            }
         } catch (Throwable t) {
             log("真实写字段失败：" + name + " ← " + caller() + "：" + t.getClass().getSimpleName());
         }
