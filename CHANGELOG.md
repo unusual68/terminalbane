@@ -1,5 +1,15 @@
 # Changelog
 
+## CR88h 实机验收 — 2026-10-25（21:00 局）
+
+> 用户开局；agent `499fb200621497f64d910decdd2d7d7f` / mod `9b361d0f259a961a408a73e574b3f1f0`，与装机一致。完整表格与证据见 [docs/61-实机验收-CR88h-20261025.md](docs/61-实机验收-CR88h-20261025.md)。
+
+- **可验收**：`[TEST]`=0；入口探针 22 条；`TCCL=PreSealVerify$1`=0；隔离副本跳过 16 个；`EntityPurge` 热点=0；`Mixin apply failed`=0；崩溃/致命=0；5 次「只改血·钉死」全部走原版 `deathTime` 被移除。
+- **阻断 ①**：CR88c A1 把 vanilla 类里我方 mixin 的 6 个开关读点改成 `false`（`packetGuard` / `hudRescue` / `dataWriteGuard` / `hmbAttackCompat` / `voidDescent` / `wardDeathGuard`）⇒ 数据包守护、玩家写血守卫、守尸保护被静默关闭。`actions.log` 里 6 条 `fieldRead|... ← net.minecraft.` 是直接证据。
+- **阻断 ②**：`Could not find parent` 仍 14 条；14 条栈全部为 `RenderSilence.java:179` → `LateSweep.sweep`。CR87d 的 `isAppLoaderThirdParty` 保护已在装机 jar，但只跳过被扫描类本身，挡不住游戏加载器类签名里的阴影 javassist。
+- **未触发（不能算通过）**：H1 `poolMute`、H2 LoopWeaver、H3 `Suppressor.escalate`、CR88a A6、CR88b A5、CR88c A2、CR88d K5/K6/K7/A10、CR88e A3/A4。
+- **未改代码**：本轮只取证与登记；建议先修 A1 与 CR87d，再开一局复验（`fieldRead` 不再命中 `net.minecraft`、`Could not find parent`=0）。
+
 ## CR88h — 2026-10-25（按审查建议修：H1~H5 + 一批 Medium）
 
 > 依据本轮「模组 + agent 全面审查」的结论，按建议顺序修。**未启动游戏**，运行期结论仍待实机。

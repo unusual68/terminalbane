@@ -18,7 +18,7 @@
         "max": 0
       },
       "status": "known-bad",
-      "note": "2026-10-24 17:30 局（agent c806f3ed）：TCCL 已不再指向副本（0 次），但 14 条 Could not find parent 仍在——根因转为 AppClassLoader 下 super-steve 阴影 javassist 的父子解析；CR87a 用库判据修，待下一局验收。"
+      "note": "2026-10-24 17:30 局（agent c806f3ed）：TCCL 已不再指向副本（0 次），但 14 条 Could not find parent 仍在。2026-10-25 21:00 局（agent 499fb200）：仍 14 条，栈全部指向 RenderSilence.java:179 → LateSweep.sweep（见 docs/61）。"
     },
     {
       "id": "CR85x",
@@ -28,7 +28,8 @@
       "expect": {
         "max": 0
       },
-      "status": "pending"
+      "status": "pending",
+      "note": "2026-10-25 21:00 局：21:01:26 出现 1 次『客户端已 11 秒没有 tick』（世界加载期，未找到第三方栈帧）；仍未达到 max 0，待区分启动卡顿与守卫误报。"
     },
     {
       "id": "CR85x2",
@@ -39,7 +40,7 @@
         "max": 0
       },
       "status": "pending",
-      "note": "只有 leftClickMode=HEALTH_* 且真的左键打过目标时才该为 0；用来防止'SwordSweep 又绕过 mode'复发。"
+      "note": "只有 leftClickMode=HEALTH_* 且真的左键打过目标时才该为 0；用来防止'SwordSweep 又绕过 mode'复发。2026-10-25 21:00 局：pin 模式 5 次击杀，[拆甲]=0，本局成立。"
     },
     {
       "id": "CR85e",
@@ -49,7 +50,8 @@
       "expect": {
         "max": 0
       },
-      "status": "pending"
+      "status": "pending",
+      "note": "2026-10-25 21:00 局：0 条。仍保持 pending（该正则也可能匹配正常桶计数，待多局确认）。"
     },
     {
       "id": "CR85z-TCCL",
@@ -60,7 +62,7 @@
         "max": 0
       },
       "status": "verified",
-      "note": "2026-10-24 17:30 局（agent c806f3ed）实测：TCCL=PreSealVerify$1 出现 0 次；[CR85z 隔离副本] 跳过 14–25 个副本类。"
+      "note": "2026-10-24 17:30 局（agent c806f3ed）实测 0 次；2026-10-25 21:00 局（agent 499fb200）仍 0 次，[CR85z 隔离副本] 本次挑类跳过 16 个副本类（14–25 区间内）。"
     },
     {
       "id": "CR87a-APP-LOADER",
@@ -71,7 +73,7 @@
         "max": 0
       },
       "status": "known-bad",
-      "note": "2026-10-24 19:03 局（agent 08cf72a1 / mod 3a1603ed）：仍 14 条；死循环拦截已不再碰 javassist（0 次），根因是 LateSweep 的 retransform 本身 ⇒ 修法改为 CR87c：AppClassLoader 下第三方 mod 类一律不 retransform。"
+      "note": "2026-10-24 19:03 局（agent 08cf72a1 / mod 3a1603ed）：仍 14 条；死循环拦截已不再碰 javassist（0 次）。2026-10-25 21:00 局（agent 499fb200）：仍 14 条，当前根因已转到 RenderSilence 反射首载（CR87d），见 docs/61。"
     },
     {
       "id": "CR87c-APP-RETRANSFORM",
@@ -82,7 +84,7 @@
         "max": 0
       },
       "status": "known-bad",
-      "note": "2026-10-24 20:41 局：`[CR87c AppLoader]` 0 次触发，14 条照旧 ⇒ 错误不在 retransformBatch，而在 RenderSilence 的 getDeclaredMethods 首载签名类型；改由 CR87d 处理。"
+      "note": "2026-10-24 20:41 局：`[CR87c AppLoader]` 0 次触发，14 条照旧 ⇒ 错误不在 retransformBatch，而在 RenderSilence 的 getDeclaredMethods 首载签名类型；改由 CR87d 处理。2026-10-25 21:00 局仍 14 条，14 条栈全部 RenderSilence.java:179。"
     },
     {
       "id": "CR87d-RENDER-REFLECT",
@@ -92,8 +94,30 @@
       "expect": {
         "max": 0
       },
-      "status": "pending",
-      "note": "2026-10-24 20:41 局实测 14 条；修法=RenderSilence.run 跳过 LoadedIndex.isAppLoaderThirdParty；下一局验收。"
+      "status": "known-bad",
+      "note": "2026-10-25 21:00 局（agent 499fb200）：仍 14 条，14 条栈全部 RenderSilence.java:179 → LateSweep.sweep。CR87d 的 isAppLoaderThirdParty 保护已在装机 jar（javap 可见），但只跳过 AppClassLoader 的**被扫描类**；扫到游戏加载器的 supersteve 类时，其方法签名里的阴影 javassist 仍由 AppClassLoader 首载 ⇒ Forge 事件 handler 重建失败。下一步：按签名/来源跳过 supersteve 渲染类，或在 getDeclaredMethods 前把 TCCL 设为游戏加载器。"
+    },
+    {
+      "id": "CR88h-H4",
+      "claim": "自检/单测不再把 [TEST] 行写进设备取证日志",
+      "evidence": "game.log",
+      "pattern": "\\[TEST\\]",
+      "expect": {
+        "max": 0
+      },
+      "status": "verified",
+      "note": "2026-10-25 21:00 局（agent 499fb200）：game.log / actions.log / agent 本局段 [TEST]=0；与 CR88h 自检的污染审计通过一致。"
+    },
+    {
+      "id": "CR88c-A1-SELFHARM",
+      "claim": "A1 字段读重定向只作用于第三方读点，不改写我方 mixin 在 vanilla 类里的读点（defaultOpcode('Z')=false 会静默关掉守卫）",
+      "evidence": "actions.log",
+      "pattern": "fieldRead\\|.*← net\\.minecraft\\.",
+      "expect": {
+        "max": 0
+      },
+      "status": "known-bad",
+      "note": "2026-10-25 21:00 局（agent 499fb200）：6 条命中，全部落在 ClientPacketListener / LivingEntity；字段与 PacketGuardMixin（packetGuard）、ClientDirectGateMixin（hudRescue）、LivingEntityHealthGateMixin（dataWriteGuard/hmbAttackCompat）、LivingWardMixin（voidDescent/wardDeathGuard）一一对应。A1 把布尔读改为 iconst_0=false ⇒ 我方数据包守护/写血守卫/守尸保护被静默关闭。修法见 docs/61 §2.4：patchCalls 里按方法名 `$terminalbane$` 跳过。"
     }
   ]
 }
