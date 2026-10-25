@@ -151,6 +151,15 @@ public final class AgentConfig {
      * 变成可判定的调用点，是"写我方开关"的根治。关法：properties {@code fieldWriteGuard=false}。
      */
     public boolean fieldWriteGuard = true;
+    /**
+     * 【CR88c · 底层手段 A1】**字段读重定向**（默认开）。
+     * <p>两件事：① 把永爱 {@code FieldHandler.getField(Object,String)Object} 的调用点改指
+     * {@code HookBridge.fwRealGet}（真实字段直读，破它的“字段读重定向”伪装）；
+     * ② 第三方类直接读我方配置字段（{@code GETSTATIC/GETFIELD AgentConfig/BaneConfig}）⇒
+     * 返回类型默认值（false/0/null），不让对手拿我方开关做决策。
+     * <p>关法：properties {@code fieldReadGuard=false}。
+     */
+    public boolean fieldReadGuard = true;
     /** 【修308】白名单追加（逗号分隔，斜杠或点号形式）——万一某个良性库被误判可自行加白。 */
     public String ownerWhitelistExtra = "";
 
@@ -1206,7 +1215,7 @@ public final class AgentConfig {
             "nativeGuard", "overwriteSeal", "injectRetrofit", "lifeSourceMethodCut", "busAudit",
             // 【审查 P1-6】默认 true 且会削弱防线的安全键，原来都不在名单里（GuardDog/回滚看不到它们）
             "interfereRules", "manualEditTrust", "bridgeGuards", "bridgePrecheck", "proposeOnly",
-            "fieldWriteGuard",
+            "fieldWriteGuard", "fieldReadGuard",
             "autoSealNeedsApproval", "preSealVerify", "behaviorSeal", "fingerprintSeal", "crashAutoExclude",
             "antiPurge", "lateSweep", "heldExempt", "tableSilence", "renderSilence", "patcherSilence",
             "noRetreatCritical", "autoPurge", "allReturnStructural", "vanillaHostSeal", "mixinSealNeedsAttribution",
@@ -1289,8 +1298,8 @@ public final class AgentConfig {
         return AgentConfigGuard.diffCritical(o, n);
     }
 
-    public static AgentConfig foreignGuardView() {
-        return AgentConfigViews.foreignGuardView();
+    public static AgentConfig foreignGuardView(AgentConfig self) {
+        return AgentConfigViews.foreignGuardView(self);
     }
 
     public AgentConfig threadOnlyView() {

@@ -46,7 +46,8 @@ public final class BanePages {
         // 【CR88a · A6】多路对账：只读观测（getter / 字段直读 / 同步层三路比数），用来判断"血到底被谁接管了"
         host.add(new BooleanOption("多路对账（只读观测）",
                 "对登记过的目标，同时用 getHealth / 反射直读字段 / 同步层三条路径读血量：不一致就记一条【对账】；"
-                        + "顺便零成本定位「getter 读的是哪个字段」。只读，不写任何值，不改字节码",
+                        + "顺便零成本定位「getter 读的是哪个字段」。对账本身只读；若开【读陷阱定位】，"
+                        + "会在字段背离后短暂写试探值并回填（每目标只探一次），不是零写入",
                 () -> BaneConfig.fieldReconcile, v -> BaneConfig.fieldReconcile = v));
         // 【CR88b · A5】读陷阱：A6 发现字段背离时，用试探值定位 getter 真正读取的字段（写后必回填）
         host.add(new BooleanOption("读陷阱定位（试探值）",

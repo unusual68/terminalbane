@@ -150,16 +150,56 @@ public final class BytecodeEditor {
     /** 改指 HookBridge 反射写闸的 Field.set* 调用点数。 */
     private static final java.util.concurrent.atomic.AtomicLong FIELD_REFLECT_GUARDED =
             new java.util.concurrent.atomic.AtomicLong();
+    /** 【CR88c · A1】第三方读我方配置字段被改成默认值的次数。 */
+    private static final java.util.concurrent.atomic.AtomicLong FIELD_READ_REDIRECTED =
+            new java.util.concurrent.atomic.AtomicLong();
+    /** 【CR88c · A1】永爱 FieldHandler.getField/setField 被改指真实读写的次数。 */
+    private static final java.util.concurrent.atomic.AtomicLong FIELD_HANDLER_BRIDGED =
+            new java.util.concurrent.atomic.AtomicLong();
 
-    /** 【CR88b】自证行片段：丢=直写丢弃数 / 桥=反射写改指数。 */
+    /** 【CR88b/CR88c】自证行片段：读=默认值 / 真读=破永爱读重定向 / 写丢=直写丢弃 / 写桥=反射写改指。 */
+    public static String fieldGuardSummary() {
+        return "字段闸=读" + FIELD_READ_REDIRECTED.get()
+                + "/真读" + FIELD_HANDLER_BRIDGED.get()
+                + "/写丢" + FIELD_WRITE_DROPPED.get()
+                + "/写桥" + FIELD_REFLECT_GUARDED.get();
+    }
+
+    /** 兼容旧调用名（CR88b 的 TBAgent 行曾用 fieldWriteSummary）。 */
     public static String fieldWriteSummary() {
-        return "字段写闸=丢" + FIELD_WRITE_DROPPED.get() + "/桥" + FIELD_REFLECT_GUARDED.get();
+        return fieldGuardSummary();
     }
 
     /** 我方配置类（这些类的静态布尔/数值字段就是"开关本体"）。 */
     private static boolean isProtectedConfigOwner(String owner) {
         return "com/terminalbane/agent/AgentConfig".equals(owner)
                 || "com/terminalbane/core/BaneConfig".equals(owner);
+    }
+
+    /** 【CR88c · A1】永爱那套 FieldHandler（`core/hook/FieldHandler`）的 owner 判据。 */
+    private static boolean isYongaiFieldHandler(String owner) {
+        return owner != null && owner.endsWith("/FieldHandler")
+                && (owner.contains("wzz") || owner.contains("forever_love_sword"));
+    }
+
+    /** 【CR88c · A1】按字段描述符给"默认值"指令（1 字节）。 */
+    private static byte defaultOpcode(String desc) {
+        if (desc == null) {
+            return (byte) 0x01; // aconst_null
+        }
+        if ("Z".equals(desc) || "B".equals(desc) || "C".equals(desc) || "S".equals(desc) || "I".equals(desc)) {
+            return (byte) 0x03; // iconst_0
+        }
+        if ("J".equals(desc)) {
+            return (byte) 0x09; // lconst_0
+        }
+        if ("F".equals(desc)) {
+            return (byte) 0x0B; // fconst_0
+        }
+        if ("D".equals(desc)) {
+            return (byte) 0x0E; // dconst_0
+        }
+        return (byte) 0x01; // aconst_null
     }
 
     /** 字段描述符是否占两个栈槽（long/double）。 */
@@ -514,7 +554,7 @@ public final class BytecodeEditor {
 
         // 1) 调用点替换（构造器也处理：System.exit 可能写在那里）
         if (cfg.exitGuard || cfg.threadBlock || cfg.threadMark || cfg.techMaster
-                || cfg.fieldWriteGuard || !callFixes.isEmpty()) { // 修5：allowHooks=false 时也扫描（登记跳过数）
+                || cfg.fieldWriteGuard || cfg.fieldReadGuard || !callFixes.isEmpty()) { // 修5：allowHooks=false 时也扫描（登记跳过数）
             for (Attr a : m.attrs) {
                 if ("Code".equals(attrName(a))) {
                     patchCalls(m, a, name, desc);
@@ -771,6 +811,9 @@ public final class BytecodeEditor {
         // 【CR88b · A2】字段写闸：只对第三方类生效（我方类一个字节都不碰）。
         final boolean fieldWriteOn = cfg != null && cfg.fieldWriteGuard
                 && classSlash != null && !classSlash.startsWith("com/terminalbane/");
+        // 【CR88c · A1】字段读闸：同样只对第三方类生效。
+        final boolean fieldReadOn = cfg != null && cfg.fieldReadGuard
+                && classSlash != null && !classSlash.startsWith("com/terminalbane/");
         // 反射写闸只对**点名对手**生效（避免把全世界的 Field.set 都包一层桥）；
         // 直写丢弃则按"是否写我方配置字段"结构判定，不受点名限制。
         final boolean fieldReflectScope = cfg != null && DrillTargets.isDrill(classSlash);
@@ -834,6 +877,31 @@ public final class BytecodeEditor {
                         CallFix hitFix = matchFix(owner, mname, mdesc);
                         if (hitFix != null) {
                             changed = applyFix(b, i, op, hitFix, owner, mname, mdesc) || changed;
+                        } else if (cfg.fieldReadGuard && allowHooks && op == 0xB8
+                                && isYongaiFieldHandler(owner)
+                                && "getField".equals(mname)
+                                && "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;".equals(mdesc)) {
+                            // 【CR88c · A1】破永爱的字段读重定向：FieldHandler.getField → 真实字段直读。
+                            // 它的 handler 会返回 ProtectedNonNullList/空值等伪装；我们直接读真字段。
+                            changed = replace(b, i, "fwRealGet",
+                                    "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;",
+                                    "永爱 FieldHandler.getField → HookBridge.fwRealGet", op) || changed;
+                            if (changed) {
+                                FIELD_HANDLER_BRIDGED.incrementAndGet();
+                            }
+                        } else if (cfg.fieldReadGuard && allowHooks && op == 0xB8
+                                && isYongaiFieldHandler(owner)
+                                && "setField".equals(mname)
+                                && "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V".equals(mdesc)) {
+                            // 【CR88c · A2 补强】它的 setField 也走同一套字段缓存；改指写闸：
+                            // 写我方字段拒绝、其它字段原样转调。
+                            boolean realSet = replace(b, i, "fwRealSet",
+                                    "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V",
+                                    "永爱 FieldHandler.setField → HookBridge.fwRealSet", op);
+                            if (realSet) {
+                                FIELD_HANDLER_BRIDGED.incrementAndGet();
+                            }
+                            changed = realSet || changed;
                         } else if (fieldWriteOn && allowHooks && op == 0xB6
                                 && "java/lang/reflect/Field".equals(owner)
                                 && fieldReflectScope && fieldSetterBridge(mname, mdesc) != null) {
@@ -841,11 +909,12 @@ public final class BytecodeEditor {
                             //（receiver 顺位变首参，栈等价；桥内只拦"写我方 com.terminalbane.* 字段"，
                             //  其它字段原样转调 Field.setX，不影响对手自己的反射逻辑）
                             String[] br = fieldSetterBridge(mname, mdesc);
-                            changed = replace(b, i, br[0], br[1],
-                                    "Field." + mname + " → HookBridge." + br[0], op) || changed;
-                            if (changed) {
+                            boolean bridged = replace(b, i, br[0], br[1],
+                                    "Field." + mname + " → HookBridge." + br[0], op);
+                            if (bridged) {
                                 FIELD_REFLECT_GUARDED.incrementAndGet();
                             }
+                            changed = bridged || changed;
                         } else if (cfg.vanillaThirdPartyNeuter && classSlash.startsWith("net/minecraft/")
                                 && TBAgent.gameReadyConfirmed()
                                 && owner.indexOf('[') < 0 && owner.indexOf(';') < 0 && owner.indexOf('.') < 0
@@ -1058,6 +1127,38 @@ public final class BytecodeEditor {
                             changed = true;
                             FIELD_WRITE_DROPPED.incrementAndGet();
                             logPatch("字段写重定向（丢弃）：" + fowner.replace('/', '.') + "#" + fname
+                                    + " ← " + classSlash.replace('/', '.'));
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    AgentLog.count("silent:BytecodeEditor");
+                }
+            }
+            // 【CR88c · 底层手段 A1】字段读重定向：第三方类直接读我方配置字段（GETSTATIC/GETFIELD）
+            // ⇒ 返回类型默认值（false/0/null），不让对手拿我方开关做决策。
+            // 栈等价：GETSTATIC 原本压 1/2 槽，默认值指令压同样槽；GETFIELD 原本弹 obj 再压值，POP 后同。
+            if (fieldReadOn && (op == 0xB2 || op == 0xB4)) {
+                try {
+                    int fidx = u2(b, i + 1);
+                    int[] fref = cpMeta.get(fidx);
+                    if (fref != null && fref[0] == 9) { // 9 = Fieldref
+                        String fowner = className(fref[1]);
+                        String fname = utf8(nameAndTypeName(fref[2]));
+                        String fdesc = utf8(nameAndTypeDesc(fref[2]));
+                        if (isProtectedConfigOwner(fowner) && fname != null) {
+                            byte def = defaultOpcode(fdesc);
+                            if (op == 0xB2) {            // GETSTATIC: [] → [value]
+                                b[i] = def;
+                                b[i + 1] = (byte) 0x00;  // nop
+                                b[i + 2] = (byte) 0x00;  // nop
+                            } else {                      // GETFIELD: [obj] → [value]
+                                b[i] = (byte) 0x57;      // POP obj
+                                b[i + 1] = def;
+                                b[i + 2] = (byte) 0x00;  // nop
+                            }
+                            changed = true;
+                            FIELD_READ_REDIRECTED.incrementAndGet();
+                            logPatch("字段读重定向（默认值）：" + fowner.replace('/', '.') + "#" + fname
                                     + " ← " + classSlash.replace('/', '.'));
                         }
                     }

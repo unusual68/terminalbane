@@ -896,7 +896,7 @@ final class BanePipeline {
                 //（修273 修掉失败路径放行 bug：以前普通我方类污染字节原样放行=修270 老病复发）
                 byte[] guarded273 = null;
                 try {
-                    guarded273 = BytecodeEditor.process(classfileBuffer, AgentConfig.foreignGuardView(),
+                    guarded273 = BytecodeEditor.process(classfileBuffer, AgentConfig.foreignGuardView(owner.cfg),
                             className, false, new java.util.ArrayList<CallFix>(), loader);
                 } catch (Throwable ignored) {
                     AgentLog.count("silent:BaneTransformer");

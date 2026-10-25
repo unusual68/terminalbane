@@ -113,13 +113,16 @@ public final class BaneConfig {
     public static boolean fieldIsolationRewrite = true;
     /**
      * 【CR88a · 底层手段 A6】多路对账：对登记过的目标，同时用 getter / 字段直读 / 同步层三条路径读血量，
-     * 不一致就记账。<b>只读、不写、不改字节码</b>；没有登记目标时零开销。默认开（纯观测，不影响玩法）。
+     * 不一致就记账。<b>对账路径只读、不改字节码</b>；没有登记目标时零开销。默认开。
+     * 注意：若 {@link #readTrap} 同时为 true，A5 读陷阱会在“字段背离”后短暂写试探值并回填——
+     * 那一段不是零写入，见 {@link HealthFieldProbe#probeSource} 的副作用边界。
      */
     public static boolean fieldReconcile = true;
     /**
      * 【CR88b · 底层手段 A5】读陷阱定位：A6 发现"API 与所有字段都不一致"时，用
      * "写试探值 → 读 getter 是否跟随 → 立即回填"定位 {@code getHealth()} 真正读取的字段/同步槽。
-     * <b>只在背离时触发</b>；每个试探写后必回填；只探数字字段并跳过时间/坐标类字段。默认开（观测）。
+     * <b>只在背离时触发，且每个目标只探一次</b>；每个试探写后尝试回填并读回核对，回填失败计入
+     * {@code TRAP_RESTORE_FAIL}；只探非 final 的数字字段并跳过时间/坐标类字段。默认开（观测写）。
      */
     public static boolean readTrap = true;
     /** 【修299】默认改为 **true**：K 菜单豁免（菜单开着期间不回写、关闭即重基线）已消除误伤，

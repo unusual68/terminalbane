@@ -88,6 +88,8 @@ final class AgentConfigTemplate {
             w.println("# 【CR88b · A2】字段写重定向：第三方直写我方配置字段（AgentConfig/BaneConfig 的 PUTSTATIC/PUTFIELD）⇒ 丢弃；");
             w.println("#   点名对手类里的 Field.set* ⇒ 改指 HookBridge 写闸（只拦我方字段，其余原样转调）。关法=false");
             w.println("fieldWriteGuard=true");
+            w.println("# 【CR88c · A1】字段读重定向：永爱 FieldHandler.getField → 真实字段直读；第三方读我方配置字段 ⇒ 默认值。关法=false");
+            w.println("fieldReadGuard=true");
             w.println("ownerWhitelistExtra=");
             w.println("# 替换第三方对 System.exit / Runtime.halt / Runtime.exit 的调用（防对方关游戏）");
             w.println("exitGuard=true");

@@ -140,15 +140,19 @@ static boolean mixinGuardHit(AgentConfig self, String handlerName) {
         return CallFix.handlerMatchesCsv(handlerName, s);
     }
 
-public static AgentConfig foreignGuardView() {
+public static AgentConfig foreignGuardView(AgentConfig self) {
         // 【接手轮 · 复核 P2-5】本视图是**常量**（只设两个开关，其余全字段默认）⇒ 直接单例缓存。
         //   ⚠️ 只读约定：调用方（BytecodeEditor.process）不得修改它。
+        // 【CR88c 评审修复】必须把 self 的字段读写闸复制进来：否则用户关掉 fieldWriteGuard/fieldReadGuard，
+        //   生成类路径仍用默认 true ⇒ 开关“关了却无效”。
         if (FOREIGN_GUARD_VIEW != null) {
             return FOREIGN_GUARD_VIEW;
         }
         AgentConfig v = new AgentConfig();
         v.enabled = true;
         v.sealForeignNames = true;
+        v.fieldWriteGuard = self == null || self.fieldWriteGuard;
+        v.fieldReadGuard = self == null || self.fieldReadGuard;
         FOREIGN_GUARD_VIEW = v;
         return v;
     }
@@ -167,6 +171,7 @@ static AgentConfig threadOnlyView(AgentConfig self) {
         v.verbose = self.verbose;
         v.quietRewriteLogs = self.quietRewriteLogs;
         v.fieldWriteGuard = self.fieldWriteGuard; // 【CR88b · A2】轻量视图也要守住字段写闸
+        v.fieldReadGuard = self.fieldReadGuard;   // 【CR88c · A1】轻量视图也要守住字段读闸
         v.injectSweep = self.injectSweep;
         v.injectSweepIntervalMs = self.injectSweepIntervalMs;
         v.nativeAudit = self.nativeAudit;
@@ -244,6 +249,7 @@ static AgentConfig callFixOnlyView(AgentConfig self) {
         v.verbose = self.verbose;
         v.quietRewriteLogs = self.quietRewriteLogs;
         v.fieldWriteGuard = self.fieldWriteGuard; // 【CR88b · A2】轻量视图也要守住字段写闸
+        v.fieldReadGuard = self.fieldReadGuard;   // 【CR88c · A1】轻量视图也要守住字段读闸
         v.injectSweep = self.injectSweep;
         v.injectSweepIntervalMs = self.injectSweepIntervalMs;
         v.nativeAudit = self.nativeAudit;

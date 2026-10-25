@@ -132,6 +132,20 @@ public final class CustomLifeProbe {
         return "自定义血=扫" + SCANS.get() + "/命" + HITS.get() + "/清" + ZEROED.get() + "/败" + FAILED.get();
     }
 
+    /** 【CR88c · A6】只读：这个实体是否有自定义生命（{@code float haveXxx()} 形态）。 */
+    public static boolean hasCustomLife(LivingEntity e) {
+        return e != null && probeOf(e.getClass()).have != null;
+    }
+
+    /** 【CR88c · A6】只读：读自定义生命当前值（没有/失败返回 NaN）。 */
+    public static float readCustomLife(LivingEntity e) {
+        if (e == null) {
+            return Float.NaN;
+        }
+        Probe p = probeOf(e.getClass());
+        return p.have == null ? Float.NaN : invokeFloat(p.have, e);
+    }
+
     private static String writerNames(Probe p) {
         StringBuilder sb = new StringBuilder();
         if (p.damage != null) {

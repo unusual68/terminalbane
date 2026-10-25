@@ -1,5 +1,51 @@
 # Changelog
 
+## CR88c — 2026-10-25（A1 读重定向反制 + A2 补强 + 评审修复）
+
+> 承接「按你的诚实边界改」：把 CR88b 留下的边界逐条落到代码，并顺手审查我方模组。
+> 结论：**有条件可发布**——自检全绿，实机未开局；A2 的 `Unsafe/VarHandle` 面仍是明确边界（见 `docs/58`）。
+
+### 1. A1 字段读重定向（agent）
+
+- **反制永爱读伪装**：把 `com.wzz.forever_love_sword.core.hook.FieldHandler.getField(Object,String)Object`
+  的调用点改指 `HookBridge.fwRealGet`，直接反射读真实字段——不再吃它返回的
+  `ProtectedNonNullList` / 空值 / `ForeverDeathScreen` 伪装。
+- **第三方读我方配置**：`GETSTATIC/GETFIELD AgentConfig/BaneConfig` 原地改成类型默认值
+  （`false/0/null`），不让对手拿我方开关做决策。
+- 新开关 `fieldReadGuard`（默认开）；自证片段 `字段闸=读N/真读M/写丢K/写桥J`。
+- 边界：只认 `wzz`/`forever_love_sword` 的 `FieldHandler` 形态，不是通用 `GETFIELD→handler` 改写。
+
+### 2. A2 补强
+
+- `FieldHandler.setField(Object,String,Object)V` → `HookBridge.fwRealSet`：写我方字段拒绝，其它字段原样写。
+- 修 `FIELD_REFLECT_GUARDED` 虚高：只有 `replace()` 真正改写才计数。
+- 修 `foreignGuardView` 不复制 `fieldWriteGuard/fieldReadGuard`：生成类路径不再“关了开关仍生效”。
+
+### 3. A5/A6 诚实化与扩展
+
+- `probeSource` 从“宣称零副作用”改成“写后回填 + 读回核对”：回填失败计 `TRAP_RESTORE_FAIL` 并留 SilentWatch；
+  跳过 `final` 字段；同步槽回填检查返回值；扩充时间/状态/坐标跳过名单；修预算扣减与 `sync:` 槽位标签。
+- **每目标只探一次**（`PROBED` 集合）：不再每秒重复写字段；目标移除时清印记。
+- `FieldReconcile.track` 移到 `BaneCore.execute` 的调用者闸门/真玩家闸门之后，并显式拒绝 `isRealPlayer`。
+- A6 新增：`getAbsorptionAmount` 吸收对账、`CustomLifeProbe.haveXxx` 自定义生命对账。
+- 文档/界面同步改口径：对账路径只读，A5 是“写后回填”的观测写，不是零写入。
+
+### 4. 评审顺手修（详见 `docs/58`）
+
+- `HookBridge.fwBlock` 日志/事件 5 秒节流；`fwOurs` 异常改 fail-closed。
+- `SyncHealthPin.tick` 加 `ModeGate`（安全/研究档不再写玩家血）。
+- `TypePurge.sweepType` / `EntityPurge.scavengeAll` 加模式闸；`AssaultKit`/`Suppressor` 改用 `TypePurge.sweepMs()`，`typeSweepSeconds` 不再对这两条路径失效。
+
+### 5. 验证与装机
+
+- 新增离线回归（已接 selfcheck）：
+  - `tests/TestFieldWriteGuard.java` → `PASS TestFieldWriteGuard：直写丢弃 + 反射写拒绝`
+  - `tests/TestFieldReadGuard.java` → `PASS TestFieldReadGuard：真实读 + 真实写 + 配置读默认值`
+- `selfcheck.sh`：**全部阶段通过（RC=0）**，mod 冒烟 147/147、mixin 60 个/119 注入点失败 0。
+- 装机：`bash tools/install.sh preCR88c`（md5 与回滚点见下）。
+- agent `50e36e5ddf2934abe522c3d6f3aa1526`（787,926 B）；mod `0c7ca4b0d249497097afe69fc3fc08dc`（2,879,661 B）。
+- 回滚点：`preCR88c-20261025-065338`（agent + mod 各一份；agent 备份 md5 `cf11500d7e60432d6dcab39f288474c7`）。
+
 ## CR88b — 2026-10-25（底层手段 A2 字段写重定向 + A5×A6 读陷阱联动）
 
 > 承接用户指定的两条：②「用来回应对手攻击方式的手段」——永爱用 A1（字段读重定向）打我们，
@@ -41,7 +87,7 @@ A2 把"写"这一步变成可判定的调用点：
 - `python3 tools/check-quotes.py` / `scan-descriptor.py` / `catch-audit.py` / `check-defaults.py`
   均通过；`docs/20`、`docs/30`、`docs/40` 已按生成器重生成。
 - 完整 `selfcheck.sh`：**全部阶段通过（RC=0）**，含新增 ④p；mod 冒烟 147/147、mixin 审计 60 个/119 注入点失败 0、文档数字审计 5 处一致、影子桥 65 条全部可解析。
-- 注：本轮还顺手修了 `docs/54` 两处“当时 54 阶段”的历史表述（新增 ④p 后实际 55 阶段，避免审计误判）。
+- 注：本轮还顺手修了 `docs/54` 两处“当时 54 阶段”的历史表述（新增 ④p 后当时 55 阶段，避免审计误判）。
 
 ### 4. 装机
 

@@ -1552,6 +1552,9 @@ public final class HookBridge {
     // ==================================================================
     private static final java.util.concurrent.atomic.AtomicLong FW_BLOCKED =
             new java.util.concurrent.atomic.AtomicLong();
+    /** 【CR88c】字段写闸日志节流（对手循环写时不能每写一次都刷日志/事件环）。 */
+    private static final java.util.concurrent.atomic.AtomicLong FW_LAST_LOG =
+            new java.util.concurrent.atomic.AtomicLong();
 
     public static long fwBlockedCount() {
         return FW_BLOCKED.get();
@@ -1566,7 +1569,7 @@ public final class HookBridge {
             String n = d == null ? "" : d.getName();
             return n != null && n.startsWith("com.terminalbane.");
         } catch (Throwable ignored) {
-            return false;
+            return true; // 【CR88c】判不出归属时 fail-closed：宁可不写，也不放行写我方字段
         }
     }
 
@@ -1575,9 +1578,13 @@ public final class HookBridge {
             return false;
         }
         FW_BLOCKED.incrementAndGet();
-        String msg = "已拒绝第三方反射写我方字段：" + what + " ← " + caller();
-        log(msg);
-        event(msg);
+        long now = System.currentTimeMillis();
+        long last = FW_LAST_LOG.get();
+        if (now - last > 5000L && FW_LAST_LOG.compareAndSet(last, now)) {
+            String msg = "已拒绝第三方反射写我方字段：" + what + " ← " + caller();
+            log(msg);
+            event(msg);
+        }
         return true;
     }
 
@@ -1642,6 +1649,73 @@ public final class HookBridge {
             return;
         }
         f.setChar(obj, v);
+    }
+
+    // 【CR88c · A1】真实字段读/写桥（影子副本：与 mod 真件同名同签名，编译用）。
+    private static final java.util.concurrent.atomic.AtomicLong FW_REAL_GET =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong FW_REAL_SET =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    public static long fwRealGetCount() {
+        return FW_REAL_GET.get();
+    }
+
+    public static long fwRealSetCount() {
+        return FW_REAL_SET.get();
+    }
+
+    private static Field fwFindField(Class<?> c, String name) {
+        try {
+            for (Class<?> q = c; q != null && q != Object.class; q = q.getSuperclass()) {
+                try {
+                    return q.getDeclaredField(name);
+                } catch (NoSuchFieldException ignored) {
+                    // 继续沿父类找
+                }
+            }
+        } catch (Throwable ignored) {
+            // 反射面异常按"找不到"处理
+        }
+        return null;
+    }
+
+    public static Object fwRealGet(Object obj, String name) {
+        if (obj == null || name == null) {
+            return null;
+        }
+        try {
+            Field f = fwFindField(obj.getClass(), name);
+            if (f == null) {
+                return null;
+            }
+            f.setAccessible(true);
+            FW_REAL_GET.incrementAndGet();
+            return f.get(obj);
+        } catch (Throwable t) {
+            log("真实读字段失败：" + name + " ← " + caller() + "：" + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    public static void fwRealSet(Object obj, String name, Object value) {
+        if (obj == null || name == null) {
+            return;
+        }
+        try {
+            Field f = fwFindField(obj.getClass(), name);
+            if (f == null) {
+                return;
+            }
+            if (fwBlock(f, "FieldHandler.setField(" + name + ")")) {
+                return;
+            }
+            f.setAccessible(true);
+            f.set(obj, value);
+            FW_REAL_SET.incrementAndGet();
+        } catch (Throwable t) {
+            log("真实写字段失败：" + name + " ← " + caller() + "：" + t.getClass().getSimpleName());
+        }
     }
 
     /** 当前调用者（对手类），形如 a.b.C#method（跳过本类自己的帧）。 */

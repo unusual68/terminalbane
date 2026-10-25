@@ -237,14 +237,6 @@ public final class BaneCore {
                     "[修610 自家保护] 拒绝把自家实体拉进攻击链：" + target.getClass().getName());
             return false;
         }
-        // 【CR88a · A6】多路对账：把即将进攻击链的生物登记下来（只读观测；没有登记就零开销）
-        try {
-            if (target instanceof net.minecraft.world.entity.LivingEntity le88) {
-                FieldReconcile.track(le88);
-            }
-        } catch (Throwable ignored) {
-            /* 允许：登记只是观测，失败绝不能影响处决链本身 */
-        }
         // 【修343-W12】①调用者来源判定：处决是攻击性 API，**只允许我方自己调**
         //   —— 防第三方 mod 直接调我方 API"借刀杀人"（此类 API 在游戏类加载器里可见）
         if (!CallerGuard.isInternalCaller("com.terminalbane.core.BaneCore")) {
@@ -274,6 +266,16 @@ public final class BaneCore {
             }
         } catch (Throwable t) {
             SilentWatch.note("BaneCore.playerGuard", t);
+        }
+        // 【CR88c 评审修复】登记必须放在**调用者闸门与真玩家闸门之后**：
+        //   否则第三方可借 execute() 把任意实体塞进对账表（A5 会写试探值），
+        //   真玩家也可能在被拒绝前先被登记。现在只有合法内部调用、非真玩家才登记。
+        try {
+            if (target instanceof net.minecraft.world.entity.LivingEntity le88) {
+                FieldReconcile.track(le88);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：登记只是观测，失败绝不能影响处决链本身 */
         }
         // 【审查 P0-3】只有"已移除**且**真的不在 level 里"才放过；半幽灵（字段 removed 但仍在 section）
         //   必须继续处理，否则剑/范围斩全部被这条早退挡住 ⇒ 永久杀不死。

@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 【CR88a · 底层手段 A6】**多路对账**：同一次心跳，用三条互不相同的路径读同一个语义（血量），
- * 不一致就记账 —— <b>只读、不写、不改字节码</b>。
+ * 不一致就记账。**对账本身只读**；但 {@code readTrap=true} 时 A5 读陷阱会在“字段背离”后
+ * 短暂写试探值并回填——那不是零写入，必须把 {@link BaneConfig#readTrap} 当写开关对待。
  *
  * <p><b>为什么要它</b>（这是"类似 getter 插桩"的手段里<b>唯一不需要改写字节码</b>的那一类）：
  * 对手接管读路径的手法已经见过三种 —— ① getter 被 mixin 接管（healthtestentity 的 Tier1~4）；
@@ -33,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *       （{@link HealthFieldProbe#dataItems}）。</li>
  * </ol>
  *
- * <p><b>判定（都只记账）</b>：
+ * <p><b>判定（对账路径只记账）</b>：
  * <ul>
  *   <li>{@code 字段背离}：API &gt; 0 但**没有任何字段**等于 API ⇒ getter 读的不是本类任何字段
  *       （真值在别处 / getter 被接管）；</li>
@@ -41,7 +42,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>{@code 真值源}：命中的字段名列进自证行 —— 这就是"真值字段定位"的只读版。</li>
  * </ul>
  *
- * <p><b>纪律</b>：① 只读（本类不提供任何写入口）；② 只对<b>登记过的目标</b>生效（{@link #track}），
+ * <p><b>纪律</b>：① 对账路径只读；A5 读陷阱是“写后回填”的观测写，受 {@code readTrap} 独立开关；② 只对<b>登记过的目标</b>生效（{@link #track}），
  * 没有登记就零开销；③ 全部 try/catch，失败只记 {@link SilentWatch}；④ 开关 {@code fieldReconcile}，
  * 关掉连登记表都不清（下次打开继续用）；⑤ 服务端专属（客户端不跑，避免残影误报）。
  */
@@ -51,7 +52,7 @@ public final class FieldReconcile {
 
     /** 一次对账的轮数（每轮 = 一个目标）。 */
     public static final AtomicLong ROUNDS = new AtomicLong();
-    /** 登记过的目标总数（去重前）。 */
+    /** 成功登记的目标数（同一 UUID 重复登记不重复计数）。 */
     public static final AtomicLong TRACKED = new AtomicLong();
     /** API 与"所有字段"都不相等 ⇒ getter 不读本类字段的次数。 */
     public static final AtomicLong FIELD_DIVERGE = new AtomicLong();
@@ -59,6 +60,11 @@ public final class FieldReconcile {
     public static final AtomicLong SYNC_DIVERGE = new AtomicLong();
     /** 成功定位到"getter 读的那个字段"的次数（真值源命中）。 */
     public static final AtomicLong FIELD_FOUND = new AtomicLong();
+    /** 【CR88c · A6】吸收背离 / 吸收真值源命中次数。 */
+    public static final AtomicLong ABSORPTION_DIVERGE = new AtomicLong();
+    public static final AtomicLong ABSORPTION_FOUND = new AtomicLong();
+    /** 【CR88c · A6】有自定义生命（haveXxx）的目标数。 */
+    public static final AtomicLong CUSTOM_LIFE = new AtomicLong();
 
     /** 登记表：UUID → 目标（弱引用不必要：目标实体已被处决链持有，且表有上限）。 */
     private static final Map<UUID, LivingEntity> TARGETS = new ConcurrentHashMap<>();
@@ -68,10 +74,12 @@ public final class FieldReconcile {
     private static final int PERIOD_TICKS = 20;
     /** 读数容差。 */
     private static final float EPS = 0.01F;
-    /** 上一次各目标的 API 读数（时间维度对账；用来判"值在跳但字段不动"）。 */
+    /** 上一次各目标的 API 读数（当前只保留/清理，尚未用于时间维度判定；见 docs/58 评审）。 */
     private static final Map<UUID, Float> LAST_API = new ConcurrentHashMap<>();
     /** 已报过的"目标|种类"（同一目标同一种背离只报一次，防刷屏）。 */
     private static final java.util.Set<String> REPORTED = ConcurrentHashMap.newKeySet();
+    /** 【CR88c】已做过 A5 试探的目标（每目标只探一次；防止每秒重复写字段）。 */
+    private static final java.util.Set<UUID> PROBED = ConcurrentHashMap.newKeySet();
 
     private static long tickCounter;
 
@@ -82,15 +90,16 @@ public final class FieldReconcile {
 
     /** 登记一个要盯的目标（由处决链调用；同一目标重复登记只算一次）。 */
     public static void track(LivingEntity e) {
-        if (e == null || !BaneConfig.fieldReconcile) {
-            return;
+        if (e == null || !BaneConfig.fieldReconcile || BaneCore.isRealPlayer(e)) {
+            return; // 真人玩家绝不进对账/读陷阱（防止 A5 试探写玩家血量）
         }
         try {
             if (TARGETS.size() >= MAX_TARGETS && !TARGETS.containsKey(e.getUUID())) {
                 return; // 满了就不再收（宁可不查，也不把表撑大）
             }
-            TARGETS.put(e.getUUID(), e);
-            TRACKED.incrementAndGet();
+            if (TARGETS.put(e.getUUID(), e) == null) {
+                TRACKED.incrementAndGet(); // 只统计真正新登记的目标
+            }
         } catch (Throwable t) {
             SilentWatch.count("FieldReconcile#track", t);
         }
@@ -115,6 +124,7 @@ public final class FieldReconcile {
                 if (e == null || e.isRemoved() || !e.isAlive()) {
                     it.remove();
                     LAST_API.remove(en.getKey());
+                    PROBED.remove(en.getKey());
                     forgetReport(en.getKey());
                     continue;
                 }
@@ -208,7 +218,8 @@ public final class FieldReconcile {
         // ---- 【CR88b · A5】读陷阱：只在 A6 发现"字段背离"时，用试探值定位真正的真值源 ----
         //  H13（字段访问/修改事件）在无原生 JVMTI 时做不到；A5 用"写试探值 → 读 getter 是否跟随"
         //  把"事件"换成"主动探测"，且每个字段写后立刻回填 ⇒ 语义等价、净副作用为零。
-        if (fieldDiverged && BaneConfig.readTrap) {
+        if (fieldDiverged && BaneConfig.readTrap && PROBED.add(id)) {
+            // 每目标只探一次：probeSource 会短暂写字段，重复每秒试探既没必要也可能扰动目标。
             try {
                 List<String> src = HealthFieldProbe.probeSource(e);
                 if (!src.isEmpty()) {
@@ -225,11 +236,87 @@ public final class FieldReconcile {
             }
         }
 
+        // ---- 【CR88c · A6】吸收/自定义生命两条语义：只读对账，不写 ----
+        reconcileAbsorption(id, e);
+        reconcileCustomLife(id, e);
+
         // ---- 真值源：首次命中时点一次名（这是"只读版的行为指纹"）----
         if (found != null) {
             reportOnce(id, "真值源", "[CR88a 对账·真值源] " + e.getClass().getName()
                     + " #" + shortId(id) + " getHealth=" + api + " ← " + found);
         }
+    }
+
+    /** 【CR88c · A6】吸收对账：getAbsorptionAmount vs 名字像 absorption 的字段。只读。 */
+    private static void reconcileAbsorption(UUID id, LivingEntity e) {
+        float api;
+        try {
+            api = e.getAbsorptionAmount();
+        } catch (Throwable t) {
+            return;
+        }
+        if (Float.isNaN(api) || Float.isInfinite(api) || api <= EPS) {
+            return;
+        }
+        String found = null;
+        for (Class<?> c = e.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : HealthFieldProbe.fieldsOf(c)) {
+                if (!looksLikeAbsorption(f.getName())) {
+                    continue;
+                }
+                try {
+                    float v = asFloat(f.get(e));
+                    if (Math.abs(v - api) <= EPS) {
+                        found = c.getSimpleName() + "." + f.getName();
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                    /* 允许：单字段读失败不影响其它字段 */
+                }
+            }
+            if (found != null) {
+                break;
+            }
+        }
+        if (found != null) {
+            ABSORPTION_FOUND.incrementAndGet();
+            reportOnce(id, "吸收真值源", "[CR88c 对账·吸收真值源] " + e.getClass().getName()
+                    + " #" + shortId(id) + " getAbsorption=" + api + " ← " + found);
+        } else {
+            ABSORPTION_DIVERGE.incrementAndGet();
+            reportOnce(id, "吸收背离", "[CR88c 对账·吸收背离] " + e.getClass().getName()
+                    + " #" + shortId(id) + " getAbsorption=" + api + " 但无 absorption 字段等于它");
+        }
+    }
+
+    /** 【CR88c · A6】自定义生命对账：haveXxx() vs getHealth()。只读，只记录一次。 */
+    private static void reconcileCustomLife(UUID id, LivingEntity e) {
+        if (!CustomLifeProbe.hasCustomLife(e)) {
+            return;
+        }
+        float have = CustomLifeProbe.readCustomLife(e);
+        if (Float.isNaN(have) || Float.isInfinite(have)) {
+            return;
+        }
+        CUSTOM_LIFE.incrementAndGet();
+        float api;
+        try {
+            api = e.getHealth();
+        } catch (Throwable t) {
+            api = Float.NaN;
+        }
+        reportOnce(id, "自定义生命", "[CR88c 对账·自定义生命] " + e.getClass().getName()
+                + " #" + shortId(id) + " haveXxx=" + have + " / getHealth=" + api
+                + "（自定义生命是独立真值源，getHealth 不代表它）");
+    }
+
+    /** 字段名像不像"伤害吸收"。 */
+    private static boolean looksLikeAbsorption(String name) {
+        if (name == null) {
+            return false;
+        }
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("absorption");
     }
 
     // ------------------------------------------------------------------ 辅助
@@ -318,6 +405,9 @@ public final class FieldReconcile {
                 + "/字段背离" + FIELD_DIVERGE.get()
                 + "/同步背离" + SYNC_DIVERGE.get()
                 + "/真值源" + FIELD_FOUND.get()
+                + "/吸收背离" + ABSORPTION_DIVERGE.get()
+                + "/吸收源" + ABSORPTION_FOUND.get()
+                + "/自定义生命" + CUSTOM_LIFE.get()
                 + "/" + HealthFieldProbe.trapLine()
                 + "/在案" + TARGETS.size();
     }
@@ -327,5 +417,6 @@ public final class FieldReconcile {
         TARGETS.clear();
         LAST_API.clear();
         REPORTED.clear();
+        PROBED.clear();
     }
 }

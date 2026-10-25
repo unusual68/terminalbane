@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * <ul>
  *   <li><b>结构性、不点名</b>：判据只有"写试探值 → 读 getHealth() 是否跟随"，与 mod 名/类名无关；</li>
  *   <li>只对 {@link LivingEntity}、且只由已判定为敌人的调用链触发（{@code execute()}）；</li>
- *   <li>试探失败一律把原值写回（不留副作用）；字段句柄按类缓存（同一类只反射一次）。</li>
+ *   <li>{@link #writeHealth} 是攻击写；{@link #probeSource} 是观测写：试探后**尝试回填并读回核对**，
+ *       回填失败计入 {@code TRAP_RESTORE_FAIL}，不再宣称“零副作用”；字段句柄按类缓存（同一类只反射一次）。</li>
  * </ul>
  * 计数进自证行：{@code 指纹血=扫N/命M/写K}（扫=调用次数、命=命中该类有血量字段的实体数、写=改写的字段项数）。
  */
@@ -46,10 +47,11 @@ public final class HealthFieldProbe {
     public static final AtomicLong WRITES = new AtomicLong();
     /** 【修433】同步层扣血次数（把"欠账"直接落到 SynchedEntityData 数据项上）。 */
     public static final AtomicLong SYNC_DEBIT = new AtomicLong();
-    /** 【CR88b · A5】读陷阱试探次数 / 命中真值源的次数 / 未定位次数。 */
+    /** 【CR88b · A5】读陷阱试探次数 / 命中真值源的次数 / 未定位次数 / 回填失败次数。 */
     public static final AtomicLong TRAP_SCANS = new AtomicLong();
     public static final AtomicLong TRAP_HITS = new AtomicLong();
     public static final AtomicLong TRAP_MISS = new AtomicLong();
+    public static final AtomicLong TRAP_RESTORE_FAIL = new AtomicLong();
 
     private static final Map<Class<?>, Field[]> CACHE = new ConcurrentHashMap<>();
     /** 继承链最多走多少层（防病态类图）。 */
@@ -58,10 +60,11 @@ public final class HealthFieldProbe {
     private static final int TRAP_FIELD_BUDGET = 48;
     /** 【CR88b】读陷阱跳过明显不是"血量源"的字段（时间/状态/坐标类，写了可能扰动 AI/死亡链）。 */
     private static final String[] TRAP_SKIP_NAMES = {
-            "deathtime", "hurttime", "invulnerabletime", "lasthurt", "noactiontime",
-            "age", "tickcount", "falldistance", "portalcooldown", "removalreason",
-            "x", "y", "z", "xo", "yo", "zo", "yaw", "pitch", "headyaw", "bodyyaw",
-            "random", "id", "uuid", "walkanimation", "swingtime"
+            "deathtime", "deathticks", "hurttime", "invulnerabletime", "lasthurt",
+            "lasthurtbymobtimestamp", "noactiontime", "age", "tickcount", "falldistance",
+            "portalcooldown", "removalreason", "airsupply", "fireticks", "absorptionamount",
+            "x", "y", "z", "xo", "yo", "zo", "yaw", "pitch", "headyaw", "bodyyaw", "yrot", "xrot",
+            "random", "id", "uuid", "walkanimation", "swingtime", "walkdist", "flydist"
     };
 
     private HealthFieldProbe() {
@@ -110,15 +113,16 @@ public final class HealthFieldProbe {
      * 没有字段访问事件，就用"试探值是否被 getter 看见"来反推真值源。与 A6 多路对账配合：
      * A6 先发现"API 与所有字段都不一致"（字段背离），A5 再定位"那它到底读的是哪个字段"。
      *
-     * <p><b>副作用边界</b>：每个字段/数据项写入后**立刻回填原值**（命中与否都回填）；
-     * 只探数字字段，跳过时间/状态/坐标类字段；单次最多 {@value #TRAP_FIELD_BUDGET} 个字段。
-     * 这是**观测**手段，不负责把目标改成某个值（那仍走 {@link #writeHealth}）。
+     * <p><b>副作用边界（诚实版）</b>：每个字段/数据项写入后**尝试回填原值**（命中与否都回填），
+     * 回填结果会读回核对，失败计入 {@link #TRAP_RESTORE_FAIL} 并留 SilentWatch；
+     * 只探非 final 的数字字段，跳过时间/状态/坐标类字段；单次最多 {@value #TRAP_FIELD_BUDGET} 个字段。
+     * 这是**观测**手段，不是“零写入”：它确实会短暂写试探值，调用方必须把它当写操作对待。
      *
      * @return 真值源名称（类简名.字段 或 sync:槽），最多 4 个；空 = 没定位到
      */
     public static List<String> probeSource(LivingEntity e) {
         List<String> hits = new ArrayList<>();
-        if (e == null) {
+        if (e == null || BaneCore.isRealPlayer(e)) {
             return hits;
         }
         float api;
@@ -133,15 +137,18 @@ public final class HealthFieldProbe {
         TRAP_SCANS.incrementAndGet();
         float probe = api > 1.0F ? api - 1.0F : api + 1.0F;
         int budget = TRAP_FIELD_BUDGET;
+        int chain = 0;
         try {
-            for (Class<?> c = e.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Class<?> c = e.getClass(); c != null && c != Object.class && chain++ < MAX_CHAIN; c = c.getSuperclass()) {
                 for (Field f : fieldsOf0(c)) {
-                    if (budget-- <= 0) {
+                    if (budget <= 0) {
                         break;
                     }
-                    if (!numeric(f.getType()) || skipTrapName(f.getName())) {
+                    if (!numeric(f.getType()) || skipTrapName(f.getName())
+                            || Modifier.isFinal(f.getModifiers())) {
                         continue;
                     }
+                    budget--;
                     Object orig;
                     try {
                         orig = f.get(e);
@@ -161,12 +168,19 @@ public final class HealthFieldProbe {
                     try {
                         matched = Math.abs(e.getHealth() - probe) < 0.001F;
                     } catch (Throwable ignored) {
-                        /* 允许：读失败按"未跟随"处理，仍会回填原值 */
+                        /* 允许：读失败按"未跟随"处理，仍会尝试回填原值 */
                     }
                     try {
-                        f.set(e, orig); // 无论命中与否都回填：读陷阱只观察，不留副作用
-                    } catch (Throwable ignored) {
-                        /* 允许：回填失败不能中断其它字段的试探（该字段已在下一轮被跳过） */
+                        f.set(e, orig); // 尝试回填：读陷阱不是零写入，必须把回填结果当证据
+                        Object back = f.get(e);
+                        if (!java.util.Objects.equals(back, orig)) {
+                            TRAP_RESTORE_FAIL.incrementAndGet();
+                            SilentWatch.count("HealthFieldProbe#restoreMismatch",
+                                    new IllegalStateException("字段回填不一致：" + c.getName() + "#" + f.getName()));
+                        }
+                    } catch (Throwable t) {
+                        TRAP_RESTORE_FAIL.incrementAndGet();
+                        SilentWatch.count("HealthFieldProbe#restoreField", t);
                     }
                     if (matched) {
                         addHit(hits, c.getSimpleName() + "." + f.getName());
@@ -179,13 +193,15 @@ public final class HealthFieldProbe {
         } catch (Throwable t) {
             SilentWatch.count("HealthFieldProbe#probeFields", t);
         }
-        // ---- 同步层：同一套试探，写后按原类型回填 ----
+        // ---- 同步层：同一套试探，写后按原类型回填并核对 ----
         try {
             Map<?, ?> items = dataItems(e);
             if (items != null) {
-                for (Object item : items.values()) {
+                for (java.util.Map.Entry<?, ?> en : items.entrySet()) {
+                    Object slot = en.getKey();
+                    Object item = en.getValue();
                     Object v = dataItemValue(item);
-                    if (!(v instanceof Number n)) {
+                    if (!(v instanceof Number)) {
                         continue;
                     }
                     if (!SyncSlots.setNumeric(item, probe)) {
@@ -195,11 +211,15 @@ public final class HealthFieldProbe {
                     try {
                         matched = Math.abs(e.getHealth() - probe) < 0.001F;
                     } catch (Throwable ignored) {
-                        /* 允许：读失败按"未跟随"处理，仍会回填原值 */
+                        /* 允许：读失败按"未跟随"处理，仍会尝试回填原值 */
                     }
-                    SyncSlots.setExact(item, v); // 原类型回填
+                    if (!SyncSlots.setExact(item, v)) {
+                        TRAP_RESTORE_FAIL.incrementAndGet();
+                        SilentWatch.count("HealthFieldProbe#restoreSync",
+                                new IllegalStateException("同步槽回填失败：" + slot));
+                    }
                     if (matched) {
-                        addHit(hits, "sync:" + n);
+                        addHit(hits, "sync:" + slot);
                     }
                 }
             }
@@ -216,7 +236,8 @@ public final class HealthFieldProbe {
 
     /** 读陷阱自证行片段。 */
     public static String trapLine() {
-        return "读陷阱=扫" + TRAP_SCANS.get() + "/中" + TRAP_HITS.get() + "/空" + TRAP_MISS.get();
+        return "读陷阱=扫" + TRAP_SCANS.get() + "/中" + TRAP_HITS.get() + "/空" + TRAP_MISS.get()
+                + "/回填败" + TRAP_RESTORE_FAIL.get();
     }
 
     private static void addHit(List<String> hits, String name) {

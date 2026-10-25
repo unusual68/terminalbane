@@ -144,6 +144,10 @@ public final class TypePurge {
     /** 【第32轮修83】把某类型拉进清场名单。 */
     public static void sweepType(String className, long ms) {
         try {
+            // 【CR88c 评审修复】安全模式/研究档只观测：类型清场是主动干预，必须让路。
+            if (ModeGate.skip("TypePurge.sweepType")) {
+                return;
+            }
             // 【修343-W12】调用者来源判定：把某类型拉进清场名单 = 攻击性操作 ⇒ 只允许我方自己调
             if (!CallerGuard.isInternalCaller("com.terminalbane.core.TypePurge")) {
                 CallerGuard.report("TypePurge.sweepType", "type=" + className);

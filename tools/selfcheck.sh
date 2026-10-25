@@ -115,6 +115,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④p A2 字段写重定向（第三方直写丢弃 + 点名对手反射写拒绝）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldWriteGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldWriteGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldWriteGuard | tail -1 || { echo "❌ A2 字段写重定向回归失败（直写/反射写仍能改我方开关）"; exit 1; }
+echo "════ ④q A1 字段读重定向（永爱 FieldHandler 真实读 + 配置读默认值）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldReadGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldReadGuard"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.wzz.forever_love_sword.core.hook.TestFieldReadGuard | tail -1 || { echo "❌ A1 字段读重定向回归失败（FieldHandler 伪装读/配置读仍生效）"; exit 1; }
 echo "════ ④d 引用返回/容器类返回封印回归（治「封了对方拿 null ⇒ 消费方 NPE」：YukariList.getTrackedBackup 事故）════"
 # 资产：真实对手 class（测试资产/fsb.jar=幻想境界）+ 设备当前配置（拷成 ASCII 名，JVM 不吃中文路径）
 if true; then   # 【修626-CS14】资产已在开头统一校验过，这里不允许再"缺了就跳过"

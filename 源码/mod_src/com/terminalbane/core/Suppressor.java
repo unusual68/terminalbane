@@ -1739,7 +1739,7 @@ public final class Suppressor {
                         LOG.info("[TerminalBane] 类型连坐：{} 已进入类型清场（全维度全灭 · 禁止再生 · 5 分钟，命中续期）",
                                 cls);
                     }
-                    sweepType(cls, TypePurge.TYPE_SWEEP_MS);
+                    sweepType(cls, TypePurge.sweepMs());
                 } catch (Throwable ignored) {
                     SilentWatch.count("Suppressor#escalate", ignored);
                 }

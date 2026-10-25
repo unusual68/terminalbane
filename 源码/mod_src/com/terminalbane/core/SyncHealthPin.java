@@ -106,6 +106,10 @@ public final class SyncHealthPin {
 
     /** 每 tick（内部自节流）：复核已判死目标的血，顺带守护我方玩家的血。 */
     public static void tick(MinecraftServer server) {
+        // 【CR88c 评审修复】安全模式/研究档只观测：血钉复核与玩家血兜底都是写操作，必须让路。
+        if (ModeGate.skip("SyncHealthPin.tick")) {
+            return;
+        }
         long n = TICKS.incrementAndGet();
         try {
             if (n % CHECK_EVERY == 0 && !PINS_MAP.isEmpty()) {

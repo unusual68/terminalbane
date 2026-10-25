@@ -439,6 +439,10 @@ public final class EntityPurge {
     }
 
     public static int[] scavengeAll(MinecraftServer server) {
+        // 【CR88c 评审修复】这是会清怪/清掉落物的写操作：安全模式/研究档必须让路。
+        if (ModeGate.skip("EntityPurge.scavengeAll")) {
+            return new int[]{0, 0};
+        }
         int mobs = 0;
         int items = 0;
         try {

@@ -60,7 +60,7 @@ public final class AssaultKit {
             } catch (Throwable ignored) {
             }
             try {
-                Suppressor.sweepType(Suppressor.normType(e.getClass().getName()), TypePurge.TYPE_SWEEP_MS);
+                Suppressor.sweepType(Suppressor.normType(e.getClass().getName()), TypePurge.sweepMs());
             } catch (Throwable ignored) {
             }
             try {
