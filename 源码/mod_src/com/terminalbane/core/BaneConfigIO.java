@@ -359,6 +359,7 @@ public static void load() {
         BaneConfig.fieldIsolation = readBool(properties, "fieldIsolation", BaneConfig.fieldIsolation);
         BaneConfig.fieldIsolationRewrite = readBool(properties, "fieldIsolationRewrite", BaneConfig.fieldIsolationRewrite);
         BaneConfig.fieldReconcile = readBool(properties, "fieldReconcile", BaneConfig.fieldReconcile); // 【CR88a】
+        BaneConfig.readTrap = readBool(properties, "readTrap", BaneConfig.readTrap); // 【CR88b · A5】
         BaneConfig.swapOverlay = readBool(properties, "swapOverlay", BaneConfig.swapOverlay);
         BaneConfig.superForceRender = readBool(properties, "superForceRender", BaneConfig.superForceRender);
         BaneConfig.allReturnSwap = readBool(properties, "allReturnSwap", BaneConfig.allReturnSwap);
@@ -721,6 +722,7 @@ public static void save() {
         properties.setProperty("fieldIsolation", Boolean.toString(BaneConfig.fieldIsolation));
         properties.setProperty("fieldIsolationRewrite", Boolean.toString(BaneConfig.fieldIsolationRewrite));
         properties.setProperty("fieldReconcile", Boolean.toString(BaneConfig.fieldReconcile)); // 【CR88a】
+        properties.setProperty("readTrap", Boolean.toString(BaneConfig.readTrap)); // 【CR88b · A5】
         properties.setProperty("swapOverlay", Boolean.toString(BaneConfig.swapOverlay));
         properties.setProperty("superForceRender", Boolean.toString(BaneConfig.superForceRender));
         properties.setProperty("allReturnSwap", Boolean.toString(BaneConfig.allReturnSwap));

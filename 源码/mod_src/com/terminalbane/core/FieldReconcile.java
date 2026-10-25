@@ -180,10 +180,12 @@ public final class FieldReconcile {
         if (found == null) {
             found = weak;
         }
+        boolean fieldDiverged = false;
         if (found != null) {
             FIELD_FOUND.incrementAndGet();
         } else if (anyFieldDecoded && api > EPS) {
             // API 说"还活着且有余血"，但本类每个可探测字段都不是这个数 ⇒ getter 不读这些字段
+            fieldDiverged = true;
             FIELD_DIVERGE.incrementAndGet();
             reportOnce(id, "字段背离",
                     "[CR88a 对账·字段背离] " + e.getClass().getName() + " #" + shortId(id)
@@ -201,6 +203,26 @@ public final class FieldReconcile {
             }
         } catch (Throwable t) {
             SilentWatch.count("FieldReconcile#sync", t);
+        }
+
+        // ---- 【CR88b · A5】读陷阱：只在 A6 发现"字段背离"时，用试探值定位真正的真值源 ----
+        //  H13（字段访问/修改事件）在无原生 JVMTI 时做不到；A5 用"写试探值 → 读 getter 是否跟随"
+        //  把"事件"换成"主动探测"，且每个字段写后立刻回填 ⇒ 语义等价、净副作用为零。
+        if (fieldDiverged && BaneConfig.readTrap) {
+            try {
+                List<String> src = HealthFieldProbe.probeSource(e);
+                if (!src.isEmpty()) {
+                    reportOnce(id, "读陷阱",
+                            "[CR88b 读陷阱·真值源] " + e.getClass().getName() + " #" + shortId(id)
+                                    + " getHealth=" + api + " ← " + String.join(",", src));
+                } else {
+                    reportOnce(id, "读陷阱未定位",
+                            "[CR88b 读陷阱·未定位] " + e.getClass().getName() + " #" + shortId(id)
+                                    + " getHealth=" + api + " 试探完所有数字字段/同步槽仍无跟随");
+                }
+            } catch (Throwable t) {
+                SilentWatch.count("FieldReconcile#readTrap", t);
+            }
         }
 
         // ---- 真值源：首次命中时点一次名（这是"只读版的行为指纹"）----
@@ -296,6 +318,7 @@ public final class FieldReconcile {
                 + "/字段背离" + FIELD_DIVERGE.get()
                 + "/同步背离" + SYNC_DIVERGE.get()
                 + "/真值源" + FIELD_FOUND.get()
+                + "/" + HealthFieldProbe.trapLine()
                 + "/在案" + TARGETS.size();
     }
 

@@ -166,6 +166,7 @@ static AgentConfig threadOnlyView(AgentConfig self) {
         v.resolveGate = self.resolveGate;
         v.verbose = self.verbose;
         v.quietRewriteLogs = self.quietRewriteLogs;
+        v.fieldWriteGuard = self.fieldWriteGuard; // 【CR88b · A2】轻量视图也要守住字段写闸
         v.injectSweep = self.injectSweep;
         v.injectSweepIntervalMs = self.injectSweepIntervalMs;
         v.nativeAudit = self.nativeAudit;
@@ -242,6 +243,7 @@ static AgentConfig callFixOnlyView(AgentConfig self) {
         v.resolveGate = self.resolveGate;
         v.verbose = self.verbose;
         v.quietRewriteLogs = self.quietRewriteLogs;
+        v.fieldWriteGuard = self.fieldWriteGuard; // 【CR88b · A2】轻量视图也要守住字段写闸
         v.injectSweep = self.injectSweep;
         v.injectSweepIntervalMs = self.injectSweepIntervalMs;
         v.nativeAudit = self.nativeAudit;

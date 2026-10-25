@@ -112,6 +112,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④c 重封节流（正常/边界/异常/恶意 四组）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestResealThrottle.java 2>/dev/null || { echo "❌ javac 编译失败：javac --release 17 -encoding UTF-8 -cp b…"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestResealThrottle | tail -1 || { echo "FAIL reseal throttle"; exit 1; }
+echo "════ ④p A2 字段写重定向（第三方直写丢弃 + 点名对手反射写拒绝）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldWriteGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldWriteGuard"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldWriteGuard | tail -1 || { echo "❌ A2 字段写重定向回归失败（直写/反射写仍能改我方开关）"; exit 1; }
 echo "════ ④d 引用返回/容器类返回封印回归（治「封了对方拿 null ⇒ 消费方 NPE」：YukariList.getTrackedBackup 事故）════"
 # 资产：真实对手 class（测试资产/fsb.jar=幻想境界）+ 设备当前配置（拷成 ASCII 名，JVM 不吃中文路径）
 if true; then   # 【修626-CS14】资产已在开头统一校验过，这里不允许再"缺了就跳过"

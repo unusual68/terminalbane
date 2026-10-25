@@ -1,5 +1,56 @@
 # Changelog
 
+## CR88b — 2026-10-25（底层手段 A2 字段写重定向 + A5×A6 读陷阱联动）
+
+> 承接用户指定的两条：②「用来回应对手攻击方式的手段」——永爱用 A1（字段读重定向）打我们，
+> 所以先补 A2/A6；③「寻找不改字节码的等价物」——H13/H14 做不到时，A5 试探值 + A6 多路对账
+> 就是它们的语义等价方案。A6 已在 CR88a 落地，本车补 A2，并把 A5 从"写血工具"升级为"观测定位"。
+
+### 1. A2 字段写重定向（agent）
+
+`GuardDog` 的注释写得很诚实：**公开字段写入没有钩子，写入瞬间拦不住**，只能事后比对还原。
+A2 把"写"这一步变成可判定的调用点：
+
+- 第三方类对 `com.terminalbane.agent.AgentConfig` / `com.terminalbane.core.BaneConfig`
+  的 `PUTSTATIC/PUTFIELD`：在字节码里原地改成 `POP`/`POP2 + nop`（3 字节等长、栈等价、
+  不重算 StackMapTable）⇒ 第三方没有写我方开关的合法身份，直接丢弃并记账。
+- 点名对手（`DrillTargets.isDrill`）里的 `Field.set*` 调用点：改指
+  `HookBridge.fwFieldSet*` 写闸——只拦“写 `com.terminalbane.*` 字段”，其它字段原样转调，
+  不影响对手自己的反射逻辑。
+- 新开关 `fieldWriteGuard`（默认开）；自证行 `字段写闸=丢N/桥M` 接在 agent 配置行。
+- 诚实边界：只覆盖直写字节码与 `Field.set*` 调用点；`Unsafe`/`VarHandle`/`MethodHandle`/
+  非点名类的反射写仍不覆盖（见 `docs/57` 诚实边界）。
+
+### 2. A5×A6 读陷阱联动（mod）
+
+- `HealthFieldProbe.probeSource()`：写 `cur±1` → 读 `getHealth()` 是否跟随 → **无论命中与否
+  立即回填原值**；只探数字字段，跳过时间/坐标/状态类字段，单次最多 48 个字段。
+- `FieldReconcile` 只在 A6 判定「字段背离」时触发 A5，命中报
+  `[CR88b 读陷阱·真值源] … ← 类.字段`，未命中报「未定位」；自证行追加 `读陷阱=扫/中/空`。
+- 新开关 `readTrap`（默认开，只在背离时触发）；K 菜单【攻击】页 + `KeyNames` 标签 + 配置读写。
+- 语义：H13 的“字段访问/修改事件”在无原生 JVMTI 时用“主动试探”替代；H14 的“强制提前返回”
+  在 Java 层的等价物是“先定位真值字段、再写它”（写血仍走既有 `writeHealth`），本车只补
+  **定位**这一半，不改变既有写血路径。
+
+### 3. 验证
+
+- `bash 构建/build-agent.sh`、`bash 构建/build-mod.sh` 均通过。
+- 新增离线回归 `tests/TestFieldWriteGuard.java`（已接进 `selfcheck.sh` ④p）：
+  把测试类字节真的改写后用自定义 loader 定义并调用——直写被丢弃、`Field.setBoolean` 被写闸拒绝，
+  两条都验字段值不变。单独运行输出：`PASS TestFieldWriteGuard：直写丢弃 + 反射写拒绝`。
+- `python3 tools/check-quotes.py` / `scan-descriptor.py` / `catch-audit.py` / `check-defaults.py`
+  均通过；`docs/20`、`docs/30`、`docs/40` 已按生成器重生成。
+- 完整 `selfcheck.sh`：**全部阶段通过（RC=0）**，含新增 ④p；mod 冒烟 147/147、mixin 审计 60 个/119 注入点失败 0、文档数字审计 5 处一致、影子桥 65 条全部可解析。
+- 注：本轮还顺手修了 `docs/54` 两处“当时 54 阶段”的历史表述（新增 ④p 后实际 55 阶段，避免审计误判）。
+
+### 4. 装机
+
+- 装机：`bash tools/install.sh preCR88b` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `cf11500d7e60432d6dcab39f288474c7`（786,068 B）
+- mod `1704ef7d17ed045d5067935ea6ac56fc`（2,876,731 B）
+- 回滚点：`/storage/emulated/0/FCL/terminalbane-agent.jar.preCR88b-20261025-053347`（md5 `b170cd3216b4e87c127669a72b8bcfc9`）；mod 同时间戳 `.preCR88b-20261025-053347`。
+
+
 ## CR88a — 2026-10-25（底层手段 A6：多路对账 · 只读观测）
 
 > 承接用户「按你的建议来」：在 56/57 两份手段清单里，第一条建议是

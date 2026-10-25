@@ -48,6 +48,11 @@ public final class BanePages {
                 "对登记过的目标，同时用 getHealth / 反射直读字段 / 同步层三条路径读血量：不一致就记一条【对账】；"
                         + "顺便零成本定位「getter 读的是哪个字段」。只读，不写任何值，不改字节码",
                 () -> BaneConfig.fieldReconcile, v -> BaneConfig.fieldReconcile = v));
+        // 【CR88b · A5】读陷阱：A6 发现字段背离时，用试探值定位 getter 真正读取的字段（写后必回填）
+        host.add(new BooleanOption("读陷阱定位（试探值）",
+                "只在【多路对账】发现「getHealth 与所有字段都不一致」时触发：写 cur±1 → 读 getter 看是否跟随 → "
+                        + "立即回填原值，用来定位真正的血量字段/同步槽。只探数字字段，跳过时间/坐标类字段；净副作用为零",
+                () -> BaneConfig.readTrap, v -> BaneConfig.readTrap = v));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

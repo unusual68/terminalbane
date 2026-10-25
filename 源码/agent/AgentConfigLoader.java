@@ -710,6 +710,8 @@ final class AgentConfigLoader {
                 // 【修314-B】调用点替换试点（HookBridge 桥）
                 cfg.bridgeGuards = readBool(p, "bridgeGuards", cfg.bridgeGuards);
                 cfg.bridgePrecheck = readBool(p, "bridgePrecheck", cfg.bridgePrecheck);
+                // 【CR88b · A2】字段写重定向（第三方写我方配置字段 ⇒ 丢弃/改指写闸）
+                cfg.fieldWriteGuard = readBool(p, "fieldWriteGuard", cfg.fieldWriteGuard);
                 String owe = AgentConfig.trim(p.getProperty("ownerWhitelistExtra", ""));
                 if (owe.length() > 0) {
                     cfg.ownerWhitelistExtra = owe;

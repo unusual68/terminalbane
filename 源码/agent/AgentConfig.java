@@ -142,6 +142,15 @@ public final class AgentConfig {
      *  代价：极早期加载的类若预检时目标类还没加载 ⇒ 该点桥不落地（**宁可不桥，也不错杀**）。
      *  关法：properties `bridgePrecheck=false`（回到修318 的“先替换、miss 靠三层查找＋计数兜”）。 */
     public boolean bridgePrecheck = true;
+    /**
+     * 【CR88b · 底层手段 A2】**字段写重定向**（默认开）。
+     * <p>第三方类直接写我方配置字段（{@code AgentConfig}/{@code BaneConfig} 的 PUTSTATIC/PUTFIELD）
+     * ⇒ 在字节码里原地丢弃（POP/POP2 + nop，等长、栈等价）；点名对手类里的
+     * {@code Field.set* } 反射写 ⇒ 改指 {@code HookBridge.fwFieldSet*} 写闸（只拦我方字段，其余原样转调）。
+     * <p>为什么是它：{@code GuardDog} 只能事后比对还原，<b>写入瞬间没有钩子</b>；A2 把"写"这一步
+     * 变成可判定的调用点，是"写我方开关"的根治。关法：properties {@code fieldWriteGuard=false}。
+     */
+    public boolean fieldWriteGuard = true;
     /** 【修308】白名单追加（逗号分隔，斜杠或点号形式）——万一某个良性库被误判可自行加白。 */
     public String ownerWhitelistExtra = "";
 
@@ -1197,6 +1206,7 @@ public final class AgentConfig {
             "nativeGuard", "overwriteSeal", "injectRetrofit", "lifeSourceMethodCut", "busAudit",
             // 【审查 P1-6】默认 true 且会削弱防线的安全键，原来都不在名单里（GuardDog/回滚看不到它们）
             "interfereRules", "manualEditTrust", "bridgeGuards", "bridgePrecheck", "proposeOnly",
+            "fieldWriteGuard",
             "autoSealNeedsApproval", "preSealVerify", "behaviorSeal", "fingerprintSeal", "crashAutoExclude",
             "antiPurge", "lateSweep", "heldExempt", "tableSilence", "renderSilence", "patcherSilence",
             "noRetreatCritical", "autoPurge", "allReturnStructural", "vanillaHostSeal", "mixinSealNeedsAttribution",

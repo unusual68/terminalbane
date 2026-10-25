@@ -571,6 +571,7 @@ public final class TBAgent {
             AgentLog.info("配置=" + cfgPath + " | 前缀数=" + cfg.prefixes.size()
                     + " | 封印方法数=" + cfg.sealMethods.size()
                     + " | 调用点修复=" + cfg.callFixes.size()
+                    + " | " + BytecodeEditor.fieldWriteSummary()
                     + " | exitGuard=" + cfg.exitGuard
                     + " | threadBlock=" + cfg.threadBlock
                     + " | resolveGate=" + cfg.resolveGate

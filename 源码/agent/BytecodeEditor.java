@@ -139,6 +139,69 @@ public final class BytecodeEditor {
     /** allowHooks=false 时被跳过的调用点数量（用于汇总日志）。 */
     private int skippedHookCalls = 0;
 
+    // ================= 【CR88b · 底层手段 A2】字段写重定向 =================
+    //  A2 的语义：第三方类里对**我方配置字段**的写，不再直接落到字段上，而是走"白名单"——
+    //  第三方没有白名单身份 ⇒ 直接丢弃；点名对手里的 Field.set* 反射写则改指 HookBridge 的写闸。
+    //  只动第三方类；我方类（com/terminalbane/**）一个字节都不碰。
+
+    /** 被我方配置字段写闸丢弃的直写次数（PUTSTATIC/PUTFIELD）。 */
+    private static final java.util.concurrent.atomic.AtomicLong FIELD_WRITE_DROPPED =
+            new java.util.concurrent.atomic.AtomicLong();
+    /** 改指 HookBridge 反射写闸的 Field.set* 调用点数。 */
+    private static final java.util.concurrent.atomic.AtomicLong FIELD_REFLECT_GUARDED =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** 【CR88b】自证行片段：丢=直写丢弃数 / 桥=反射写改指数。 */
+    public static String fieldWriteSummary() {
+        return "字段写闸=丢" + FIELD_WRITE_DROPPED.get() + "/桥" + FIELD_REFLECT_GUARDED.get();
+    }
+
+    /** 我方配置类（这些类的静态布尔/数值字段就是"开关本体"）。 */
+    private static boolean isProtectedConfigOwner(String owner) {
+        return "com/terminalbane/agent/AgentConfig".equals(owner)
+                || "com/terminalbane/core/BaneConfig".equals(owner);
+    }
+
+    /** 字段描述符是否占两个栈槽（long/double）。 */
+    private static boolean cat2(String desc) {
+        return "J".equals(desc) || "D".equals(desc);
+    }
+
+    /** 【CR88b · A2】反射写闸的桥方法表：Field.setX(...) → HookBridge.fwFieldSetX(Field, ...)。 */
+    private static String[] fieldSetterBridge(String name, String desc) {
+        if (name == null || desc == null) {
+            return null;
+        }
+        if ("set".equals(name) && "(Ljava/lang/Object;Ljava/lang/Object;)V".equals(desc)) {
+            return new String[]{"fwFieldSet", "(Ljava/lang/reflect/Field;Ljava/lang/Object;Ljava/lang/Object;)V"};
+        }
+        if ("setBoolean".equals(name) && "(Ljava/lang/Object;Z)V".equals(desc)) {
+            return new String[]{"fwFieldSetBoolean", "(Ljava/lang/reflect/Field;Ljava/lang/Object;Z)V"};
+        }
+        if ("setInt".equals(name) && "(Ljava/lang/Object;I)V".equals(desc)) {
+            return new String[]{"fwFieldSetInt", "(Ljava/lang/reflect/Field;Ljava/lang/Object;I)V"};
+        }
+        if ("setLong".equals(name) && "(Ljava/lang/Object;J)V".equals(desc)) {
+            return new String[]{"fwFieldSetLong", "(Ljava/lang/reflect/Field;Ljava/lang/Object;J)V"};
+        }
+        if ("setFloat".equals(name) && "(Ljava/lang/Object;F)V".equals(desc)) {
+            return new String[]{"fwFieldSetFloat", "(Ljava/lang/reflect/Field;Ljava/lang/Object;F)V"};
+        }
+        if ("setDouble".equals(name) && "(Ljava/lang/Object;D)V".equals(desc)) {
+            return new String[]{"fwFieldSetDouble", "(Ljava/lang/reflect/Field;Ljava/lang/Object;D)V"};
+        }
+        if ("setShort".equals(name) && "(Ljava/lang/Object;S)V".equals(desc)) {
+            return new String[]{"fwFieldSetShort", "(Ljava/lang/reflect/Field;Ljava/lang/Object;S)V"};
+        }
+        if ("setByte".equals(name) && "(Ljava/lang/Object;B)V".equals(desc)) {
+            return new String[]{"fwFieldSetByte", "(Ljava/lang/reflect/Field;Ljava/lang/Object;B)V"};
+        }
+        if ("setChar".equals(name) && "(Ljava/lang/Object;C)V".equals(desc)) {
+            return new String[]{"fwFieldSetChar", "(Ljava/lang/reflect/Field;Ljava/lang/Object;C)V"};
+        }
+        return null;
+    }
+
     /** 【修348-W14】invokedynamic 出现次数（跨类累计；只用于可观测）。 */
     private static final java.util.concurrent.atomic.AtomicInteger INDY_SEEN =
             new java.util.concurrent.atomic.AtomicInteger();
@@ -450,7 +513,8 @@ public final class BytecodeEditor {
         final boolean containerProto = dataPlane626(name);
 
         // 1) 调用点替换（构造器也处理：System.exit 可能写在那里）
-        if (cfg.exitGuard || cfg.threadBlock || cfg.threadMark || cfg.techMaster || !callFixes.isEmpty()) { // 修5：allowHooks=false 时也扫描（登记跳过数）
+        if (cfg.exitGuard || cfg.threadBlock || cfg.threadMark || cfg.techMaster
+                || cfg.fieldWriteGuard || !callFixes.isEmpty()) { // 修5：allowHooks=false 时也扫描（登记跳过数）
             for (Attr a : m.attrs) {
                 if ("Code".equals(attrName(a))) {
                     patchCalls(m, a, name, desc);
@@ -704,6 +768,12 @@ public final class BytecodeEditor {
                 && (cfg.drillCovers(classSlash) || cfg.drillCoversBytes(b));
         final boolean bridgeOk = cfg != null && cfg.bridgeGuards && drillScoped;
         final boolean techOk = cfg != null && cfg.techMaster && drillScoped;
+        // 【CR88b · A2】字段写闸：只对第三方类生效（我方类一个字节都不碰）。
+        final boolean fieldWriteOn = cfg != null && cfg.fieldWriteGuard
+                && classSlash != null && !classSlash.startsWith("com/terminalbane/");
+        // 反射写闸只对**点名对手**生效（避免把全世界的 Field.set 都包一层桥）；
+        // 直写丢弃则按"是否写我方配置字段"结构判定，不受点名限制。
+        final boolean fieldReflectScope = cfg != null && DrillTargets.isDrill(classSlash);
         // 【第32轮修105】预筛字段规则（没有字段规则就不扫字段指令，零开销）
         java.util.List<CallFix> fieldList = null;
         try {
@@ -764,6 +834,18 @@ public final class BytecodeEditor {
                         CallFix hitFix = matchFix(owner, mname, mdesc);
                         if (hitFix != null) {
                             changed = applyFix(b, i, op, hitFix, owner, mname, mdesc) || changed;
+                        } else if (fieldWriteOn && allowHooks && op == 0xB6
+                                && "java/lang/reflect/Field".equals(owner)
+                                && fieldReflectScope && fieldSetterBridge(mname, mdesc) != null) {
+                            // 【CR88b · A2】点名对手里的反射写：Field.setX → HookBridge.fwFieldSetX
+                            //（receiver 顺位变首参，栈等价；桥内只拦"写我方 com.terminalbane.* 字段"，
+                            //  其它字段原样转调 Field.setX，不影响对手自己的反射逻辑）
+                            String[] br = fieldSetterBridge(mname, mdesc);
+                            changed = replace(b, i, br[0], br[1],
+                                    "Field." + mname + " → HookBridge." + br[0], op) || changed;
+                            if (changed) {
+                                FIELD_REFLECT_GUARDED.incrementAndGet();
+                            }
                         } else if (cfg.vanillaThirdPartyNeuter && classSlash.startsWith("net/minecraft/")
                                 && TBAgent.gameReadyConfirmed()
                                 && owner.indexOf('[') < 0 && owner.indexOf(';') < 0 && owner.indexOf('.') < 0
@@ -944,6 +1026,39 @@ public final class BytecodeEditor {
                                 changed = true;
                                 logPatch("字段哑火：" + fowner.replace('/', '.') + "#" + fname + " → null");
                             }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    AgentLog.count("silent:BytecodeEditor");
+                }
+            }
+            // 【CR88b · 底层手段 A2】字段写重定向：第三方类直接写我方配置字段（PUTSTATIC/PUTFIELD）
+            // ⇒ 原地丢弃（3 字节等长、栈等价：POP/POP2 + nop，无需重算 StackMapTable）。
+            // 为什么是"丢弃"而不是转调：这些字段是**开关本体**，第三方本来就没有写它们的合法身份；
+            // 转调还得把字段身份塞进栈（3 字节放不下），而"丢弃"正好是白名单语义的极端形态。
+            if (fieldWriteOn && (op == 0xB3 || op == 0xB5)) {
+                try {
+                    int fidx = u2(b, i + 1);
+                    int[] fref = cpMeta.get(fidx);
+                    if (fref != null && fref[0] == 9) { // 9 = Fieldref
+                        String fowner = className(fref[1]);
+                        String fname = utf8(nameAndTypeName(fref[2]));
+                        String fdesc = utf8(nameAndTypeDesc(fref[2]));
+                        if (isProtectedConfigOwner(fowner) && fname != null) {
+                            boolean wide = cat2(fdesc);
+                            if (op == 0xB3) {            // PUTSTATIC: [value] → []
+                                b[i] = (byte) (wide ? 0x58 : 0x57); // POP2 / POP
+                                b[i + 1] = (byte) 0x00;  // nop
+                                b[i + 2] = (byte) 0x00;  // nop
+                            } else {                      // PUTFIELD: [obj, value] → []
+                                b[i] = (byte) (wide ? 0x58 : 0x57); // POP2 / POP
+                                b[i + 1] = (byte) 0x57;  // POP
+                                b[i + 2] = (byte) 0x00;  // nop
+                            }
+                            changed = true;
+                            FIELD_WRITE_DROPPED.incrementAndGet();
+                            logPatch("字段写重定向（丢弃）：" + fowner.replace('/', '.') + "#" + fname
+                                    + " ← " + classSlash.replace('/', '.'));
                         }
                     }
                 } catch (Throwable ignored) {

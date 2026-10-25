@@ -85,6 +85,9 @@ final class AgentConfigTemplate {
             w.println("bridgeGuards=true");
             w.println("# 【修319】桥替换预检：证明得了“运行时可解析原方法”才改写调用点（关法=false，回到“先替换 + 三层查找兜”）");
             w.println("bridgePrecheck=true");
+            w.println("# 【CR88b · A2】字段写重定向：第三方直写我方配置字段（AgentConfig/BaneConfig 的 PUTSTATIC/PUTFIELD）⇒ 丢弃；");
+            w.println("#   点名对手类里的 Field.set* ⇒ 改指 HookBridge 写闸（只拦我方字段，其余原样转调）。关法=false");
+            w.println("fieldWriteGuard=true");
             w.println("ownerWhitelistExtra=");
             w.println("# 替换第三方对 System.exit / Runtime.halt / Runtime.exit 的调用（防对方关游戏）");
             w.println("exitGuard=true");

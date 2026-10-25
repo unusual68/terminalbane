@@ -34,7 +34,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 3,
+        "hitCount": 4,
         "source": "agent",
         "injectedAuto": false,
         "content": "用户在 dshamc（TerminalBane）授权：git 提交与否由助手自行判断，不必每次询问。2026-10-22 用户原话「以后你自己决定提交还是不提交」。默认做法：每完成一个可验证的阶段（selfcheck 绿 + GameTest 通过）就提交一次，便于逐文件回滚；不要提交未确认的二进制资产（如待确认的贴图）。",
@@ -50,7 +50,7 @@
         ],
         "createdAt": 1792646871594,
         "updatedAt": 1792646871594,
-        "lastUsedAt": 1792891197166
+        "lastUsedAt": 1792901407138
       },
       "69578756-8d53-4811-9468-1868e76ff84e": {
         "namespace": "project",
@@ -80,7 +80,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 2,
+        "hitCount": 3,
         "source": "agent",
         "content": "dshamc 评审/验收铁律：拿实机取证当证据前，先核对**该局日志里的 agent md5** 是否等于**当前装机 md5**（game.log 的 `[完整性] agent jar=... md5=...` 一行）。2026-10-24 评审发现：最新取证局 rz-20261024-0902 的 agent 是 e60e86ba（772,002B），而装机是 c806f3ed（780,785B）⇒ 那一局的 14+14 条 TCCL 报错是旧版遗留，既不能判 CR85z 修复失败，也不能判成功。口径：取证局 md5 ≠ 装机 md5 ⇒ 该局不能作为当前代码的验收证据。",
         "keywords": [
@@ -96,7 +96,7 @@
         ],
         "createdAt": 1792834010781,
         "updatedAt": 1792834010781,
-        "lastUsedAt": 1792891197166
+        "lastUsedAt": 1792901407138
       },
       "eb245dee-3880-44af-afba-6e38ed4888f8": {
         "namespace": "project",
@@ -119,6 +119,81 @@
         "createdAt": 1792836677351,
         "updatedAt": 1792836677351,
         "lastUsedAt": 1792850138853
+      },
+      "10886ae1-80ac-4a75-ba7e-7939dba93197": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "hitCount": 1,
+        "source": "agent",
+        "content": "dshamc 新增「底层手段」的取舍次序（2026-10-25 与用户讨论后定，用户回「按你的建议来」）：① 优先做**只读观测**、不改写的手段（多路对账/读探针类），风险比任何改写低一个数量级；② 其次回应「对手怎么打我们」——永爱用 GETFIELD 改写成 FieldHandler.getField（字段读重定向）打我们，所以要先补字段写重定向/多路对账，而不是去堆 ptrace/Frida；③ 再找「不改字节码的语义等价物」（读探针 A3 做不到时，试探值定位 + 多路对账是它的等价物）。淘汰项：原生 JVMTI（仓库 0 行 C/C++）、ptrace/Frida（无编译环境+风险极高）、ART/Xposed（FCL 启动器跑 ART，游戏 JVM 是另一进程，hook 不到）。CR88a 落地的第一个就是 A6 多路对账（FieldReconcile，只读）。",
+        "keywords": [
+          "dshamc",
+          "底层手段",
+          "只读观测",
+          "多路对账",
+          "fieldreconcile",
+          "getter插桩",
+          "字段重定向",
+          "jvmti",
+          "frida",
+          "取舍次序",
+          "cr88a"
+        ],
+        "createdAt": 1792899315664,
+        "updatedAt": 1792899315664,
+        "lastUsedAt": 1792901407138
+      },
+      "ef055543-df63-4483-9528-8cd4513fe4ab": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "hitCount": 1,
+        "source": "agent",
+        "content": "dshamc 工具链两条实测事实（2026-10-25）：① `tools/selfcheck.sh` 内部会**自己重跑** `构建/build-agent.sh` 和 `构建/build-mod.sh`（第 ②③ 阶段），所以跑完 selfcheck 后 `out/*.jar` 与 `build-mod/build/reobfJar/output.jar` 已被刷新——装机前直接取 `out/` 即可，不必再手动构建；② 新增 BaneConfig 字段后，除了 field+read+write+页面+KeyNames，还必须重生成三份生成物，否则 selfcheck 会依次变红：`python3 tools/gen-codemap.py`（docs/40）、`python3 tools/gen-dangerous.py`（docs/20）、`python3 tools/gen-config-doc.py`（docs/30）。③ 新文件里的空 catch 必须写理由注释，否则 `tools/catch-audit.py` 报「新增了裸空 catch 超出基线」（改基线是下策，注释是正解）。",
+        "keywords": [
+          "dshamc",
+          "selfcheck",
+          "构建",
+          "build-mod",
+          "build-agent",
+          "gen-codemap",
+          "gen-dangerous",
+          "gen-config-doc",
+          "catch-audit",
+          "裸空catch",
+          "装机",
+          "工具链"
+        ],
+        "createdAt": 1792899315720,
+        "updatedAt": 1792899315720,
+        "lastUsedAt": 1792901407138
+      },
+      "f274dd33-2834-4074-8e55-d6d608b4e799": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88b 落地（2026-10-25）：A2 字段写重定向 + A5×A6 读陷阱联动。A2 在 agent 侧：第三方类对 AgentConfig/BaneConfig 的 PUTSTATIC/PUTFIELD 原地丢弃（POP/POP2+nop，等长栈等价）；点名对手（DrillTargets.isDrill）的 Field.set* 改指 HookBridge.fwFieldSet*，只拦写 com.terminalbane.* 字段。A5：HealthFieldProbe.probeSource() 写 cur±1→读 getHealth 是否跟随→立即回填，只在 FieldReconcile 判定字段背离时触发，开关 readTrap。新增离线回归 tests/TestFieldWriteGuard.java 并接入 selfcheck ④p。selfcheck 全绿（RC=0）；装机 agent cf11500d7e60432d6dcab39f288474c7（786,068B）/ mod 1704ef7d17ed045d5067935ea6ac56fc（2,876,731B）；回滚点 preCR88b-20261025-053347。诚实边界：A1 读重定向仍未做；A2 不覆盖 Unsafe/VarHandle/MethodHandle/非点名类反射写；A5/A6 目前只覆盖 getHealth 语义。",
+        "keywords": [
+          "dshamc",
+          "cr88b",
+          "a2",
+          "字段写重定向",
+          "a5",
+          "a6",
+          "读陷阱",
+          "fieldreconcile",
+          "healthfieldprobe",
+          "fieldwriteguard",
+          "readtrap",
+          "hookbridge",
+          "selfcheck",
+          "装机",
+          "precr88b"
+        ],
+        "createdAt": 1792906605529,
+        "updatedAt": 1792906605529
       }
     }
   }

@@ -46,10 +46,23 @@ public final class HealthFieldProbe {
     public static final AtomicLong WRITES = new AtomicLong();
     /** 【修433】同步层扣血次数（把"欠账"直接落到 SynchedEntityData 数据项上）。 */
     public static final AtomicLong SYNC_DEBIT = new AtomicLong();
+    /** 【CR88b · A5】读陷阱试探次数 / 命中真值源的次数 / 未定位次数。 */
+    public static final AtomicLong TRAP_SCANS = new AtomicLong();
+    public static final AtomicLong TRAP_HITS = new AtomicLong();
+    public static final AtomicLong TRAP_MISS = new AtomicLong();
 
     private static final Map<Class<?>, Field[]> CACHE = new ConcurrentHashMap<>();
     /** 继承链最多走多少层（防病态类图）。 */
     private static final int MAX_CHAIN = 16;
+    /** 【CR88b】读陷阱单次最多试探多少个字段（防在病态类图上长时间写字段）。 */
+    private static final int TRAP_FIELD_BUDGET = 48;
+    /** 【CR88b】读陷阱跳过明显不是"血量源"的字段（时间/状态/坐标类，写了可能扰动 AI/死亡链）。 */
+    private static final String[] TRAP_SKIP_NAMES = {
+            "deathtime", "hurttime", "invulnerabletime", "lasthurt", "noactiontime",
+            "age", "tickcount", "falldistance", "portalcooldown", "removalreason",
+            "x", "y", "z", "xo", "yo", "zo", "yaw", "pitch", "headyaw", "bodyyaw",
+            "random", "id", "uuid", "walkanimation", "swingtime"
+    };
 
     private HealthFieldProbe() {
     }
@@ -87,6 +100,148 @@ public final class HealthFieldProbe {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /**
+     * 【CR88b · 底层手段 A5】**读陷阱定位**：用"写试探值 → 读 getter 看是否跟随 → 立即回填"
+     * 找出 {@code getHealth()} 真正读取的字段/同步槽。
+     *
+     * <p>这是 H13（SetFieldAccessWatch / ModificationWatch）在**不改字节码**前提下的语义等价物：
+     * 没有字段访问事件，就用"试探值是否被 getter 看见"来反推真值源。与 A6 多路对账配合：
+     * A6 先发现"API 与所有字段都不一致"（字段背离），A5 再定位"那它到底读的是哪个字段"。
+     *
+     * <p><b>副作用边界</b>：每个字段/数据项写入后**立刻回填原值**（命中与否都回填）；
+     * 只探数字字段，跳过时间/状态/坐标类字段；单次最多 {@value #TRAP_FIELD_BUDGET} 个字段。
+     * 这是**观测**手段，不负责把目标改成某个值（那仍走 {@link #writeHealth}）。
+     *
+     * @return 真值源名称（类简名.字段 或 sync:槽），最多 4 个；空 = 没定位到
+     */
+    public static List<String> probeSource(LivingEntity e) {
+        List<String> hits = new ArrayList<>();
+        if (e == null) {
+            return hits;
+        }
+        float api;
+        try {
+            api = e.getHealth();
+        } catch (Throwable t) {
+            return hits;
+        }
+        if (Float.isNaN(api) || Float.isInfinite(api)) {
+            return hits;
+        }
+        TRAP_SCANS.incrementAndGet();
+        float probe = api > 1.0F ? api - 1.0F : api + 1.0F;
+        int budget = TRAP_FIELD_BUDGET;
+        try {
+            for (Class<?> c = e.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : fieldsOf0(c)) {
+                    if (budget-- <= 0) {
+                        break;
+                    }
+                    if (!numeric(f.getType()) || skipTrapName(f.getName())) {
+                        continue;
+                    }
+                    Object orig;
+                    try {
+                        orig = f.get(e);
+                    } catch (Throwable t) {
+                        continue;
+                    }
+                    boolean wrote;
+                    try {
+                        wrote = setNumeric(f, e, probe);
+                    } catch (Throwable t) {
+                        continue;
+                    }
+                    if (!wrote) {
+                        continue;
+                    }
+                    boolean matched = false;
+                    try {
+                        matched = Math.abs(e.getHealth() - probe) < 0.001F;
+                    } catch (Throwable ignored) {
+                        /* 允许：读失败按"未跟随"处理，仍会回填原值 */
+                    }
+                    try {
+                        f.set(e, orig); // 无论命中与否都回填：读陷阱只观察，不留副作用
+                    } catch (Throwable ignored) {
+                        /* 允许：回填失败不能中断其它字段的试探（该字段已在下一轮被跳过） */
+                    }
+                    if (matched) {
+                        addHit(hits, c.getSimpleName() + "." + f.getName());
+                    }
+                }
+                if (budget <= 0) {
+                    break;
+                }
+            }
+        } catch (Throwable t) {
+            SilentWatch.count("HealthFieldProbe#probeFields", t);
+        }
+        // ---- 同步层：同一套试探，写后按原类型回填 ----
+        try {
+            Map<?, ?> items = dataItems(e);
+            if (items != null) {
+                for (Object item : items.values()) {
+                    Object v = dataItemValue(item);
+                    if (!(v instanceof Number n)) {
+                        continue;
+                    }
+                    if (!SyncSlots.setNumeric(item, probe)) {
+                        continue;
+                    }
+                    boolean matched = false;
+                    try {
+                        matched = Math.abs(e.getHealth() - probe) < 0.001F;
+                    } catch (Throwable ignored) {
+                        /* 允许：读失败按"未跟随"处理，仍会回填原值 */
+                    }
+                    SyncSlots.setExact(item, v); // 原类型回填
+                    if (matched) {
+                        addHit(hits, "sync:" + n);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            SilentWatch.count("HealthFieldProbe#probeSync", t);
+        }
+        if (hits.isEmpty()) {
+            TRAP_MISS.incrementAndGet();
+        } else {
+            TRAP_HITS.incrementAndGet();
+        }
+        return hits;
+    }
+
+    /** 读陷阱自证行片段。 */
+    public static String trapLine() {
+        return "读陷阱=扫" + TRAP_SCANS.get() + "/中" + TRAP_HITS.get() + "/空" + TRAP_MISS.get();
+    }
+
+    private static void addHit(List<String> hits, String name) {
+        if (name != null && hits.size() < 4 && !hits.contains(name)) {
+            hits.add(name);
+        }
+    }
+
+    private static boolean numeric(Class<?> t) {
+        return t == float.class || t == double.class || t == int.class || t == long.class
+                || t == short.class || t == byte.class
+                || t == Float.class || t == Double.class || t == Integer.class;
+    }
+
+    private static boolean skipTrapName(String name) {
+        if (name == null) {
+            return true;
+        }
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        for (String s : TRAP_SKIP_NAMES) {
+            if (n.equals(s) || n.endsWith("_" + s)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -2,6 +2,7 @@ package com.terminalbane.core;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -1833,6 +1834,107 @@ public final class HookBridge {
             return;
         }
         ActionLedger.record("poolMute", "ForkJoinPool.execute 丢弃（池=" + name(pool) + "）");
+    }
+
+    // ==================================================================
+    // 【CR88b · 底层手段 A2】字段写闸：点名对手的 Field.set* 调用点被 agent 改指到这里。
+    // 白名单 = 只有非 com.terminalbane.* 的字段放行；写我方配置字段一律拒绝并留痕。
+    // 本类必须自包含（只依赖 java.*）——所以判据直接写在这里。
+    // ==================================================================
+    private static final java.util.concurrent.atomic.AtomicLong FW_BLOCKED =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** 【CR88b】被字段写闸拒绝的反射写次数（供自证行）。 */
+    public static long fwBlockedCount() {
+        return FW_BLOCKED.get();
+    }
+
+    /** 是否是我方字段（写它 = 越权；第三方没有写我方开关的合法身份）。 */
+    private static boolean fwOurs(Field f) {
+        try {
+            if (f == null) {
+                return false;
+            }
+            Class<?> d = f.getDeclaringClass();
+            String n = d == null ? "" : d.getName();
+            return n != null && n.startsWith("com.terminalbane.");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean fwBlock(Field f, String what) {
+        if (!fwOurs(f)) {
+            return false;
+        }
+        FW_BLOCKED.incrementAndGet();
+        String msg = "已拒绝第三方反射写我方字段：" + what + " ← " + caller();
+        log(msg);
+        event(msg);
+        return true;
+    }
+
+    public static void fwFieldSet(Field f, Object obj, Object value) throws IllegalAccessException {
+        if (fwBlock(f, "Field.set")) {
+            return;
+        }
+        f.set(obj, value);
+    }
+
+    public static void fwFieldSetBoolean(Field f, Object obj, boolean v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setBoolean")) {
+            return;
+        }
+        f.setBoolean(obj, v);
+    }
+
+    public static void fwFieldSetInt(Field f, Object obj, int v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setInt")) {
+            return;
+        }
+        f.setInt(obj, v);
+    }
+
+    public static void fwFieldSetLong(Field f, Object obj, long v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setLong")) {
+            return;
+        }
+        f.setLong(obj, v);
+    }
+
+    public static void fwFieldSetFloat(Field f, Object obj, float v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setFloat")) {
+            return;
+        }
+        f.setFloat(obj, v);
+    }
+
+    public static void fwFieldSetDouble(Field f, Object obj, double v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setDouble")) {
+            return;
+        }
+        f.setDouble(obj, v);
+    }
+
+    public static void fwFieldSetShort(Field f, Object obj, short v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setShort")) {
+            return;
+        }
+        f.setShort(obj, v);
+    }
+
+    public static void fwFieldSetByte(Field f, Object obj, byte v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setByte")) {
+            return;
+        }
+        f.setByte(obj, v);
+    }
+
+    public static void fwFieldSetChar(Field f, Object obj, char v) throws IllegalAccessException {
+        if (fwBlock(f, "Field.setChar")) {
+            return;
+        }
+        f.setChar(obj, v);
     }
 
     private static String name(Object o) {
