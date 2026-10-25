@@ -1,5 +1,26 @@
 # Changelog
 
+## CR88j — 2026-10-25（剑星空层改为无尽混沌 cosmic.glsl 程序化星空）
+
+> 用户澄清：不是剑身底图，而是「无尽混沌里剑的星空渲染没在我方剑身上」。承接 CR88i 的 16×144 贴图恢复，继续修**星空层效果**。
+
+### 根因
+
+- 旧 `bane_cosmic.fsh` 是「采样 `cosmic_0..9` 十张星图 + 5 层叠加」，实机看起来只有一条移动的光带；
+- 无尽混沌的星空不是贴图采样，而是 `星空物品/assets/minecraft/shaders/include/cosmic.glsl` 里的**程序化 16 层星场**（按方向分块/符号场/动画）算出来的；旧 shader 没有复用它。
+
+### 修
+
+- 将 `星空物品/.../shaders/include/cosmic.glsl` 复制进 mod 资源（`assets/minecraft/shaders/include/` 与 `assets/terminalbane/shaders/include/` 各一份，保证 `#moj_import <cosmic.glsl>` 在两个命名空间都能命中）。
+- `bane_cosmic.fsh` 改为直接调用 `cosmicSample / cosmicStar / cosmicMaskAlpha`；方向用物品模型本地坐标 `luv`（0..16），mask 仍是 `bane_sword_2d_mask`；时间用 `time * 20` 对齐 tick 量级。
+- 模型 / RenderType 不动（仍是 `terminalbane:bane_cosmic` + 附加混合）；底图/mask 使用 CR88i 恢复的 16×144 版本。
+
+### 验证与边界
+
+- `tools/selfcheck.sh` 全绿；
+- 装机：agent 不变 `499fb200…`（792,688 B）/ mod `fe166c19…`（2,918,764 B）；回滚点 `preCR88j-20261025-154900`；
+- **未启动游戏**：selfcheck 不编译 GLSL，运行期 shader 编译与视觉效果待实机。若加载失败，先看 `latest_game.log` 的 shader 错误，再回滚 `preCR88j-20261025-154900`。
+
 ## CR88i — 2026-10-25（diexv 改血残影 + 剑身贴图回滚）
 
 > 用户实机反馈两条：① diexv 被「只改血·钉死」击杀后客户端模型残留；② 我方剑剑身不渲染。本轮只修这两条，**未启动游戏**。
