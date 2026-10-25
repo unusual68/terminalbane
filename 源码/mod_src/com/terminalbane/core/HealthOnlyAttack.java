@@ -324,6 +324,19 @@ public final class HealthOnlyAttack {
                     GuardEvents.reportThrottled("healthPinKilled",
                             "[只改血·钉死] " + p.type + " 已被移除（原版 deathTime 机制，剩余 "
                                     + p.ticks + " tick）｜累计 " + PINNED_KILLED.get());
+                    // 【2026-10-25 修 diexv 残影】原版 deathTime 移除通常会发移除包；但 diexv 的
+                    //   EntityMixin 会 cancel setRemoved（haveDiexv>0），客户端模型留下。
+                    //   记进 GHOSTS，让客户端 EntityPurgeClient 按 UUID 强制摘掉；DeepCleanup 补移除包/清容器。
+                    try {
+                        if (e != null) {
+                            GhostRegistry.rememberGhost(e);
+                            DeepCleanup.onRemoved(e);
+                        } else {
+                            GhostRegistry.rememberGhost(p.id, p.type);
+                        }
+                    } catch (Throwable ignored) {
+                        /* 允许：清理失败不影响击杀结果 */
+                    }
                     HealthTakeover.end(p.id);
                     continue;
                 }
@@ -341,6 +354,13 @@ public final class HealthOnlyAttack {
                     HealthTakeover.end(p.id);
                     if (forced) {
                         PINNED_FORCED.incrementAndGet();
+                        // 强制移除同样可能被 diexv 的 setRemoved mixin 挡住 ⇒ 走客户端幽灵清理。
+                        try {
+                            GhostRegistry.rememberGhost(e);
+                            DeepCleanup.onRemoved(e);
+                        } catch (Throwable ignored) {
+                            /* 允许：清理失败不影响击杀结果 */
+                        }
                         GuardEvents.reportThrottled("healthPinForced",
                                 "[只改血·钉死·兜底] " + p.type + " 超时后强制移除"
                                         + "（deathTime/tickDeath/remove）｜累计兜底 " + PINNED_FORCED.get());

@@ -27,7 +27,21 @@ public final class GhostRegistry {
             if (e == null) {
                 return;
             }
-            UUID id = e.getUUID();
+            String nm = "";
+            try {
+                nm = e.getName() == null ? "" : e.getName().getString();
+            } catch (Throwable ignored) {
+                /* 允许：名字取不到就只按 UUID 记 */
+            }
+            rememberGhost(e.getUUID(), nm);
+        } catch (Throwable ignored) {
+            /* 允许：记幽灵失败不能影响击杀/清理 */
+        }
+    }
+
+    /** 【2026-10-25 修 diexv 残影】实体已 unload/取不到对象时，仍要能按 UUID 让客户端清残留。 */
+    public static void rememberGhost(UUID id, String name) {
+        try {
             if (id == null) {
                 return;
             }
@@ -40,15 +54,32 @@ public final class GhostRegistry {
             }
             GHOSTS.put(id, TrustedClock.monoMillis() + 600_000L);
             // 【第32轮修100】顺手记下显示名（客户端 Boss 条清道夫用；去色码在读取时做）
-            try {
-                String nm = e.getName() == null ? "" : e.getName().getString();
-                if (nm != null && !nm.isEmpty()) {
-                    GHOST_NAMES.put(id, nm);
-                }
-            } catch (Throwable ignored) {
+            if (name != null && !name.isEmpty()) {
+                GHOST_NAMES.put(id, name);
             }
         } catch (Throwable ignored) {
+            /* 允许：记幽灵失败不能影响击杀/清理 */
         }
+    }
+
+    /** 【2026-10-25】纯幽灵名单的未过期条数：客户端扫描闸门不能只看 Suppressor.LIST，
+     *  否则“只走 HealthOnlyAttack 钉死、没进压制名单”的目标永远触发不了客户端清理。 */
+    public static int ghostCount() {
+        int n = 0;
+        long now = TrustedClock.monoMillis();
+        try {
+            for (Map.Entry<UUID, Long> en : GHOSTS.entrySet()) {
+                Long until = en.getValue();
+                if (until != null && now <= until) {
+                    n++;
+                } else {
+                    GHOSTS.remove(en.getKey());
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：条数读不到就按 0 处理，客户端最多少扫一轮 */
+        }
+        return n;
     }
 
     /** 第31轮修64：客户端清幽灵的判据 = 压制名单 ∪ 生成封印 ∪ 幽灵名单。 */

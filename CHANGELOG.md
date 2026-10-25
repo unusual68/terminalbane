@@ -1,5 +1,31 @@
 # Changelog
 
+## CR88i — 2026-10-25（diexv 改血残影 + 剑身贴图回滚）
+
+> 用户实机反馈两条：① diexv 被「只改血·钉死」击杀后客户端模型残留；② 我方剑剑身不渲染。本轮只修这两条，**未启动游戏**。
+
+### 1. diexv 残影
+
+- **根因**：diexv 的 `EntityMixin#onSetRemoved` / `LivingEntityMixin#onRemove` 在 `haveDiexv()>0` 时 `cancel()` 移除；我们的 `HealthOnlyAttack` 只把**服务端**自定义血 `haveDiexv` 写 0，客户端副本仍 >0 ⇒ 客户端 `setRemoved` 被取消，模型留在客户端。
+- **修**：
+  - `HealthOnlyAttack.pinTick` 在检测到移除/强制移除时 `GhostRegistry.rememberGhost` + `DeepCleanup.onRemoved`，让 `EntityPurgeClient` 按 UUID 走客户端幽灵清除；
+  - `GhostRegistry` 新增 `rememberGhost(UUID, String)` 重载（实体已 unload 也能记）与 `ghostCount()`；
+  - `EntityPurgeClient` 扫描闸门从 `Suppressor.LIST` 扩到 `LIST + GHOSTS`：原来钉死目标不进 LIST ⇒ 客户端直接 return，残影无人清。
+- **验证**：`tools/selfcheck.sh` 全绿；装机 agent 不变 `499fb200…`（792,688 B）/ mod `c7cb617e…`（2,909,374 B）；回滚点 `preCR88i-20261025-152755`。
+- **实机待验**：钉死 diexv 后客户端模型应在约 1 秒内消失（`EntityPurgeClient` 500ms 扫描 + `onGhostRenderHide` 先隐藏）。
+
+### 2. 剑身不渲染
+
+- **根因**：`dcbabc5`（CR85h「行为零 diff」）把 `bane_sword_2d.png` 从 16×144（4,233 B）替换成 16×16（282 B）、`bane_sword_2d_mask.png` 从 4,381 B 换成 265 B，并删掉三个 `.mcmeta`。模型 `layer0` 仍指 `bane_sword_2d` ⇒ 16×16 静帧/近黑剪影，剑身看起来没有渲染。
+- **修**：从 `cfc1ef3`（CR85c）恢复 `bane_sword_2d*.png` 与原 `.mcmeta`（16×144 动画底图 + 16×144 mask + 16×448 layer），模型 JSON 不动。
+- **验证**：构建产物 `assets/terminalbane/textures/item/bane_sword_2d.png` 4,233 B、mask 4,381 B、mcmeta 306 B；selfcheck 全绿；装机 md5 一致。
+- **实机待验**：第一人称 / 物品栏应看到完整剑身与星空层。
+
+### 3. 其他
+
+- 同步重生成 `docs/40` / `docs/20`（selfcheck ①d/①e 因新增方法/实机配置键数变化）。
+- 未启动游戏；运行期结论待下一局。
+
 ## CR88h 实机验收 — 2026-10-25（21:00 局）
 
 > 用户开局；agent `499fb200621497f64d910decdd2d7d7f` / mod `9b361d0f259a961a408a73e574b3f1f0`，与装机一致。完整表格与证据见 [docs/61-实机验收-CR88h-20261025.md](docs/61-实机验收-CR88h-20261025.md)。

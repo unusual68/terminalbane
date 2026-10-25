@@ -304,7 +304,9 @@ public final class EntityPurgeClient {
         int ghostTracked = 0;
         int typeTracked = 0;
         try {
-            ghostTracked = GhostRegistry.activeCount();
+            // 【2026-10-25】必须把 GHOSTS 也算进来：HealthOnlyAttack 钉死的目标不进 Suppressor.LIST，
+            //   只看 activeCount() 会让客户端扫描永远提前 return，残影无人清。
+            ghostTracked = GhostRegistry.activeCount() + GhostRegistry.ghostCount();
             typeTracked = TypePurge.inCaseCount();
         } catch (Throwable ignored) {
             /* 允许：读不到名单就按“有候选”处理（继续扫，不误判为空） */
