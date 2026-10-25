@@ -125,6 +125,14 @@ public final class BaneConfig {
      * {@code TRAP_RESTORE_FAIL}；只探非 final 的数字字段并跳过时间/坐标类字段。默认开（观测写）。
      */
     public static boolean readTrap = true;
+    /** 【CR88d · K5】事件取消镜像：只读记录关键事件被取消（不取消、不改事件）。默认开。 */
+    public static boolean eventCancelAudit = true;
+    /** 【CR88d · K6】datapack tag 哨兵：启动后只读扫描 replace:true + bypasses_* 的可疑 tags。默认开。 */
+    public static boolean tagSentinel = true;
+    /** 【CR88d · K7】Capability 审计：只读记录实体/物品上挂载的 capability。默认开。 */
+    public static boolean capabilityAudit = true;
+    /** 【CR88d · A10】引用身份校验扩展：只读比对玩家背包列表与同步数据 map 的对象身份。默认开。 */
+    public static boolean identityAudit = true;
     /** 【修299】默认改为 **true**：K 菜单豁免（菜单开着期间不回写、关闭即重基线）已消除误伤，
      *  因此回写可以安全默认打开——关键开关被外部改动会被当场写回（而不是只告警）。 */
     /** 【第32轮修291 · 取长补短】⑥世界覆盖渲染：帧末自绘覆盖层（状态条自证）。 */

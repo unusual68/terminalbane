@@ -54,6 +54,16 @@ public final class BanePages {
                 "只在【多路对账】发现「getHealth 与所有字段都不一致」时触发：写 cur±1 → 读 getter 看是否跟随 → "
                         + "立即回填原值，用来定位真正的血量字段/同步槽。只探数字字段，跳过时间/坐标类字段；净副作用为零",
                 () -> BaneConfig.readTrap, v -> BaneConfig.readTrap = v));
+        // 【CR88d】纯观测四条：只记账，不改战斗链
+        host.add(new CategoryOption("只读观测（CR88d）"));
+        host.add(new BooleanOption("事件取消镜像", "关键事件被 HIGHEST 取消时记一条（不取消、不改事件）",
+                () -> BaneConfig.eventCancelAudit, v -> BaneConfig.eventCancelAudit = v));
+        host.add(new BooleanOption("datapack tag 哨兵", "启动后扫描 replace:true + bypasses_* 的可疑标签文件",
+                () -> BaneConfig.tagSentinel, v -> BaneConfig.tagSentinel = v));
+        host.add(new BooleanOption("Capability 审计", "记录实体/物品上挂载的 capability（只读）",
+                () -> BaneConfig.capabilityAudit, v -> BaneConfig.capabilityAudit = v));
+        host.add(new BooleanOption("引用身份校验", "比对玩家背包列表/同步数据 map 的对象身份（只读）",
+                () -> BaneConfig.identityAudit, v -> BaneConfig.identityAudit = v));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

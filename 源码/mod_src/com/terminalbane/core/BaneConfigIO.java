@@ -360,6 +360,10 @@ public static void load() {
         BaneConfig.fieldIsolationRewrite = readBool(properties, "fieldIsolationRewrite", BaneConfig.fieldIsolationRewrite);
         BaneConfig.fieldReconcile = readBool(properties, "fieldReconcile", BaneConfig.fieldReconcile); // 【CR88a】
         BaneConfig.readTrap = readBool(properties, "readTrap", BaneConfig.readTrap); // 【CR88b · A5】
+        BaneConfig.eventCancelAudit = readBool(properties, "eventCancelAudit", BaneConfig.eventCancelAudit); // 【CR88d · K5】
+        BaneConfig.tagSentinel = readBool(properties, "tagSentinel", BaneConfig.tagSentinel); // 【CR88d · K6】
+        BaneConfig.capabilityAudit = readBool(properties, "capabilityAudit", BaneConfig.capabilityAudit); // 【CR88d · K7】
+        BaneConfig.identityAudit = readBool(properties, "identityAudit", BaneConfig.identityAudit); // 【CR88d · A10】
         BaneConfig.swapOverlay = readBool(properties, "swapOverlay", BaneConfig.swapOverlay);
         BaneConfig.superForceRender = readBool(properties, "superForceRender", BaneConfig.superForceRender);
         BaneConfig.allReturnSwap = readBool(properties, "allReturnSwap", BaneConfig.allReturnSwap);
@@ -723,6 +727,10 @@ public static void save() {
         properties.setProperty("fieldIsolationRewrite", Boolean.toString(BaneConfig.fieldIsolationRewrite));
         properties.setProperty("fieldReconcile", Boolean.toString(BaneConfig.fieldReconcile)); // 【CR88a】
         properties.setProperty("readTrap", Boolean.toString(BaneConfig.readTrap)); // 【CR88b · A5】
+        properties.setProperty("eventCancelAudit", Boolean.toString(BaneConfig.eventCancelAudit)); // 【CR88d · K5】
+        properties.setProperty("tagSentinel", Boolean.toString(BaneConfig.tagSentinel)); // 【CR88d · K6】
+        properties.setProperty("capabilityAudit", Boolean.toString(BaneConfig.capabilityAudit)); // 【CR88d · K7】
+        properties.setProperty("identityAudit", Boolean.toString(BaneConfig.identityAudit)); // 【CR88d · A10】
         properties.setProperty("swapOverlay", Boolean.toString(BaneConfig.swapOverlay));
         properties.setProperty("superForceRender", Boolean.toString(BaneConfig.superForceRender));
         properties.setProperty("allReturnSwap", Boolean.toString(BaneConfig.allReturnSwap));

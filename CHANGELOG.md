@@ -1,5 +1,49 @@
 # Changelog
 
+## CR88d — 2026-10-25（纯观测四条：K5/K6/K7 + A10）
+
+> 按上一轮建议先做**只读观测**：不改战斗链、不改字节码，只把“对手在哪一层动手”变成日志证据。
+
+### 1. K5 事件取消镜像
+
+- 新增 `core/EventCancelAudit`：在 `AttackEntityEvent` / `LivingAttackEvent` / `LivingHurtEvent` /
+  `LivingDamageEvent` / `LivingDeathEvent` / `PlayerInteractEvent` / `BlockEvent.BreakEvent` /
+  `EntityJoinLevelEvent` / `CommandEvent` 上挂 `priority=LOWEST, receiveCanceled=true` 监听器；
+  只在 `isCanceled()` 时记账（事件类 + 次数），不取消、不改事件。
+- 边界：Forge 不暴露 `setCanceled` 的调用者，所以只能回答“哪类事件被掐/频率”，不能指认具体 mod。
+
+### 2. K6 datapack tag 哨兵
+
+- 新增 `core/DatapackTagSentinel`：`ServerStartedEvent` 后只读扫描 `data/<ns>/tags/**`，
+  文件同时出现 `"replace": true` 与 `bypasses_` ⇒ 记一条（文件名 + 计数）。
+- 边界：只看结构性指纹，不解析 JSON 语义；可能多报，不会漏掉“整组替换”这种形态。
+
+### 3. K7 Capability 审计
+
+- 新增 `core/CapabilityAudit`：监听 `AttachCapabilitiesEvent<Entity>` / `<ItemStack>`，
+  只读记录对象类 + capability 名 + provider 类；同一“对象类|能力名”30 秒最多一条。
+
+### 4. A10 引用身份校验扩展
+
+- 新增 `core/IdentityAudit`：每 20 tick 比对在线玩家的 `Inventory.items` 与
+  `SynchedEntityData.itemsById` 的**对象身份**；被换对象就记账（只读，不写回）。
+- 实体表仍由既有 `EntityListGuard` 负责；两者不抢写。
+
+### 5. 接线与开关
+
+- `TerminalBaneMod` 注册三个事件监听器；`BusGuard.RESURRECT_LIST` 加入保活清单；
+  `EntityPurge.onServerTick` 驱动 `IdentityAudit.tick`；`GuardPulse` 自证行加入四条摘要。
+- 新开关：`eventCancelAudit` / `tagSentinel` / `capabilityAudit` / `identityAudit`（均默认开）；
+  K 菜单【攻击】页加“只读观测（CR88d）”分组；`KeyNames` 标签、`BaneConfigIO` 读写齐全。
+
+### 6. 验证与装机
+
+- `selfcheck.sh`：**全阶段通过（RC=0）**，mod 冒烟 147/147、mixin 60 个/119 注入点失败 0。
+- 装机：`bash tools/install.sh preCR88d` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `50e36e5ddf2934abe522c3d6f3aa1526`（787,926 B）；mod `28fab10938f176b040b651078bb4d675`（2,892,320 B）。
+- 回滚点：`preCR88d-20261025-075816`（agent + mod 各一份；agent 备份 md5 `50e36e5ddf2934abe522c3d6f3aa1526`）。
+
+
 ## CR88c — 2026-10-25（A1 读重定向反制 + A2 补强 + 评审修复）
 
 > 承接「按你的诚实边界改」：把 CR88b 留下的边界逐条落到代码，并顺手审查我方模组。

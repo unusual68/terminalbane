@@ -115,7 +115,9 @@ public final class BusGuard {
             KillFeed.class,
             com.terminalbane.entity.SwordWarden.class,
             // 【D5 · 2026-10-20】新监听器也要保活（否则被摘后背包脉冲静默失效）
-            com.terminalbane.core.InventoryPulseEvents.class
+            com.terminalbane.core.InventoryPulseEvents.class,
+            // 【CR88d】纯观测监听器也要保活
+            EventCancelAudit.class, DatapackTagSentinel.class, CapabilityAudit.class
     };
 
     /** 【修322】主动保活计数（缺一次补一次）。 */

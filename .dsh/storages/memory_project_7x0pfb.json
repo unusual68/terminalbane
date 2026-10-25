@@ -222,6 +222,33 @@
         ],
         "createdAt": 1792911286565,
         "updatedAt": 1792911286565
+      },
+      "4fd8448c-5ecd-4b55-8c85-7b589d084d3b": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88d（2026-10-25）落地纯观测四条：K5 EventCancelAudit（关键事件 LOWEST+receiveCanceled 只读记录取消，不指认取消者）、K6 DatapackTagSentinel（ServerStartedEvent 后只读扫描 tags 资源，replace:true+bypasses_ 记账）、K7 CapabilityAudit（AttachCapabilitiesEvent<Entity/ItemStack> 只读记录 provider）、A10 IdentityAudit（每20 tick 比对玩家 Inventory.items 与 SynchedEntityData.itemsById 对象身份，只读不写回）。接线：TerminalBaneMod safeRegister 三个监听器 + BusGuard.RESURRECT_LIST 保活 + EntityPurge.onServerTick 驱动 IdentityAudit + GuardPulse 自证行；新增 4 个 BaneConfig 开关默认开、K菜单“只读观测（CR88d）”分组、KeyNames/IO。selfcheck 全绿 RC=0；装机 agent 50e36e5ddf2934abe522c3d6f3aa1526（787,926B）/ mod 28fab10938f176b040b651078bb4d675（2,892,320B）；回滚点 preCR88d-20261025-075816。边界：K5 不能指认 setCanceled 调用者；K6 只做结构性指纹不解析 JSON；A10 只读不写回，实体表仍由 EntityListGuard 守。",
+        "keywords": [
+          "dshamc",
+          "cr88d",
+          "k5",
+          "事件取消",
+          "eventcancelaudit",
+          "k6",
+          "tag哨兵",
+          "datapacktagsentinel",
+          "k7",
+          "capabilityaudit",
+          "a10",
+          "identityaudit",
+          "只读观测",
+          "selfcheck",
+          "装机",
+          "precr88d"
+        ],
+        "createdAt": 1792915148980,
+        "updatedAt": 1792915148980
       }
     }
   }

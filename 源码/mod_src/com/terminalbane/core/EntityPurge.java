@@ -243,6 +243,12 @@ public final class EntityPurge {
             } catch (Throwable ignored) {
                 SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
+            // 【CR88d · A10】引用身份校验（只读；内部 20 tick 节流）
+            try {
+                IdentityAudit.tick(event.getServer());
+            } catch (Throwable ignored) {
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
+            }
             // 【修334-W2】tick 停摆哨兵打点：这一行就是「剑还醒着」的证据；停摆 >5 秒哨兵会抓栈点名
             try {
                 TickSentry.beat();

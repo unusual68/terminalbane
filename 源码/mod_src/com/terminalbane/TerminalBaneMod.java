@@ -201,6 +201,10 @@ public class TerminalBaneMod {
         safeRegister(InventoryGuard.class);
         // 【D7 · 2026-10-20】背包变更脉冲（拾取/丢弃/合成/换装/容器/换维度）⇒ 全背包扫描的失效信号
         safeRegister(com.terminalbane.core.InventoryPulseEvents.class);
+        // 【CR88d】纯观测四条：事件取消镜像 / datapack tag 哨兵 / Capability 审计（身份校验由 tick 驱动）
+        safeRegister(com.terminalbane.core.EventCancelAudit.class);
+        safeRegister(com.terminalbane.core.DatapackTagSentinel.class);
+        safeRegister(com.terminalbane.core.CapabilityAudit.class);
         // 总线守护：记住真总线（之后被换 → 写回；不看是谁换的）
         BusGuard.remember(net.minecraftforge.common.MinecraftForge.EVENT_BUS);
         reportLedger626();
