@@ -122,7 +122,7 @@ public final class GuardPulse {
                     + " ｜ " + AbilityBaseline.summary()
                     + " ｜ " + FieldReconcile.summary()
                     + " ｜ " + EventCancelAudit.line() + " " + DatapackTagSentinel.line()
-                    + " " + CapabilityAudit.line() + " " + IdentityAudit.line()
+                    + " " + CapabilityAudit.line() + " " + IdentityAudit.line() + " " + EntryProbe.line()
                     + " ｜ " + ReflectContract.summary();
             out[4] = "【5/6 世界】" + RegistryGuard.summary() + " ｜ " + SaveProbe.summary()
                     + " ｜ " + ModeGuard.summary() + " ｜ " + StateProbe.summary()

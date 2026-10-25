@@ -64,6 +64,8 @@ public final class BanePages {
                 () -> BaneConfig.capabilityAudit, v -> BaneConfig.capabilityAudit = v));
         host.add(new BooleanOption("引用身份校验", "比对玩家背包列表/同步数据 map 的对象身份（只读）",
                 () -> BaneConfig.identityAudit, v -> BaneConfig.identityAudit = v));
+        host.add(new BooleanOption("入口探针（B6）", "记录谁在调处决/接管/清场/对账登记（采样，不插字节码）",
+                () -> BaneConfig.entryProbe, v -> BaneConfig.entryProbe = v));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

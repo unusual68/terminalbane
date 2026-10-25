@@ -968,7 +968,9 @@ final class BanePipeline {
             } catch (Throwable ignored) {
                 AgentLog.count("silent:BaneTransformer");
             }
-            boolean hooksOk = !owner.cfg.resolveGate || owner.hookVisible(loader);
+            // 【CR88f 评审修复】桥可见性是硬前提：resolveGate 只控制“预检/解析”策略，不能绕过
+            //   “目标加载器看不到 HookBridge”这一事实；否则改写的调用点运行时会 NoClassDefFoundError。
+            boolean hooksOk = owner.hookVisible(loader);
             // 第28轮修18 安全阀：**非对手类**（只靠调用点规则命中，例如原版 ItemStack）走“轻量视图” ——
             // 只做调用点修复，绝不封印它的任何方法、也不做 exit/线程/技术守卫替换。
             // 【第32轮修224·紧急】框架/原版类**永不用重型视图**：forceThirdParty 只允许让"调用点修复"生效，

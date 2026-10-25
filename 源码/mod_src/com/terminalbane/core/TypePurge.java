@@ -143,6 +143,7 @@ public final class TypePurge {
 
     /** 【第32轮修83】把某类型拉进清场名单。 */
     public static void sweepType(String className, long ms) {
+        EntryProbe.enter("TypePurge.sweepType");
         try {
             // 【CR88c 评审修复】安全模式/研究档只观测：类型清场是主动干预，必须让路。
             if (ModeGate.skip("TypePurge.sweepType")) {

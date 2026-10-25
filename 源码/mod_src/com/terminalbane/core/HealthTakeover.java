@@ -171,6 +171,7 @@ public final class HealthTakeover {
 
     /** 写接管：true = 已接住（调用方取消原写入）。 */
     public static boolean write(LivingEntity e, float value) {
+        EntryProbe.enter("HealthTakeover.write");
         try {
             if (!active(e) || !Float.isFinite(value) || e.level() == null || e.level().isClientSide()) {
                 return false;

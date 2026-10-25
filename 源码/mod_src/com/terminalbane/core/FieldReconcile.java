@@ -92,6 +92,7 @@ public final class FieldReconcile {
 
     /** 登记一个要盯的目标（由处决链调用；同一目标重复登记只算一次）。 */
     public static void track(LivingEntity e) {
+        EntryProbe.enter("FieldReconcile.track");
         if (e == null || !BaneConfig.fieldReconcile || BaneCore.isRealPlayer(e)) {
             return; // 真人玩家绝不进对账/读陷阱（防止 A5 试探写玩家血量）
         }

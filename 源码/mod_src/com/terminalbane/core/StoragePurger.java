@@ -112,6 +112,7 @@ public final class StoragePurger {
     }
     /** 把实体从该维度的实体存储里彻底摘掉，返回是否真的摘到了。 */
     public static boolean purge(Level level, Entity entity) {
+        EntryProbe.enter("StoragePurger.purge");
         // 【修626-CG】只服务端：静态根枚举/容器摘除在客户端跑会改本地副本（失步）
         if (level != null && level.isClientSide()) { return false; }
         if (BaneConfig.safeMode) { ActionLedger.record("safeMode", "安全模式：跳过容器摘除"); return false; }   // 【修626-BI · 3】

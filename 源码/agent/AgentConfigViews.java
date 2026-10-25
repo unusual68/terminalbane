@@ -12,6 +12,8 @@ final class AgentConfigViews {
     }
 
     private static volatile AgentConfig FOREIGN_GUARD_VIEW;
+    private static volatile boolean FOREIGN_GUARD_WRITE;
+    private static volatile boolean FOREIGN_GUARD_READ;
     private static volatile AgentConfig VIEW_SRC_THREAD;
     private static volatile AgentConfig VIEW_SRC_CALLFIX;
     private static volatile AgentConfig VIEW_THREAD;
@@ -145,14 +147,19 @@ public static AgentConfig foreignGuardView(AgentConfig self) {
         //   ⚠️ 只读约定：调用方（BytecodeEditor.process）不得修改它。
         // 【CR88c 评审修复】必须把 self 的字段读写闸复制进来：否则用户关掉 fieldWriteGuard/fieldReadGuard，
         //   生成类路径仍用默认 true ⇒ 开关“关了却无效”。
-        if (FOREIGN_GUARD_VIEW != null) {
-            return FOREIGN_GUARD_VIEW;
+        boolean write = self == null || self.fieldWriteGuard;
+        boolean read = self == null || self.fieldReadGuard;
+        AgentConfig cached = FOREIGN_GUARD_VIEW;
+        if (cached != null && FOREIGN_GUARD_WRITE == write && FOREIGN_GUARD_READ == read) {
+            return cached;
         }
         AgentConfig v = new AgentConfig();
         v.enabled = true;
         v.sealForeignNames = true;
-        v.fieldWriteGuard = self == null || self.fieldWriteGuard;
-        v.fieldReadGuard = self == null || self.fieldReadGuard;
+        v.fieldWriteGuard = write;
+        v.fieldReadGuard = read;
+        FOREIGN_GUARD_WRITE = write;
+        FOREIGN_GUARD_READ = read;
         FOREIGN_GUARD_VIEW = v;
         return v;
     }

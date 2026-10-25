@@ -354,7 +354,8 @@ public final class BytecodeEditor {
     }
 
     /**
-     * 主入口（第28轮修5）：allowHooks=false 时**只做方法封印**，跳过全部“调用点替换”
+     * 主入口（第28轮修5）：allowHooks=false 时**只做方法封印 + 栈等价的字段读写指令改写**，
+     * 跳过需要 HookBridge 的“调用点替换”（字段读写闸不依赖桥，3 字节原地改，仍允许）。
      * （目标类所在加载器看不到 mod 域 HookBridge 时必须如此 —— 否则运行到被改写的调用点
      * 会 NoClassDefFoundError；第28轮修3 在 pig2mod 服务层类上实测踩中）。
      */
@@ -883,7 +884,7 @@ public final class BytecodeEditor {
                         CallFix hitFix = matchFix(owner, mname, mdesc);
                         if (hitFix != null) {
                             changed = applyFix(b, i, op, hitFix, owner, mname, mdesc) || changed;
-                        } else if (cfg.fieldReadGuard && allowHooks && op == 0xB8
+                        } else if (fieldReadOn && allowHooks && drillScoped && op == 0xB8
                                 && isYongaiFieldHandler(owner)
                                 && "getField".equals(mname)
                                 && "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;".equals(mdesc)) {
@@ -895,7 +896,7 @@ public final class BytecodeEditor {
                             if (changed) {
                                 FIELD_HANDLER_BRIDGED.incrementAndGet();
                             }
-                        } else if (cfg.fieldReadGuard && allowHooks && op == 0xB8
+                        } else if (fieldReadOn && allowHooks && drillScoped && op == 0xB8
                                 && isYongaiFieldHandler(owner)
                                 && "setField".equals(mname)
                                 && "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V".equals(mdesc)) {

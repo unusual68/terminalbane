@@ -206,6 +206,7 @@ public final class BaneCore {
      * @return 是否成功（打出伤害或强制移除）
      */
     public static boolean execute(Entity target, Player attacker) {
+        EntryProbe.enter("BaneCore.execute");
         LAST_OUTCOME.set(Outcome.NO_EFFECT);
         if (target == null || target == attacker) {
             return false;

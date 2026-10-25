@@ -474,6 +474,7 @@ public final class EntityPurge {
      * <p>对手重建一次，2 秒内又被清掉 ⇒ 形成**压倒性持续清场**；与「拒收生成」形成前后夹击。
      */
     public static int sweepInCaseTypes(MinecraftServer server) {
+        EntryProbe.enter("EntityPurge.sweepInCaseTypes");
         int killed = 0;
         try {
             if (server == null) {

@@ -1,5 +1,50 @@
 # Changelog
 
+## CR88f — 2026-10-25（B6 入口探针 + 模组/agent 评审修复）
+
+> 下一批原计划是 B6/B7/A8。实际只落 **B6 的 Java 层等价物**（不插字节码，避开 StackMap 风险），
+> 并把 mod+agent 评审发现的两个 agent 真问题修掉；B7 通用返回值替换、A8 getter unmodifiable 仍保留为明确边界。
+
+### 1. B6 方法入口探针
+
+- 新增 `core/EntryProbe`：在 `BaneCore.execute` / `HealthTakeover.write` / `StoragePurger.purge` /
+  `TypePurge.sweepType` / `FieldReconcile.track` / `EntityPurge.sweepInCaseTypes` 第一行显式调用；
+  用 `StackWalker` 取第一个 `com.terminalbane.*` 之外的调用者。
+- 采样：每个入口前 20 次全采，之后每 100 次一次；同“入口|调用者”30 秒最多一条。
+- 新开关 `entryProbe`（默认开）；K 菜单【只读观测（CR88d）】组加项；`GuardPulse` 自证行加 `入口探针=…`。
+- 诚实边界：不是字节码入口插桩，不覆盖所有方法；只回答“关键入口被谁调”。
+
+### 2. agent 评审修复
+
+- **A1 作用域漏洞**：`FieldHandler.getField/setField` 改写原先没有 `drillScoped`；永爱的调用点通常在
+  原版类（`classSlash=net/minecraft/...`），`DrillTargets.isDrill(classSlash)` 为 false ⇒ A1 在最需要的
+  场景不触发。改为 `fieldReadOn && allowHooks && drillScoped`。
+- **`foreignGuardView` 缓存失效**：原单例缓存首次构建后不再随 `fieldWriteGuard/fieldReadGuard` 变化；
+  改为按两个开关值做缓存键。
+- **`hooksOk` 绕过可见性**：`hooksOk = !resolveGate || hookVisible(loader)` 在 `resolveGate=false` 时
+  仍允许桥改写，目标加载器看不到 `HookBridge` 会 `NoClassDefFoundError`；改为 `hooksOk = hookVisible(loader)`。
+- `BytecodeEditor.process` 文档改为“allowHooks=false = 方法封印 + 栈等价字段读写指令改写”，与实现一致。
+
+### 3. 模组 + agent 评审
+
+- 新增 [docs/59-评审-模组与agent-CR88f-20261025.md](docs/59-评审-模组与agent-CR88f-20261025.md)：
+  结论“有条件可发布”；列出 agent 侧 A-1~A-9、mod 侧 M-1~M-8，区分“已修/未修/边界”。
+- 优先修三条：A-1 `hooksOk`（已修）、A-6 影子同步审计覆盖新 `fw*` 桥（未修）、M-1 `syncValue` 精确匹配（未修）。
+
+### 4. B7/A8/E9 边界
+
+- **B7 通用返回值替换**：未做 `areturn/ireturn` 插桩；现有 `HealthTakeover` Mixin 只在 pin-only 时
+  接管 `getHealth/isAlive/isDeadOrDying` 的返回值，属于点状 B7。
+- **A8 集合视图化**：现有 `StoragePurger.copyAll` 只做遍历前快照；没有把 getter 返回值改成 unmodifiable。
+- **E9 VarHandle 写面**：`HookBridge165` 已守创建面；`VarHandle.set*` 调用点仍未接管。
+
+### 5. 验证与装机
+
+- `selfcheck.sh`：**全阶段通过（RC=0）**；mod 冒烟 147/147、mixin 60 个/119 注入点失败 0。
+- 装机：`bash tools/install.sh preCR88f` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `a77a26317c4ffd85c67f7c0c65e8fc3b`（788,299 B）；mod `e8ec3e8c8560d2fd2f243ead79e3b59f`（2,897,313 B）。
+- 回滚点：`preCR88f-20261025-091230`（agent + mod 各一份；agent 备份 md5 `f58e47d215f67870b7baca5a56b081ab`）。
+
 ## CR88e — 2026-10-25（A5 参数化 + A3/A4 拦截点探针）
 
 > 继续按“只读观测 → 对手打法 → 语义等价”的顺序：A5 扩到吸收语义，A3/A4 先在 A1/A2 的拦截点记账；

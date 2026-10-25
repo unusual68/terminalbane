@@ -133,6 +133,8 @@ public final class BaneConfig {
     public static boolean capabilityAudit = true;
     /** 【CR88d · A10】引用身份校验扩展：只读比对玩家背包列表与同步数据 map 的对象身份。默认开。 */
     public static boolean identityAudit = true;
+    /** 【CR88f · B6】关键入口探针：记录谁在调处决/接管/清场/对账登记（Java 层等价物，不插字节码）。默认开。 */
+    public static boolean entryProbe = true;
     /** 【修299】默认改为 **true**：K 菜单豁免（菜单开着期间不回写、关闭即重基线）已消除误伤，
      *  因此回写可以安全默认打开——关键开关被外部改动会被当场写回（而不是只告警）。 */
     /** 【第32轮修291 · 取长补短】⑥世界覆盖渲染：帧末自绘覆盖层（状态条自证）。 */

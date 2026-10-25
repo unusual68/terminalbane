@@ -267,6 +267,7 @@ public final class KeyNames {
         EXACT.put("tagSentinel", "datapack tag 哨兵｜replace:true + bypasses_* 扫描（只读）"); // 【CR88d · K6】
         EXACT.put("capabilityAudit", "Capability 审计｜记录挂载的 capability（只读）"); // 【CR88d · K7】
         EXACT.put("identityAudit", "引用身份校验｜背包/同步 map 被换对象时记账（只读）"); // 【CR88d · A10】
+        EXACT.put("entryProbe", "入口探针｜谁在调处决/接管/清场/对账（采样，只读）"); // 【CR88f · B6】
         EXACT.put("fieldRollback", "字段回溯｜经验/等级被清零 ⇒回滚快照");
         EXACT.put("fixPlayerBox", "包围盒自愈｜零尺寸玩家盒 ⇒重建");
         EXACT.put("fixPlayerPos", "位置补写｜游戏没推进位置时自己推");

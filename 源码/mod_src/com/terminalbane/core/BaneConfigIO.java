@@ -364,6 +364,7 @@ public static void load() {
         BaneConfig.tagSentinel = readBool(properties, "tagSentinel", BaneConfig.tagSentinel); // 【CR88d · K6】
         BaneConfig.capabilityAudit = readBool(properties, "capabilityAudit", BaneConfig.capabilityAudit); // 【CR88d · K7】
         BaneConfig.identityAudit = readBool(properties, "identityAudit", BaneConfig.identityAudit); // 【CR88d · A10】
+        BaneConfig.entryProbe = readBool(properties, "entryProbe", BaneConfig.entryProbe); // 【CR88f · B6】
         BaneConfig.swapOverlay = readBool(properties, "swapOverlay", BaneConfig.swapOverlay);
         BaneConfig.superForceRender = readBool(properties, "superForceRender", BaneConfig.superForceRender);
         BaneConfig.allReturnSwap = readBool(properties, "allReturnSwap", BaneConfig.allReturnSwap);
@@ -731,6 +732,7 @@ public static void save() {
         properties.setProperty("tagSentinel", Boolean.toString(BaneConfig.tagSentinel)); // 【CR88d · K6】
         properties.setProperty("capabilityAudit", Boolean.toString(BaneConfig.capabilityAudit)); // 【CR88d · K7】
         properties.setProperty("identityAudit", Boolean.toString(BaneConfig.identityAudit)); // 【CR88d · A10】
+        properties.setProperty("entryProbe", Boolean.toString(BaneConfig.entryProbe)); // 【CR88f · B6】
         properties.setProperty("swapOverlay", Boolean.toString(BaneConfig.swapOverlay));
         properties.setProperty("superForceRender", Boolean.toString(BaneConfig.superForceRender));
         properties.setProperty("allReturnSwap", Boolean.toString(BaneConfig.allReturnSwap));
