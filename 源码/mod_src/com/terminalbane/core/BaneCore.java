@@ -371,7 +371,16 @@ public final class BaneCore {
         // 2) 真伤
         // 【第32轮修85】整段击杀流程进入"放行态"：语义改写（isDeadOrDying 等）不干扰我们自己
         byte[] semPrev = Suppressor.enterBypass();
-        DamageSource source = target.damageSources().genericKill();
+        DamageSource source;
+        try {
+            source = target.damageSources().genericKill();
+        } catch (Throwable t) {
+            // 【CR88h】原来这一行在 try **外面**：一旦它抛异常，下面的 exitBypass 永远执行不到
+            // ⇒ 该线程永久处于放行态（语义改写对它不再生效，后续击杀判定全乱）。
+            // 取不到伤害源就做不了真伤链，直接成对退出并放弃本次处决。
+            Suppressor.exitBypass(semPrev);
+            return false;
+        }
         boolean hurt = false;
         try {
             target.invulnerableTime = 0;

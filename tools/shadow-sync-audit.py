@@ -192,41 +192,60 @@ def main():
     by_cls = {}
     for cls, name, desc in sorted(rule_refs):
         by_cls.setdefault(cls, []).append((name, desc))
-    with zipfile.ZipFile(jar) as z:
-        for cls, refs in by_cls.items():
-            path = 'com/terminalbane/core/%s.class' % cls
-            if path not in z.namelist():
-                hard += 1
-                print('   ❌ 装机 jar 里没有 %s ⇒ 该桥的全部 %d 条规则都会写进解析不到的调用' % (path, len(refs)))
-                continue
-            methods = class_methods(z.read(path))
-            pub_static = {(n, d) for a, n, d in methods if (a & ACC_PUBLIC) and (a & ACC_STATIC)}
-            allm = {(n, d) for a, n, d in methods}
-            byname = {}
-            for _a, n, d in methods:
-                byname.setdefault(n, set()).add(d)
-            ok = 0
-            for name, desc in refs:
-                if not desc.startswith('('):
-                    if name in byname:
-                        ok += 1
-                    else:
-                        hard += 1
-                        print('   ❌ %s.%s（无描述符引用）：装机 jar 里没有这个@方法名' % (cls, name))
+    def check_jar(jar_path, label):
+        """在指定 jar 里核对全部规则引用；返回硬问题数。"""
+        bad = 0
+        with zipfile.ZipFile(jar_path) as z:
+            names = z.namelist()
+            for cls, refs in by_cls.items():
+                path = 'com/terminalbane/core/%s.class' % cls
+                if path not in names:
+                    bad += 1
+                    print('   ❌ %s 里没有 %s ⇒ 该桥的全部 %d 条规则都会写进解析不到的调用'
+                          % (label, path, len(refs)))
                     continue
-                if (name, desc) in pub_static:
-                    ok += 1
-                elif (name, desc) in allm:
-                    hard += 1
-                    print('   ❌ %s.%s%s 不是 public static ⇒ invokestatic 会 IllegalAccessError' % (cls, name, desc))
-                elif name in byname:
-                    hard += 1
-                    print('   ❌ %s.%s%s 描述符不符（实际：%s）⇒ NoSuchMethodError'
-                          % (cls, name, desc, sorted(byname[name])))
-                else:
-                    hard += 1
-                    print('   ❌ %s.%s%s 装机 jar 里根本没有 ⇒ NoSuchMethodError' % (cls, name, desc))
-            print('   %s：%d/%d 条精确命中 public static' % (cls, ok, len(refs)))
+                methods = class_methods(z.read(path))
+                pub_static = {(n, d) for a, n, d in methods if (a & ACC_PUBLIC) and (a & ACC_STATIC)}
+                allm = {(n, d) for a, n, d in methods}
+                byname = {}
+                for _a, n, d in methods:
+                    byname.setdefault(n, set()).add(d)
+                ok = 0
+                for name, desc in refs:
+                    if not desc.startswith('('):
+                        if name in byname:
+                            ok += 1
+                        else:
+                            bad += 1
+                            print('   ❌ %s.%s（无描述符引用）：%s 里没有这个@方法名' % (cls, name, label))
+                        continue
+                    if (name, desc) in pub_static:
+                        ok += 1
+                    elif (name, desc) in allm:
+                        bad += 1
+                        print('   ❌ %s.%s%s 不是 public static ⇒ invokestatic 会 IllegalAccessError' % (cls, name, desc))
+                    elif name in byname:
+                        bad += 1
+                        print('   ❌ %s.%s%s 描述符不符（实际：%s）⇒ NoSuchMethodError'
+                              % (cls, name, desc, sorted(byname[name])))
+                    else:
+                        bad += 1
+                        print('   ❌ %s.%s%s 在 %s 里根本没有 ⇒ NoSuchMethodError' % (cls, name, desc, label))
+                print('   %s：%d/%d 条精确命中 public static' % (cls, ok, len(refs)))
+        return bad
+
+    # H1a：装机 mod jar（运行期真正被调用的那份）
+    hard += check_jar(jar, '装机 jar')
+    # H1b：【CR88h】agent jar 里的影子副本也必须能解析 —— -javaagent 会把 agent jar
+    # 追加到 system classpath；若被改写的第三方类解析到影子那份而方法缺失，
+    # 第一次命中就是 NoSuchMethodError（写进对手字节码，极难定位）。
+    agent_jar = os.path.join(ROOT, 'out/terminalbane-agent.jar')
+    if not os.path.isfile(agent_jar):
+        hard += 1
+        print('   ❌ 找不到 agent 产物 out/terminalbane-agent.jar ⇒ 无法校验影子副本（先跑 构建/build-agent.sh）')
+    else:
+        print('【H1b】影子副本（agent jar）：')
+        hard += check_jar(agent_jar, 'agent jar')
 
     # ---- H3：影子 vs 真件的签名漂移（提示，不失败）
     print('【H3】影子副本 vs mod 真件（漂移允许，但必须看得见）')

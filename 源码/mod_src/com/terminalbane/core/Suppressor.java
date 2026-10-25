@@ -1602,11 +1602,15 @@ public final class Suppressor {
                     }
                     try {
                         byte[] guard = BYPASS.get();
+                        // 【CR88h · H3】必须恢复"进入前"的值，不能写死 0：
+                        // 外层 escalate 开头已经 enterBypass()，这里写 0 会把外层放行态一起清掉 ⇒
+                        // 后面的 isDeadOrDying() 被语义层改成 true ⇒ die() 永远不执行（死亡/掉落整条链丢失）。
+                        byte prevBypass = guard[0];
                         guard[0] = 1; // 让我们自己写血 0 时不被自家"血量写入闸门"拦下
                         try {
                             le.setHealth(0.0F);
                         } finally {
-                            guard[0] = 0;
+                            guard[0] = prevBypass;
                         }
                     } catch (Throwable ignored) {
                         SilentWatch.count("Suppressor#escalate", ignored);

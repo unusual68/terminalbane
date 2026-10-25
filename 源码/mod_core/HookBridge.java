@@ -28,7 +28,40 @@ public final class HookBridge {
     private static volatile boolean threadBlock = true;
     private static volatile boolean threadMark = true;
     private static volatile boolean strict = false;
-    private static volatile String logFile = "/storage/emulated/0/FCL/terminalbane-agent.log";
+
+    // 【CR88h · H4】影子副本同样要认测试态：容器单测编译的是**这份**（build/classes），
+    // 它写设备日志同样会污染实机取证（本轮自检的污染审计就是这么抓到的）。
+    private static final boolean TEST_MODE = detectTestMode();
+    private static volatile String logFile = resolveLogFile(
+            System.getProperty("tb.logFile", "/storage/emulated/0/FCL/terminalbane-agent.log"));
+
+    private static boolean detectTestMode() {
+        try {
+            String p = System.getProperty("tb.test", "");
+            if ("1".equals(p) || "true".equalsIgnoreCase(p) || "yes".equalsIgnoreCase(p)) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+            /* 允许：属性读不到 ⇒ 按非测试态 */
+        }
+        try {
+            String e = System.getenv("TB_TEST");
+            return e != null && e.length() > 0 && !"0".equals(e) && !"false".equalsIgnoreCase(e);
+        } catch (Throwable ignored) {
+            /* 允许：受限环境 getenv 可能抛 */
+        }
+        return false;
+    }
+
+    private static String resolveLogFile(String path) {
+        if (path == null || path.length() == 0) {
+            path = "/storage/emulated/0/FCL/terminalbane-agent.log";
+        }
+        if (TEST_MODE && path.startsWith("/storage/emulated/0/")) {
+            return "/tmp/tb-test/" + path.substring("/storage/emulated/0/".length());
+        }
+        return path;
+    }
 
     private static final int EVENT_MAX = 64;
     private static final ConcurrentLinkedDeque<String> EVENTS = new ConcurrentLinkedDeque<>();
@@ -857,6 +890,173 @@ public final class HookBridge {
     }
 
 
+    // ==================================================================================
+    // 【CR88h · H1】线程池桥（与 mod 真件**同名同签名**）
+    // ----------------------------------------------------------------------------------
+    // 为什么影子必须有：AgentConfig.THREAD_FACE_POOL_BLOCKS 把第三方类的
+    // Executors.new*/execute/submit/schedule*/ForkJoinPool.execute 改指到这些方法。
+    // agent jar 会被 -javaagent 追加到 system classpath；一旦被改写的类解析到**影子这份**
+    // 而方法不存在，第一次命中就是 NoSuchMethodError（而且是写进对手类字节码里的，极难定位）。
+    // 影子这份不引 ActionLedger（保持自包含），因此恒为哑火；"拆弹放行"只在 mod 真件里生效。
+    // 语义与真件一致：丢弃任务、返回**已完成** Future（绝不创建线程）。
+    // ==================================================================================
+
+    /** Executors.new*（无参）→ 哑火池。 */
+    public static java.util.concurrent.ScheduledExecutorService tbDeadPool() {
+        log("poolMute：Executors.new*（无参）⇒ 哑火池（影子副本）");
+        return DeadPool.INSTANCE;
+    }
+
+    /** Executors.new*（带容量/并行度参数）→ 哑火池。 */
+    public static java.util.concurrent.ScheduledExecutorService tbDeadPool(int arg) {
+        log("poolMute：Executors.new*(" + arg + ") ⇒ 哑火池（影子副本）");
+        return DeadPool.INSTANCE;
+    }
+
+    /** Executor.execute(Runnable)：丢弃任务（不建线程）。 */
+    public static void tbPoolExecute(java.util.concurrent.Executor pool, Runnable task) {
+        log("poolMute：execute 丢弃（池=" + name(pool) + "，影子副本）");
+    }
+
+    /** ExecutorService.submit(Runnable)：丢弃 + 返回已完成 Future（不返回 null）。 */
+    public static java.util.concurrent.Future<?> tbPoolSubmitR(java.util.concurrent.ExecutorService pool, Runnable task) {
+        log("poolMute：submit(Runnable) 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** ExecutorService.submit(Callable)：丢弃 + 返回已完成 Future（值为 null）。 */
+    public static java.util.concurrent.Future<?> tbPoolSubmitC(java.util.concurrent.ExecutorService pool,
+            java.util.concurrent.Callable<?> task) {
+        log("poolMute：submit(Callable) 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** ScheduledExecutorService.schedule(Runnable,…)：丢弃 + 返回已完成 ScheduledFuture。 */
+    public static java.util.concurrent.ScheduledFuture<?> tbPoolScheduleR(
+            java.util.concurrent.ScheduledExecutorService pool, Runnable task, long delay,
+            java.util.concurrent.TimeUnit unit) {
+        log("poolMute：schedule(Runnable) 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** ScheduledExecutorService.schedule(Callable,…)：丢弃 + 返回已完成 ScheduledFuture。 */
+    public static java.util.concurrent.ScheduledFuture<?> tbPoolScheduleC(
+            java.util.concurrent.ScheduledExecutorService pool, java.util.concurrent.Callable<?> task,
+            long delay, java.util.concurrent.TimeUnit unit) {
+        log("poolMute：schedule(Callable) 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** scheduleAtFixedRate：丢弃 + 返回已完成 ScheduledFuture（绝不建周期线程）。 */
+    public static java.util.concurrent.ScheduledFuture<?> tbPoolScheduleRate(
+            java.util.concurrent.ScheduledExecutorService pool, Runnable task, long initialDelay, long period,
+            java.util.concurrent.TimeUnit unit) {
+        log("poolMute：scheduleAtFixedRate 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** scheduleWithFixedDelay：丢弃 + 返回已完成 ScheduledFuture。 */
+    public static java.util.concurrent.ScheduledFuture<?> tbPoolScheduleDelay(
+            java.util.concurrent.ScheduledExecutorService pool, Runnable task, long initialDelay, long delay,
+            java.util.concurrent.TimeUnit unit) {
+        log("poolMute：scheduleWithFixedDelay 丢弃（池=" + name(pool) + "，影子副本）");
+        return new DoneFuture<Object>(null);
+    }
+
+    /** ForkJoinPool.execute(ForkJoinTask)：丢弃（不建工作线程）。 */
+    public static void tbForkExecute(java.util.concurrent.ForkJoinPool pool, java.util.concurrent.ForkJoinTask<?> task) {
+        log("poolMute：ForkJoinPool.execute 丢弃（池=" + name(pool) + "，影子副本）");
+    }
+
+    /** 已完成 Future：丢弃任务后给调用方一个"已完成"的句柄，避免 NPE / 阻塞。 */
+    private static final class DoneFuture<V> implements java.util.concurrent.ScheduledFuture<V> {
+        private final V value;
+        DoneFuture(V value) {
+            this.value = value;
+        }
+        @Override public long getDelay(java.util.concurrent.TimeUnit unit) { return 0L; }
+        @Override public int compareTo(java.util.concurrent.Delayed o) { return 0; }
+        @Override public boolean cancel(boolean mayInterruptIfRunning) { return false; }
+        @Override public boolean isCancelled() { return false; }
+        @Override public boolean isDone() { return true; }
+        @Override public V get() { return value; }
+        @Override public V get(long timeout, java.util.concurrent.TimeUnit unit) { return value; }
+    }
+
+    /** 哑火线程池：标准 ScheduledExecutorService，永不创建线程、任务直接丢弃。 */
+    private static final class DeadPool implements java.util.concurrent.ScheduledExecutorService {
+        static final DeadPool INSTANCE = new DeadPool();
+        private final java.util.concurrent.atomic.AtomicLong dropped =
+                new java.util.concurrent.atomic.AtomicLong();
+
+        private <T> java.util.concurrent.Future<T> done(T v) {
+            dropped.incrementAndGet();
+            return new DoneFuture<T>(v);
+        }
+
+        private <V> java.util.concurrent.ScheduledFuture<V> doneSched(V v) {
+            dropped.incrementAndGet();
+            return new DoneFuture<V>(v);
+        }
+
+        @Override public void execute(Runnable command) { done(null); }
+        @Override public void shutdown() { }
+        @Override public java.util.List<Runnable> shutdownNow() { return new java.util.ArrayList<Runnable>(); }
+        @Override public boolean isShutdown() { return false; }
+        @Override public boolean isTerminated() { return false; }
+        @Override public boolean awaitTermination(long timeout, java.util.concurrent.TimeUnit unit) { return true; }
+        @Override public <T> java.util.concurrent.Future<T> submit(java.util.concurrent.Callable<T> task) { return done(null); }
+        @Override public <T> java.util.concurrent.Future<T> submit(Runnable task, T result) { return done(result); }
+        @Override public java.util.concurrent.Future<?> submit(Runnable task) { return done(null); }
+        @Override public <T> java.util.List<java.util.concurrent.Future<T>> invokeAll(
+                java.util.Collection<? extends java.util.concurrent.Callable<T>> tasks) {
+            java.util.List<java.util.concurrent.Future<T>> out =
+                    new java.util.ArrayList<java.util.concurrent.Future<T>>();
+            for (int i = 0; tasks != null && i < tasks.size(); i++) {
+                out.add(done(null));
+            }
+            return out;
+        }
+        @Override public <T> java.util.List<java.util.concurrent.Future<T>> invokeAll(
+                java.util.Collection<? extends java.util.concurrent.Callable<T>> tasks, long timeout,
+                java.util.concurrent.TimeUnit unit) {
+            return invokeAll(tasks);
+        }
+        @Override public <T> T invokeAny(java.util.Collection<? extends java.util.concurrent.Callable<T>> tasks) {
+            dropped.incrementAndGet();
+            return null;
+        }
+        @Override public <T> T invokeAny(java.util.Collection<? extends java.util.concurrent.Callable<T>> tasks,
+                long timeout, java.util.concurrent.TimeUnit unit) {
+            return invokeAny(tasks);
+        }
+        @Override public java.util.concurrent.ScheduledFuture<?> schedule(Runnable command, long delay,
+                java.util.concurrent.TimeUnit unit) {
+            return doneSched(null);
+        }
+        @Override public <V> java.util.concurrent.ScheduledFuture<V> schedule(java.util.concurrent.Callable<V> callable,
+                long delay, java.util.concurrent.TimeUnit unit) {
+            return doneSched(null);
+        }
+        @Override public java.util.concurrent.ScheduledFuture<?> scheduleAtFixedRate(Runnable command,
+                long initialDelay, long period, java.util.concurrent.TimeUnit unit) {
+            return doneSched(null);
+        }
+        @Override public java.util.concurrent.ScheduledFuture<?> scheduleWithFixedDelay(Runnable command,
+                long initialDelay, long delay, java.util.concurrent.TimeUnit unit) {
+            return doneSched(null);
+        }
+    }
+
+    /** 日志里的类名（自包含，不依赖其它类）。 */
+    private static String name(Object o) {
+        try {
+            return o == null ? "null" : o.getClass().getName();
+        } catch (Throwable ignored) {
+            return "?";
+        }
+    }
+
     // ---- 配置入口（mod 直接调用） ----
 
     public static void setSwitches(boolean exitGuard, boolean threadBlock, boolean threadMark, boolean strict) {
@@ -884,7 +1084,7 @@ public final class HookBridge {
 
     public static void setLogFile(String path) {
         if (path != null && path.length() > 0) {
-            logFile = path;
+            logFile = resolveLogFile(path);   // 【CR88h · H4】外部改路径同样过测试态改道
         }
     }
 
@@ -925,12 +1125,22 @@ public final class HookBridge {
 
     private static void log(String msg) {
         try {
-            System.out.println("[TerminalBane-Hook] " + msg);
+            System.out.println("[TerminalBane-Hook] " + (TEST_MODE ? "[TEST] " : "") + msg);
         } catch (Throwable ignored) {
         }
         try {
+            // 【CR88h · H4】测试态行首加 [TEST]，并先建目录（/tmp/tb-test/FCL 可能不存在）。
+            try {
+                File parent = new File(logFile).getParentFile();
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs();
+                }
+            } catch (Throwable ignored) {
+                /* 允许：建目录失败就按原路径尝试 */
+            }
             FileWriter fw = new FileWriter(logFile, true);
-            fw.write("[" + new SimpleDateFormat("MM-dd HH:mm:ss").format(new Date()) + "] [HOOK] " + msg + "\n");
+            fw.write((TEST_MODE ? "[TEST] " : "") + "[" + new SimpleDateFormat("MM-dd HH:mm:ss").format(new Date())
+                    + "] [HOOK] " + msg + "\n");
             fw.close();
         } catch (Throwable ignored) {
         }

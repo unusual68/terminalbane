@@ -606,6 +606,13 @@ final class AgentConfigLoader {
                 try {
                     cfg.heartbeatIntervalMs = Integer.parseInt(AgentConfig.trim(p.getProperty("heartbeatIntervalMs",
                             String.valueOf(cfg.heartbeatIntervalMs))));
+                    // 【CR88h】注释里写了"下限 2000"，但代码一直没钳 —— 写 1 会让心跳线程
+                    // 每毫秒写一次盘（实机会卡到没法玩）。按注释补上钳制。
+                    if (cfg.heartbeatIntervalMs < 2000) {
+                        AgentLog.warn("[配置] heartbeatIntervalMs=" + cfg.heartbeatIntervalMs
+                                + " 低于下限 ⇒ 按 2000ms 处理");
+                        cfg.heartbeatIntervalMs = 2000;
+                    }
                 } catch (Throwable ignored) {
                 }
                 cfg.guardNative = readBool(p, "guardNative", cfg.guardNative);

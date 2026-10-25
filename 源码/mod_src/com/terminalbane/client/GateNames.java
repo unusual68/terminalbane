@@ -89,6 +89,14 @@ public final class GateNames {
         put("LivingEntityHealthTakeoverMixin#terminalbane$takeoverIsDeadOrDying",
                 "血接管·判死按表｜关掉：表里 0 血也不会进原版死亡倒计时");
 
+        // ── 钉血（LivingEntityHealthPinMixin，CR88h 补闸门后新增可关项）──
+        put("LivingEntityHealthPinMixin#terminalbane$healthPinBeforeBaseTick",
+                "钉血·baseTick 前写 0｜关掉：死亡检查之前不再补写 0，目标可能在死亡检查前回血（钉血漏拍）");
+        put("LivingEntityHealthPinMixin#terminalbane$healthPinBeforeTick",
+                "钉血·tick 前写 0｜关掉：目标自己的 tick 里夹回血后，本次 super.tick 的死亡检查可能看到非 0");
+        put("LivingEntityTickGateMixin#terminalbane$freezeLivingTick",
+                "实体 tick 冻结/死亡计时锁｜关掉：被压制实体恢复原版 tick，神躯的 deathTime 也不再被按住");
+
         // ── 傀儡（MobWardMixin）──
         put("MobWardMixin#terminalbane$wardSetNoAi",
                 "傀儡·不许被关 AI｜关掉：对方 setNoAi(true) 就能让傀儡变木头");

@@ -817,18 +817,49 @@ public final class StoragePurger {
 
     /** 从 java.util.Map / fastutil 映射里按 key 摘一项（成功才记 hit）。 */
     private static boolean rmMap(Object map, Object key, String tag, List<String> hits) {
-        if (!(map instanceof java.util.Map<?, ?> m) || key == null) {
+        if (map == null || key == null) {
             return false;
+        }
+        // ---- 常规路径：实现 java.util.Map（fastutil 的 Object2Object* 也在这一类）----
+        if (map instanceof java.util.Map<?, ?> m) {
+            try {
+                boolean ok = m.remove(key) != null;
+                if (ok) {
+                    hits.add(tag + "#remove(" + key + ")");
+                }
+                return ok;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        // ---- 【CR88h】fastutil 原始类型键映射（Int2ObjectMap 等）**不实现 java.util.Map** ----
+        // 之前这里直接 return false ⇒ EntityTickList#active / ChunkMap#trackedEntities 的
+        // "显式表清理"其实一直没执行，而且一声不响。现在按 int 键/对象键各试一次。
+        String cn = map.getClass().getName();
+        if (!cn.startsWith("it.unimi.dsi.fastutil.")) {
+            return false;
+        }
+        if (key instanceof Number) {
+            try {
+                java.lang.reflect.Method rm = map.getClass().getMethod("remove", int.class);
+                if (rm.invoke(map, Integer.valueOf(((Number) key).intValue())) != null) {
+                    hits.add(tag + "#remove(" + key + ")");
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                /* 允许：该 fastutil 映射不是 int 键 ⇒ 走下面的对象键路径 */
+            }
         }
         try {
-            boolean ok = m.remove(key) != null;
-            if (ok) {
+            java.lang.reflect.Method rm = map.getClass().getMethod("remove", Object.class);
+            if (rm.invoke(map, key) != null) {
                 hits.add(tag + "#remove(" + key + ")");
+                return true;
             }
-            return ok;
         } catch (Throwable ignored) {
-            return false;
+            /* 允许：两种键都摘不掉 ⇒ 交给 walk/cleanCopy 的兜底路径 */
         }
+        return false;
     }
 
     /** 从 fastutil 的 LongSet 里摘掉 UUID 的两个 long（remove(long) / remove(Object) 都试）。 */

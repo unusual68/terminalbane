@@ -30,8 +30,13 @@ public class LivingEntityTickGateMixin {
                 ci.cancel();
             }
             // 【车45EH ·修598】持剑神躯·死亡计时锁：死亡计时恒 0（写侧兜底；读侧由 isDeadOrDying 恒 false 覆盖）
-            if (com.terminalbane.core.HolderWard.readActive((Entity) (Object) this)) {
-                ((LivingEntity) (Object) this).deathTime = 0;
+            // 【CR88h】这是**直接写实体状态**，必须过运行期闸门：原来没有任何 safeMode/labMode 判断，
+            // 运行中切安全模式后仍会把 deathTime 按住（FreezeDeny 只管上面的 cancel，管不到这一行）。
+            if (com.terminalbane.core.MixinGate.allow(
+                    "LivingEntityTickGateMixin#terminalbane$freezeLivingTick")) {
+                if (com.terminalbane.core.HolderWard.readActive((Entity) (Object) this)) {
+                    ((LivingEntity) (Object) this).deathTime = 0;
+                }
             }
         } catch (Throwable ignored) {
         }

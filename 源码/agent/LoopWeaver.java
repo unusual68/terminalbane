@@ -385,7 +385,10 @@ public final class LoopWeaver {
             ap = (int) (ab + anLen);
         }
         List<byte[]> out = new ArrayList<byte[]>();
-        out.add(u2b(maxStack));
+        // 【CR88h · H2】探针 = LDC_w(压 1 个 String) + INVOKESTATIC(void)：净栈差 0，但**峰值 +1**。
+        // 原实现把 max_stack 原样写回 ⇒ 插桩点恰好处于 maxStack 深度时校验期
+        // "Operand stack overflow" → VerifyError，redefineClasses 整类被拒。
+        out.add(u2b(Math.min(65535, maxStack + 1)));
         out.add(u2b(maxLocals));
         out.add(u4b(newCode.length));
         out.add(newCode);

@@ -1,5 +1,60 @@
 # Changelog
 
+## CR88h — 2026-10-25（按审查建议修：H1~H5 + 一批 Medium）
+
+> 依据本轮「模组 + agent 全面审查」的结论，按建议顺序修。**未启动游戏**，运行期结论仍待实机。
+
+### 1. High
+
+- **H1 影子 HookBridge 缺 10 个桥方法**：`AgentConfig.THREAD_FACE_POOL_BLOCKS` 点名的
+  `tbDeadPool()/tbDeadPool(int)/tbPoolExecute/tbPoolSubmitR/C/tbPoolScheduleR/C/Rate/Delay/tbForkExecute`
+  在 `源码/mod_core/HookBridge.java` 里**一个都没有**（javap：agent jar 128 方法 / mod jar 140）。
+  已按真件同名同签名补齐（哑火池 + 已完成 Future；影子不引 ActionLedger，故恒为哑火）。
+  `tools/shadow-sync-audit.py` 的 H1 拆成 H1a（装机 mod jar）+ **H1b（agent jar 影子副本）**，
+  两份都必须能解析为 public static；agent 产物缺失直接判红。
+- **H2 LoopWeaver 不递增 maxStack**：探针 `LDC_w + INVOKESTATIC` 净栈 0、峰值 +1，原样写回
+  `max_stack` ⇒ 插桩点在 maxStack 深度时 VerifyError。改为 `min(65535, maxStack+1)`。
+- **H3 Suppressor.escalate 把外层 bypass 清零**：内层 `finally { guard[0]=0; }` 覆盖了
+  `enterBypass()` 的外层放行态 ⇒ `isDeadOrDying()` 被语义层改成 true ⇒ `die()` 永不执行。
+  改为恢复进入前的值。
+- **H4 取证污染（真凶是影子副本）**：`mod_src` 与 `mod_core` 两份 HookBridge 的日志路径都改为
+  认 `-Dtb.logFile` + 测试态改道 `/tmp/tb-test`，测试行加 `[TEST]` 前缀；`pollution-audit.py`
+  增加 `Test[A-Z]*` / `tbtest.` 标记。**本轮自检第一次跑就抓到了影子副本还在写设备日志**，
+  修完才转绿 —— 门禁本身验证有效。
+- **H5 selfcheck 引号吞行**：`echo "...防"旧 .class..."` 把 `rm -rf /tmp/ltest/classes` /
+  `mkdir -p` 吞进 echo ⇒ 从未清空。已修；**修好立刻暴露真问题**：`TestSelfHarm` 依赖的
+  `TestWardSealHelper` 从来没被编译过（一直靠旧 class 蒙混），已改为同批编译。
+
+### 2. Medium
+
+- **M-2 补完**：`HealthTakeover.begin()` 仍 `TABLE.clear()`（只修了 beginPin）⇒ 改为逐条逐出。
+- **StoragePurger.rmMap**：fastutil `Int2ObjectMap`（EntityTickList#active / ChunkMap#trackedEntities）
+  不实现 `java.util.Map` ⇒ 原来静默 no-op。增加 int 键/对象键反射分支。
+- **守卫键缺字段**：`GUARD_BOOL_KEYS` 的 `autoPurge`、`GUARD_LIST_KEYS` 的 `extraPrefixes` 都不是字段
+  ⇒ getField 抛异常被吞、静默不守。删掉前者、后者改为真字段 `prefixes`。
+- **配置视图丢开关**：`AgentConfigViews` 的 thread/callFix 两个视图补拷
+  `bridgeGuards/bridgePrecheck/pseudoInstrSeal/modTickSeal/restorerSeal`。
+- **字段哑火无视类型**：`BytecodeEditor` 恒写 `aconst_null` ⇒ primitive 字段 VerifyError；改用
+  `defaultOpcode(fdesc)`。
+- **patchCalls 改一半**：解析异常时整方法回滚（原来 break 保留前半段替换）。
+- **BaneCore bypass 泄漏**：`damageSources()` 移到 try 内，异常时成对 `exitBypass`。
+- **两处无闸写实体**：`LivingEntityHealthPinMixin`（两个 handler）、
+  `LivingEntityTickGateMixin` 的 `deathTime=0` 补 `MixinGate.allow`；`GateNames` 补 3 条人话名。
+- **AgentLog**：`filePath` 加 volatile、`setFilePath` 加 synchronized。
+- **heartbeatIntervalMs**：补注释承诺的 ≥2000 下限。
+- **ServerCallbacksRemoveGuardMixin**：类头 SRG 表把 `m_141985_`/`m_141981_` 写反（与代码和
+  javap 实证矛盾），按实证改正。
+
+### 3. 验证与装机
+
+- `tools/selfcheck.sh`：**全阶段通过（RC=0）**；mod 冒烟 147/147、mixin 60 个/119 注入点失败 0、
+  污染审计通过（本次未再写实机取证）、影子同步审计通过（含新增 H1b）。
+- 装机：`bash tools/install.sh preCR88h` ⇒ `STRICT_MD5_CHECK` 一致。
+- agent `499fb200621497f64d910decdd2d7d7f`（792,688 B）；mod `9b361d0f259a961a408a73e574b3f1f0`（2,900,021 B）。
+- 回滚点：`preCR88h-20261025-124500`（agent 备份 md5 `9ad9e2e562ad915b7fa94a5925058123`）。
+- **诚实边界**：本轮未启动游戏。CR88a–g 与本轮 H1–H5 都**没有**实机验收；下一局需重点看
+  `[TEST]` 不再出现在设备日志、`[HOOK] poolMute`、LoopWeaver 无 VerifyError、`die()` 真的执行。
+
 ## CR88g — 2026-10-25（评审清零：agent A-5~A-9 / mod M-1~M-7）
 
 > 按 `docs/59` 的清单逐条收口。除 A-8（TBAgent 存量 2903 行）与 M-8（Forge 不暴露 `setCanceled` 调用者）

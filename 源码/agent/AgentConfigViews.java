@@ -229,6 +229,14 @@ static AgentConfig threadOnlyView(AgentConfig self) {
         v.allReturnStructuralExplicit = self.allReturnStructuralExplicit;
         v.learnOpponentJars = self.learnOpponentJars;
         v.opponentJarAllReturn = self.opponentJarAllReturn;
+        // 【CR88h】这两个视图会被用来处理"原版类"；原来它们一个都没复制下面 5 个默认 true 的开关 ⇒
+        // 用户关掉 bridgeGuards/bridgePrecheck/pseudoInstrSeal/modTickSeal/restorerSeal 后，
+        // 原版类路径仍按 true 改写（"关了却无效"，与 A-3 同族）。
+        v.bridgeGuards = self.bridgeGuards;
+        v.bridgePrecheck = self.bridgePrecheck;
+        v.pseudoInstrSeal = self.pseudoInstrSeal;
+        v.modTickSeal = self.modTickSeal;
+        v.restorerSeal = self.restorerSeal;
         v.sealClasses.clear();
         v.sealClasses.addAll(self.sealClasses);
         v.sealTargets.clear();
@@ -309,6 +317,14 @@ static AgentConfig callFixOnlyView(AgentConfig self) {
         v.allReturnStructuralExplicit = self.allReturnStructuralExplicit;
         v.learnOpponentJars = self.learnOpponentJars;
         v.opponentJarAllReturn = self.opponentJarAllReturn;
+        // 【CR88h】这两个视图会被用来处理"原版类"；原来它们一个都没复制下面 5 个默认 true 的开关 ⇒
+        // 用户关掉 bridgeGuards/bridgePrecheck/pseudoInstrSeal/modTickSeal/restorerSeal 后，
+        // 原版类路径仍按 true 改写（"关了却无效"，与 A-3 同族）。
+        v.bridgeGuards = self.bridgeGuards;
+        v.bridgePrecheck = self.bridgePrecheck;
+        v.pseudoInstrSeal = self.pseudoInstrSeal;
+        v.modTickSeal = self.modTickSeal;
+        v.restorerSeal = self.restorerSeal;
         v.sealClasses.clear();
         v.sealClasses.addAll(self.sealClasses);
         v.sealTargets.clear();

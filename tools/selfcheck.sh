@@ -79,12 +79,14 @@ echo "════ ② 编译 agent ════"
 bash 构建/build-agent.sh 2>&1 | tail -2 || { echo "❌ agent 编译失败 ⇒ 看 out/javac.log"; exit 1; }
 echo "════ ③ 编译 mod ════"
 bash 构建/build-mod.sh 2>&1 | tail -2 || { echo "❌ mod 编译失败 ⇒ 看 out/mod-gradle.log"; exit 1; }
-echo "# 【审查 P1-5】编译前清空测试 class 目录，防"旧 .class 假装绿"
+echo "# 【审查 P1-5】编译前清空测试 class 目录，防「旧 .class 假装绿」"
 rm -rf /tmp/ltest/classes
 mkdir -p /tmp/ltest/classes
-════ ④ 自伤回归（离线，覆盖我们亲手踩过的 7 类崩溃）════"
+echo "════ ④ 自伤回归（离线，覆盖我们亲手踩过的 7 类崩溃）════"
 SRG=/root/.gradle/caches/forge_gradle/mcp_repo/net/minecraft/joined/1.20.1-20230612.114412/joined-1.20.1-20230612.114412-srg.jar
-javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestSelfHarm.java 2>/dev/null || { echo "❌ javac 编译失败：javac --release 17 -encoding UTF-8 -cp b…"; exit 1; }
+# 【CR88h】TestSelfHarm 依赖 TestWardSealHelper —— 以前它靠 /tmp/ltest/classes 里的旧 class 蒙混，
+# 引号 bug 修好（真的清空目录）后立刻暴露：这里必须把 helper 一起编进来。
+javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestSelfHarm.java tests/TestWardSealHelper.java 2>/dev/null || { echo "❌ javac 编译失败：TestSelfHarm/TestWardSealHelper"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestSelfHarm "$SRG" | tail -2 || { echo "❌ 自伤回归失败（该阶段此前**没有守卫**，失败会被吞掉）"; exit 1; }
 echo "════ ⑯ 封印记录不跨类泄漏（顺序级：每个 process 调用点前必须先 take）════"
 python3 tools/preseal-veto-audit.py || { echo "❌ 封印记录会跨类泄漏 ⇒ SealGate/Fingerprints/SealAudit 会记错类"; exit 1; }

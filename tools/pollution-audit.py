@@ -21,6 +21,7 @@
 """
 import json
 import os
+import re
 import sys
 
 # 设备取证文件（容器可直读：正是"rw bind 挂载"这个前提让污染得以发生）
@@ -35,6 +36,11 @@ MARKERS = [
     "自伤测试噪声行",
     "(test)",
 ]
+# 【CR88h · H4】测试类名标记：历史污染行长这样（无 [TEST] 前缀）：
+#   [HOOK] 真实读字段：com.wzz...TestFieldReadGuard$Target#value ← ...TestFieldReadGuard$Writer#read
+#   fieldRead|第三方读我方开关... ← com.wzz...TestFieldReadGuard$Writer
+# 只认 `Test` + 大写字母开头的类名与 `tbtest.` 包名 —— 实机取证里不会出现（对手类名不会这么写）。
+TEST_CLASS_RE = re.compile(r"(?:\bTest[A-Z][A-Za-z0-9_$]*|\btbtest\.)")
 SNAP = os.environ.get("TB_POLLUTION_SNAP", "/tmp/tb-pollution-snapshot.json")
 
 
@@ -53,6 +59,9 @@ def find_markers(text):
             if m in line:
                 hits.append((i, line.strip()))
                 break
+        else:
+            if TEST_CLASS_RE.search(line):
+                hits.append((i, line.strip()))
     return hits
 
 

@@ -98,8 +98,17 @@ public final class HealthTakeover {
             if (e == null || !enabled() || e.level() == null || e.level().isClientSide()) {
                 return;
             }
-            if (TABLE.size() > MAX) {
-                TABLE.clear();
+            // 【CR88h · M-2 补】与 beginPin 同口径：超上限逐条逐出，**不整表清空**。
+            // 整表清空会把仍在世/仍 pinned 的目标一起丢掉 ⇒ TABLE 与 PINNED 不一致、
+            // PIN_ARMED 永真（armed() 一直为真，语义层继续按"已接管"汇报）。
+            while (TABLE.size() > MAX) {
+                java.util.Iterator<UUID> it = TABLE.keySet().iterator();
+                if (!it.hasNext()) {
+                    break;
+                }
+                UUID old = it.next();
+                it.remove();
+                PINNED.remove(old);
             }
             TABLE.put(e.getUUID(), Float.valueOf(clamp(e, e.getHealth())));
         } catch (Throwable ignored) {

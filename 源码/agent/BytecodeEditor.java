@@ -816,6 +816,9 @@ public final class BytecodeEditor {
             return;
         }
         byte[] b = code.code;
+        // 【CR88h】解析异常时"整方法回滚"用的原件：本方法直接改 code.code，
+        // 半途 break 会留下"前半段调用点已改、后半段原样"的方法（语义不一致，日志只打 fixHits 也看不出）。
+        final byte[] bOriginal = b.clone();
         // 【车45CO ·修568】攻击面机制的“点名范围”门（每方法算一次：类名命中点名目标，或本方法字节里有点名 token）
         final boolean drillScoped = cfg != null
                 && (cfg.drillCovers(classSlash) || cfg.drillCoversBytes(b));
@@ -856,7 +859,12 @@ public final class BytecodeEditor {
             int op = b[i] & 0xFF;
             int opLen = instrLen(b, i);
             if (opLen <= 0 || i + opLen > b.length) {
-                break; // 解析异常：停止扫描，同样保留已完成的替换
+                // 【CR88h】解析异常 ⇒ **整方法回滚**，不留"改一半"的方法。
+                // 原实现直接 break，前半段已替换的调用点留在字节码里、后半段是原样 ⇒
+                // 同一个方法里两套语义，且 fixHits 汇总看不出异常。
+                System.arraycopy(bOriginal, 0, b, 0, b.length);
+                AgentLog.count("patchCalls:rollback");
+                return;
             }
             if (op == 0xB8 || op == 0xB6 || op == 0xB7 || op == 0xB9) { // invokestatic / invokevirtual / invokespecial / invokeinterface
                 int idx = u2(b, i + 1);
@@ -1103,11 +1111,14 @@ public final class BytecodeEditor {
                         if (fowner != null && fname != null) {
                             CallFix fhit = matchFieldFix(fieldList, fowner, fname, fdesc);
                             if (fhit != null) {
-                                b[i] = (byte) 0x01; // aconst_null
+                                // 【CR88h】不能恒写 aconst_null：desc=I/J/D/F 时 GETSTATIC 原本压的是
+                                // int/long/float/double，替换后压引用 ⇒ 帧类型不符 → VerifyError。
+                                // 同文件的字段**读**重定向（A1）早就用了 defaultOpcode，这里属遗漏。
+                                b[i] = defaultOpcode(fdesc);
                                 b[i + 1] = (byte) 0x00; // nop
                                 b[i + 2] = (byte) 0x00; // nop
                                 changed = true;
-                                logPatch("字段哑火：" + fowner.replace('/', '.') + "#" + fname + " → null");
+                                logPatch("字段哑火：" + fowner.replace('/', '.') + "#" + fname + " → 默认值");
                             }
                         }
                     }

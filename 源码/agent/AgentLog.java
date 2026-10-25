@@ -27,7 +27,9 @@ public final class AgentLog {
      *  但容器侧 {@code tools/selfcheck.sh} / {@code tools/mutation-test.sh} 漏了 ⇒ 污染复发，
      *  并已造成一条归档定因站在污染证据上（见 {@code 交接材料/事故-证据污染-容器自检写进设备取证文件.md}）。
      *  现在再过一道 {@link TestMode#redirect}：测试态下**强制**改道 /tmp，忘了传参也污染不了实机。 */
-    private static String filePath = TestMode.redirect(
+    /** 【CR88h】volatile：配置热重载线程 {@link #setFilePath} 写、其余线程读；原来既非 volatile
+     *  也不在锁内，改路径后别的线程可能长期看不到（继续写旧文件）。 */
+    private static volatile String filePath = TestMode.redirect(
             System.getProperty("tb.logFile", "/storage/emulated/0/FCL/terminalbane-agent.log"));
     private static volatile boolean verbose = false;   // 【审查 P2-5】跨线程可见性
     /** 【第32轮修208】简洁日志：逐类明细折叠为“汇总行”（默认开；排查时设 false 展开）。 */
@@ -96,7 +98,7 @@ public final class AgentLog {
     private AgentLog() {
     }
 
-    public static void setFilePath(String path) {
+    public static synchronized void setFilePath(String path) {
         if (path != null && path.length() > 0) {
             filePath = path;
         }

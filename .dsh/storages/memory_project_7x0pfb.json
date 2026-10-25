@@ -56,7 +56,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 4,
+        "hitCount": 5,
         "source": "agent",
         "injectedAuto": false,
         "content": "dshamc 铁律：**构建完就装机**，不要只构建就交付。用户 2026-10-22 明确要求「以后记得装机」。做法：`bash tools/install.sh <回滚标签>`（默认取 build-mod/build/reobfJar/output.jar + out/terminalbane-agent.jar，会先建 .pre<标签>-时间戳 回滚点、再覆盖、最后 STRICT_MD5_CHECK）。装机前先确认没有游戏进程（`adb-shell \"ps -A\"` 里无 java/FCL），避免替换正在跑的 jar；装完把本地/设备 md5 与回滚点路径记进交付说明。",
@@ -74,13 +74,13 @@
         ],
         "createdAt": 1792679438982,
         "updatedAt": 1792679438982,
-        "lastUsedAt": 1792907289667
+        "lastUsedAt": 1792923308045
       },
       "0b315dc4-cb60-4763-9f7c-bbe0ed2624ab": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 4,
+        "hitCount": 5,
         "source": "agent",
         "content": "dshamc 评审/验收铁律：拿实机取证当证据前，先核对**该局日志里的 agent md5** 是否等于**当前装机 md5**（game.log 的 `[完整性] agent jar=... md5=...` 一行）。2026-10-24 评审发现：最新取证局 rz-20261024-0902 的 agent 是 e60e86ba（772,002B），而装机是 c806f3ed（780,785B）⇒ 那一局的 14+14 条 TCCL 报错是旧版遗留，既不能判 CR85z 修复失败，也不能判成功。口径：取证局 md5 ≠ 装机 md5 ⇒ 该局不能作为当前代码的验收证据。",
         "keywords": [
@@ -96,13 +96,13 @@
         ],
         "createdAt": 1792834010781,
         "updatedAt": 1792834010781,
-        "lastUsedAt": 1792907289667
+        "lastUsedAt": 1792923308045
       },
       "eb245dee-3880-44af-afba-6e38ed4888f8": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 2,
+        "hitCount": 3,
         "source": "agent",
         "content": "dshamc CR87a 实机验收结论（2026-10-24 17:30 局，agent c806f3ed）：① CR85z 的隔离副本/TCCL 修复**成立**——`TCCL=PreSealVerify$1` 0 次，`[CR85z 隔离副本]` 每轮跳过 14–25 个副本类；② 但 `Could not find parent` 仍 14 条，根因不是 TCCL，而是 `plz.lizi.supersteve.api.javassist.*` 被 AppClassLoader 加载后、死循环拦截改写 `CtBehavior` 触发 Forge 事件 handler 重建、按 AppClassLoader 解析同 jar 兄弟类失败；修法=把 `/javassist/` 判为库类（CallFix.isFrameworkClass），别再改它；③ 反射哨兵把 BaneCore 懒加载误报成 detach/exclude，已改为“见过一次后消失才告警”。验收口径：下一局 `Could not find parent` 应为 0（claims.json 的 CR87a-APP-LOADER）。",
         "keywords": [
@@ -118,7 +118,7 @@
         ],
         "createdAt": 1792836677351,
         "updatedAt": 1792836677351,
-        "lastUsedAt": 1792907289667
+        "lastUsedAt": 1792923308045
       },
       "10886ae1-80ac-4a75-ba7e-7939dba93197": {
         "namespace": "project",
@@ -148,7 +148,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 1,
+        "hitCount": 2,
         "source": "agent",
         "content": "dshamc 工具链两条实测事实（2026-10-25）：① `tools/selfcheck.sh` 内部会**自己重跑** `构建/build-agent.sh` 和 `构建/build-mod.sh`（第 ②③ 阶段），所以跑完 selfcheck 后 `out/*.jar` 与 `build-mod/build/reobfJar/output.jar` 已被刷新——装机前直接取 `out/` 即可，不必再手动构建；② 新增 BaneConfig 字段后，除了 field+read+write+页面+KeyNames，还必须重生成三份生成物，否则 selfcheck 会依次变红：`python3 tools/gen-codemap.py`（docs/40）、`python3 tools/gen-dangerous.py`（docs/20）、`python3 tools/gen-config-doc.py`（docs/30）。③ 新文件里的空 catch 必须写理由注释，否则 `tools/catch-audit.py` 报「新增了裸空 catch 超出基线」（改基线是下策，注释是正解）。",
         "keywords": [
@@ -167,7 +167,7 @@
         ],
         "createdAt": 1792899315720,
         "updatedAt": 1792899315720,
-        "lastUsedAt": 1792901407138
+        "lastUsedAt": 1792923308045
       },
       "f274dd33-2834-4074-8e55-d6d608b4e799": {
         "namespace": "project",
@@ -199,6 +199,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 1,
         "source": "agent",
         "content": "dshamc CR88c（2026-10-25）落地「按诚实边界改」+ 评审修复：A1 字段读重定向反制（永爱 FieldHandler.getField→HookBridge.fwRealGet 真实字段直读；第三方读我方 AgentConfig/BaneConfig 字段→类型默认值）；A2 补 FieldHandler.setField→fwRealSet；A6 增吸收(getAbsorptionAmount)与自定义生命(CustomLifeProbe.haveXxx)对账。评审修掉 CR88b 真问题：FieldReconcile 只读口径/每目标只探一次(PROBED)/回填读回核对(TRAP_RESTORE_FAIL)/track 移到 CallerGuard+真玩家守卫后；foreignGuardView 复制读写闸；HookBridge fwBlock 5s 节流 + fwOurs fail-closed；FIELD_REFLECT_GUARDED 虚高；probeSource 预算/同步槽标签/跳过名单；SyncHealthPin.tick 与 TypePurge.sweepType/EntityPurge.scavengeAll 加 ModeGate；AssaultKit/Suppressor 改用 TypePurge.sweepMs()。新增 tests/TestFieldReadGuard.java（selfcheck ④q）与 TestFieldWriteGuard（④p）。selfcheck 全绿 RC=0；装机 agent 50e36e5ddf2934abe522c3d6f3aa1526（787,926B）/ mod 0c7ca4b0d249497097afe69fc3fc08dc（2,879,661B）；回滚点 preCR88c-20261025-065338。明确边界：A1 只反制 wzz/forever FieldHandler 形态；A2 不覆盖 Unsafe/VarHandle/MethodHandle/非点名反射写；A5 仍只对 getHealth 试探。",
         "keywords": [
@@ -221,7 +222,8 @@
           "precr88c"
         ],
         "createdAt": 1792911286565,
-        "updatedAt": 1792911286565
+        "updatedAt": 1792911286565,
+        "lastUsedAt": 1792923308045
       },
       "4fd8448c-5ecd-4b55-8c85-7b589d084d3b": {
         "namespace": "project",

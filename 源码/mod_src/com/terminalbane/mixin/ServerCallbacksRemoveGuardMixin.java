@@ -17,10 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   m_141986_  onDestroyed      → ServerLevel.entityRemoved + ServerScoreboard
  *   m_141987_  onTickingStart   → EntityTickList.add
  *   m_141983_  onTickingEnd     → EntityTickList.remove   ←★ 本条以前被标成 onTrackingEnd（错标）
- *   m_141985_  onTrackingEnd    → ServerChunkCache.removeEntity（真正“停止追踪”）
- *   m_141981_  onTrackingStart  → ServerChunkCache.addEntity
+ *   m_141985_  onTrackingStart  → ServerChunkCache.addEntity（javap：`m_8463_` + List.add）
+ *   m_141981_  onTrackingEnd    → ServerChunkCache.removeEntity（javap：`m_8443_` + List.remove）
  *   m_214006_  onSectionChange  → Entity.setLevel
  * </pre>
+ * 【CR88h 复核】上面两行原先把 m_141985_ 与 m_141981_ 写反了（与下面 {@code terminalbane$onTrackingEnd}
+ * 的方法注释、以及 javap 的 addEntity/removeEntity 实证都矛盾）。**代码注入的是 m_141981_（正确的移除路径）**，
+ * 错的只是这张表 —— 但表错了会误导后来人"修反方向"，故按实证改正。
  * 实证方式：{@code javap -p -c 'net.minecraft.server.level.ServerLevel$EntityCallbacks'}，逐个看它调了谁。
  * ⇒ 结论：**“拦住对手停止追踪我方实体”这条声明防线以前并没有挂上**（挂到了 ticking-end）。
  * 本文件因此补上 {@code m_141985_} 的注入；原来那条 ticking-end（m_141983_）**保留**——

@@ -1218,13 +1218,15 @@ public final class AgentConfig {
             "fieldWriteGuard", "fieldReadGuard",
             "autoSealNeedsApproval", "preSealVerify", "behaviorSeal", "fingerprintSeal", "crashAutoExclude",
             "antiPurge", "lateSweep", "heldExempt", "tableSilence", "renderSilence", "patcherSilence",
-            "noRetreatCritical", "autoPurge", "allReturnStructural", "vanillaHostSeal", "mixinSealNeedsAttribution",
+            "noRetreatCritical", "allReturnStructural", "vanillaHostSeal", "mixinSealNeedsAttribution",
             "learnOpponentJars", "opponentJarAllReturn"
     };
     /** 【第32轮修161】关键名单/规则（内容任何变化；无令牌 → 整项回滚旧值）。 */
     public static final String[] GUARD_LIST_KEYS = {
             "sealMethods", "sealClasses", "sealTargets", "sealForeignNames", "structuralTargets", "callFixes", "reflectNames",
-            "extraPrefixes", "mixinGuardAllow",
+            // 【CR88h】原来是 "extraPrefixes" —— 那只是 setListByKey 的别名，**不是字段**，
+            // getField 抛异常被 catch 吞掉 ⇒ prefixes（对手前缀名单）实际从未受回滚保护。
+            "prefixes", "mixinGuardAllow",
             // 【审查 P1-6】安全相关名单也纳入防改（原来漏了）
             "stripOverrides", "ownerWhitelistExtra", "neverTouch", "mixinGuardDrillMods",
             "modTickSealAllow", "fingerprintTokens", "nativeAuditAllow", "heldNsExtra", "readyFlagFile"

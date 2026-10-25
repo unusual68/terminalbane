@@ -36,7 +36,48 @@ public final class HookBridge {
     private static volatile boolean threadBlock = true;
     private static volatile boolean threadMark = true;
     private static volatile boolean strict = false;
-    private static volatile String logFile = "/storage/emulated/0/FCL/terminalbane-agent.log";
+
+    // ==================================================================================
+    // 【CR88h · H4】测试态判定 + 日志路径解析
+    // ----------------------------------------------------------------------------------
+    // 事故：容器把 /storage/emulated/0 以 rw 挂进来，而本类默认日志就是设备取证文件。
+    // 单测（TestFieldReadGuard / TestFieldWriteGuard）跑在容器 JVM 里，走的正是本类
+    // fwRealGet/fwRealSet ⇒ 测试行**直接写进手机上的实机取证**，且类名与真对手一模一样，
+    // 事后无法区分。agent 侧早有 TestMode.redirect，本类（mod 侧）一直没有 —— 这次补上。
+    // 判据与 agent 侧 TestMode 一致：-Dtb.test=1/true/yes 或环境变量 TB_TEST 非空非 0。
+    // ==================================================================================
+    private static final boolean TEST_MODE = detectTestMode();
+    /** 日志路径：-Dtb.logFile 优先；测试态下降落到 /tmp/tb-test（保留原目录结构）。 */
+    private static volatile String logFile = resolveLogFile(
+            System.getProperty("tb.logFile", "/storage/emulated/0/FCL/terminalbane-agent.log"));
+
+    private static boolean detectTestMode() {
+        try {
+            String p = System.getProperty("tb.test", "");
+            if ("1".equals(p) || "true".equalsIgnoreCase(p) || "yes".equalsIgnoreCase(p)) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+            /* 允许：属性读不到 ⇒ 按非测试态（宁可不改道，也不改变实机行为） */
+        }
+        try {
+            String e = System.getenv("TB_TEST");
+            return e != null && e.length() > 0 && !"0".equals(e) && !"false".equalsIgnoreCase(e);
+        } catch (Throwable ignored) {
+            /* 允许：受限环境 getenv 可能抛 ⇒ 同上 */
+        }
+        return false;
+    }
+
+    private static String resolveLogFile(String path) {
+        if (path == null || path.length() == 0) {
+            path = "/storage/emulated/0/FCL/terminalbane-agent.log";
+        }
+        if (TEST_MODE && path.startsWith("/storage/emulated/0/")) {
+            return "/tmp/tb-test/" + path.substring("/storage/emulated/0/".length());
+        }
+        return path;
+    }
 
     private static final int EVENT_MAX = 64;
     private static final ConcurrentLinkedDeque<String> EVENTS = new ConcurrentLinkedDeque<>();
@@ -897,7 +938,8 @@ public final class HookBridge {
 
     public static void setLogFile(String path) {
         if (path != null && path.length() > 0) {
-            logFile = path;
+            // 【CR88h · H4】外部改路径同样要过测试态改道，否则测试仍能写进设备取证文件。
+            logFile = resolveLogFile(path);
         }
     }
 
@@ -944,18 +986,30 @@ public final class HookBridge {
 
     private static void log(String msg) {
         try {
-            System.out.println("[TerminalBane-Hook] " + msg);
+            System.out.println("[TerminalBane-Hook] " + (TEST_MODE ? "[TEST] " : "") + msg);
         } catch (Throwable ignored) {
         }
         try {
             synchronized (HOOK_LOCK) {
-                HOOK_BUF.append('[').append(HOOK_TS_FMT.format(java.time.LocalDateTime.now()))
+                // 【CR88h · H4】测试态行首加 [TEST]：与 AgentLog/ActionLedger 同口径，
+                // 让 pollution-audit 能"一眼可辨"，不再靠类名猜。
+                HOOK_BUF.append(TEST_MODE ? "[TEST] " : "")
+                        .append('[').append(HOOK_TS_FMT.format(java.time.LocalDateTime.now()))
                         .append("] [HOOK] ").append(msg).append('\n');
                 long now = System.currentTimeMillis();
                 if (HOOK_BUF.length() < 8192 && now - HOOK_LAST_FLUSH < 1000L) {
                     return;
                 }
                 if (HOOK_WRITER == null) {
+                    // 【CR88h · H4】测试态改道后目录可能不存在（/tmp/tb-test/FCL）⇒ 先建，否则整段日志被吞。
+                    try {
+                        File parent = new File(logFile).getParentFile();
+                        if (parent != null && !parent.exists()) {
+                            parent.mkdirs();
+                        }
+                    } catch (Throwable ignored) {
+                        /* 允许：建目录失败就按原路径尝试，反正下面会各自兜异常 */
+                    }
                     HOOK_WRITER = new FileWriter(logFile, true);
                 }
                 HOOK_WRITER.write(HOOK_BUF.toString());
