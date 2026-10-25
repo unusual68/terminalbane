@@ -1,5 +1,58 @@
 # Changelog
 
+## CR88a — 2026-10-25（底层手段 A6：多路对账 · 只读观测）
+
+> 承接用户「按你的建议来」：在 56/57 两份手段清单里，第一条建议是
+> **「只做观测、不改写」的手段先上**。A6「多路对账」是其中唯一**不改字节码**的一条。
+
+### 1. 治什么
+
+对手三种接管读路径的手法，共同后果是**同一个"血量"在不同读法下给出不同的数**：
+
+- getter 被 mixin 接管（healthtestentity Tier1~4 的 `getHealth`）；
+- getter 被字节码封印 / 改写成读别的源（CR87g 我们自己就干过）；
+- 同步层被写 0 而字段仍 > 0（客户端看到的血和逻辑血不是一个源）。
+
+⇒ 不需要插桩，只要**同时从几条路读一遍再比**就能看见。
+
+### 2. 做了什么
+
+- 新增 `core/FieldReconcile`（**只读**，不提供任何写入口）：
+  - 路径①`living.getHealth()`；②反射直读继承链上所有可探测字段（复用
+    `HealthFieldProbe.fieldsOf` 的句柄缓存）；③`SynchedEntityData` 数据项；
+  - 判定：`字段背离`（API>0 但无字段等于它 ⇒ getter 不读本类字段）、
+    `同步背离`（同步层≈0 而 API>0）、`真值源`（零成本定位"getter 读的是哪个字段"，
+    字段名像 health 的优先，避免 history 类字段抢答）；
+  - 台账：每次背离 `GuardEvents.report` + `LOG.info`，同一目标同一背离只报一次；
+    自证行 `对账=轮数/登记/字段背离/同步背离/真值源/在案`；
+  - 纪律：只对**登记过**的目标生效（没登记零开销）、上限 8 个、1 秒节流、全部 try/catch、
+    服务端专属、开关 `fieldReconcile`（默认开，纯观测）。
+- `HealthFieldProbe` 新增三个**只读**访问口（`fieldsOf` / `dataItems` / `dataItemValue`），
+  与 `writeHealth` 共用同一份反射缓存，不重复反射；原私有 `fieldsOf` 改名 `fieldsOf0`。
+- 接线：`BaneCore.execute` 登记将进攻击链的生物；`EntityPurge.onServerTick` 每 tick 驱动；
+  `GuardPulse` 第【1/6 自证】行 `AbilityBaseline` 之后追加；K 菜单【攻击】页加开关；
+  `KeyNames` 加标签；`BaneConfigIO` 读写。
+
+### 3. 验证与装机
+
+- 每改一版都跑 `tools/selfcheck.sh`：裸空 catch 门禁最初红（新文件 3 处 + BaneCore 1 处），
+  已按规矩补**理由注释**而不是放宽基线；随后 `docs/40`、`docs/20` 一致性红，按生成器重生成。
+- 最终：`selfcheck.sh` 全部阶段通过（mod 冒烟 147/147、mixin 审计 60 个/119 注入点失败 0、
+  `catch-audit` 1933/1933、`gen-config-doc/--check` OK）。
+- 构建：mod `16a21f411f70c6dc98c9a7605f6081f3`（2,872,902 B）；agent 不变 `b170cd32…`。
+- 装机：`bash tools/install.sh preCR88a` ⇒ `STRICT_MD5_CHECK` 一致；
+  回滚点 `preCR88a-20261025-030134`（agent + mod 各一份）。
+
+### 4. 下一局验收（还没开局，等用户点头）
+
+进世界后打一次处决，日志/事件页应能看见：
+
+```text
+[CR88a 对账·真值源] <类> #<uuid8> getHealth=20.0 ← LivingEntity.health
+```
+
+若目标是被接管的假血，则应出现 `·字段背离` 或 `·同步背离`。
+
 ## CR87h — 2026-10-25（自定义生命探针：治 diexv 的 haveDiexv/giveDiexv）
 
 > 用户实测：`leftClickMode=HEALTH_PIN` 杀不了 `net.diexv.diexvcreeper.entity.DiexvCreeperEntity`。

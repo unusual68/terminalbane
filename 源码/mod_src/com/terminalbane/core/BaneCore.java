@@ -237,6 +237,14 @@ public final class BaneCore {
                     "[修610 自家保护] 拒绝把自家实体拉进攻击链：" + target.getClass().getName());
             return false;
         }
+        // 【CR88a · A6】多路对账：把即将进攻击链的生物登记下来（只读观测；没有登记就零开销）
+        try {
+            if (target instanceof net.minecraft.world.entity.LivingEntity le88) {
+                FieldReconcile.track(le88);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：登记只是观测，失败绝不能影响处决链本身 */
+        }
         // 【修343-W12】①调用者来源判定：处决是攻击性 API，**只允许我方自己调**
         //   —— 防第三方 mod 直接调我方 API"借刀杀人"（此类 API 在游戏类加载器里可见）
         if (!CallerGuard.isInternalCaller("com.terminalbane.core.BaneCore")) {

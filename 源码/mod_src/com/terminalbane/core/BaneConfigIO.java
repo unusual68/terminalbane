@@ -358,6 +358,7 @@ public static void load() {
         // ==================================================================================
         BaneConfig.fieldIsolation = readBool(properties, "fieldIsolation", BaneConfig.fieldIsolation);
         BaneConfig.fieldIsolationRewrite = readBool(properties, "fieldIsolationRewrite", BaneConfig.fieldIsolationRewrite);
+        BaneConfig.fieldReconcile = readBool(properties, "fieldReconcile", BaneConfig.fieldReconcile); // 【CR88a】
         BaneConfig.swapOverlay = readBool(properties, "swapOverlay", BaneConfig.swapOverlay);
         BaneConfig.superForceRender = readBool(properties, "superForceRender", BaneConfig.superForceRender);
         BaneConfig.allReturnSwap = readBool(properties, "allReturnSwap", BaneConfig.allReturnSwap);
@@ -719,6 +720,7 @@ public static void save() {
         // 【修619】补漏 19 键（原来只读字段、不写盘 ⇒ 界面改了不持久化）
         properties.setProperty("fieldIsolation", Boolean.toString(BaneConfig.fieldIsolation));
         properties.setProperty("fieldIsolationRewrite", Boolean.toString(BaneConfig.fieldIsolationRewrite));
+        properties.setProperty("fieldReconcile", Boolean.toString(BaneConfig.fieldReconcile)); // 【CR88a】
         properties.setProperty("swapOverlay", Boolean.toString(BaneConfig.swapOverlay));
         properties.setProperty("superForceRender", Boolean.toString(BaneConfig.superForceRender));
         properties.setProperty("allReturnSwap", Boolean.toString(BaneConfig.allReturnSwap));

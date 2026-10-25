@@ -43,6 +43,11 @@ public final class BanePages {
                 "打开后：被「只改血·钉死」起钉的实体，getHealth/setHealth/heal/isAlive/isDeadOrDying 全部走我们的表；"
                         + "对手自己的自愈/NBT 回写不再能覆盖；关闭则完全走旧路径",
                 () -> BaneConfig.healthTakeover, v -> BaneConfig.healthTakeover = v));
+        // 【CR88a · A6】多路对账：只读观测（getter / 字段直读 / 同步层三路比数），用来判断"血到底被谁接管了"
+        host.add(new BooleanOption("多路对账（只读观测）",
+                "对登记过的目标，同时用 getHealth / 反射直读字段 / 同步层三条路径读血量：不一致就记一条【对账】；"
+                        + "顺便零成本定位「getter 读的是哪个字段」。只读，不写任何值，不改字节码",
+                () -> BaneConfig.fieldReconcile, v -> BaneConfig.fieldReconcile = v));
         host.add(new BooleanOption("命中暴击表现", "击退 + 音效（粒子在【神剑】页的「暴击粒子」开关）",
                 () -> BaneConfig.critEffect, v -> BaneConfig.critEffect = v));
         host.add(new EnumOption<>("暴击强度", "LOW=少量粒子；MID=标准；HIGH=全特效",

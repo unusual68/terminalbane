@@ -261,6 +261,7 @@ public final class KeyNames {
         EXACT.put("starSwordSkin", "星空剑皮肤｜绿黑星尘 3D 贴图（关掉回原蓝色剑体）");
         EXACT.put("fieldIsolation", "字段隔离｜关键开关被外部改 ⇒告警");
         EXACT.put("fieldIsolationRewrite", "字段隔离·回写｜被改的关键开关回写为基线");
+        EXACT.put("fieldReconcile", "多路对账｜getter/字段/同步层三路比数（只读观测）"); // 【CR88a】
         EXACT.put("fieldRollback", "字段回溯｜经验/等级被清零 ⇒回滚快照");
         EXACT.put("fixPlayerBox", "包围盒自愈｜零尺寸玩家盒 ⇒重建");
         EXACT.put("fixPlayerPos", "位置补写｜游戏没推进位置时自己推");

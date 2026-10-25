@@ -120,6 +120,7 @@ public final class GuardPulse {
                     + " ｜ " + CallerGuard.summary()
                     + " ｜ " + AttributeBaseline.summary()
                     + " ｜ " + AbilityBaseline.summary()
+                    + " ｜ " + FieldReconcile.summary()
                     + " ｜ " + ReflectContract.summary();
             out[4] = "【5/6 世界】" + RegistryGuard.summary() + " ｜ " + SaveProbe.summary()
                     + " ｜ " + ModeGuard.summary() + " ｜ " + StateProbe.summary()

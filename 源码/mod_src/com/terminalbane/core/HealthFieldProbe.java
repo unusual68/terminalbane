@@ -54,6 +54,41 @@ public final class HealthFieldProbe {
     private HealthFieldProbe() {
     }
 
+    // ------------------------------------------------------------------ 【CR88a】只读访问口（给 FieldReconcile 用）
+
+    /**
+     * 【CR88a】只读：某类自己声明的、可探测的实例字段（句柄已 setAccessible、按类缓存）。
+     * <p>与 {@link #writeHealth} 用的是<b>同一份缓存</b>，所以对账不会重复反射；
+     * 调用方<b>只能读</b>，本方法不提供写入口。
+     */
+    public static Field[] fieldsOf(Class<?> c) {
+        return c == null ? new Field[0] : fieldsOf0(c);
+    }
+
+    /** 【CR88a】只读：实体的 SynchedEntityData 内部 items 映射（拿不到返回 null）。 */
+    public static Map<?, ?> dataItems(LivingEntity e) {
+        if (e == null) {
+            return null;
+        }
+        try {
+            return itemsOf(e.getEntityData());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 【CR88a】只读：一个 DataItem 当前的值（拿不到返回 null）。 */
+    public static Object dataItemValue(Object item) {
+        if (item == null) {
+            return null;
+        }
+        try {
+            return invoke(item, "m_135403_", "getValue");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /**
      * 用"行为指纹"把血量改写成 {@code newValue}。
      *
@@ -144,7 +179,7 @@ public final class HealthFieldProbe {
         Class<?> c = e.getClass();
         int guard = 0;
         while (c != null && guard++ < MAX_CHAIN) {
-            for (Field f : fieldsOf(c)) {
+            for (Field f : fieldsOf0(c)) {
                 Object orig;
                 try {
                     orig = f.get(e);
@@ -187,7 +222,7 @@ public final class HealthFieldProbe {
         return hits;
     }
 
-    private static Field[] fieldsOf(Class<?> c) {
+    private static Field[] fieldsOf0(Class<?> c) {
         return CACHE.computeIfAbsent(c, k -> {
             List<Field> out = new ArrayList<>();
             try {

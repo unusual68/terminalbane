@@ -237,6 +237,12 @@ public final class EntityPurge {
             } catch (Throwable ignored) {
                 SilentWatch.count("EntityPurge#onServerTick", ignored);
             }
+            // 【CR88a · A6】多路对账驱动（只读；内部 1 秒节流，没有登记目标时立即返回）
+            try {
+                FieldReconcile.tickServer(event.getServer());
+            } catch (Throwable ignored) {
+                SilentWatch.count("EntityPurge#onServerTick", ignored);
+            }
             // 【修334-W2】tick 停摆哨兵打点：这一行就是「剑还醒着」的证据；停摆 >5 秒哨兵会抓栈点名
             try {
                 TickSentry.beat();

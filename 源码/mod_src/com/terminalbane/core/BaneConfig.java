@@ -111,6 +111,11 @@ public final class BaneConfig {
     public static boolean fieldIsolation = true;
     /** 【第32轮修291】字段隔离：是否把被外部改动的关键开关**回写**成基线（默认关，避免误伤 K 菜单操作）。 */
     public static boolean fieldIsolationRewrite = true;
+    /**
+     * 【CR88a · 底层手段 A6】多路对账：对登记过的目标，同时用 getter / 字段直读 / 同步层三条路径读血量，
+     * 不一致就记账。<b>只读、不写、不改字节码</b>；没有登记目标时零开销。默认开（纯观测，不影响玩法）。
+     */
+    public static boolean fieldReconcile = true;
     /** 【修299】默认改为 **true**：K 菜单豁免（菜单开着期间不回写、关闭即重基线）已消除误伤，
      *  因此回写可以安全默认打开——关键开关被外部改动会被当场写回（而不是只告警）。 */
     /** 【第32轮修291 · 取长补短】⑥世界覆盖渲染：帧末自绘覆盖层（状态条自证）。 */
