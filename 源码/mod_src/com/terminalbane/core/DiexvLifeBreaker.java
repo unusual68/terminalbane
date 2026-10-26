@@ -37,9 +37,12 @@ final class DiexvLifeBreaker {
             changed |= setStaticFalse(util, "GetHealth");
             changed |= setStaticFalse(util, "revive");
             changed |= removeLocked(util, e);
+            // 【2026-10-26 CR88l】CustomLifeProbe 可能因 haveDiexv/haveBigDiexv 选错而拿不到 writer；
+            //   这里直接写实体自己的 diexv 字段兜底（DiexvCreeperEntity 的 haveDiexv() 读它）。
+            changed |= zeroInstanceFloat(e, "diexv");
             if (changed) {
                 GuardEvents.reportThrottled("diexvLocks:" + e.getUUID(),
-                        "[Diexv] 已关静态锁 GetHealth/revive，并移除 lifeLocked：" + e.getUUID());
+                        "[Diexv] 已关静态锁 GetHealth/revive，移除 lifeLocked 并清 diexv 字段：" + e.getUUID());
             }
             return changed;
         } catch (Throwable ignored) {
@@ -63,6 +66,23 @@ final class DiexvLifeBreaker {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /** 【2026-10-26 CR88l】直接清实体自己的自定义血字段（DiexvCreeperEntity.diexv）。 */
+    private static boolean zeroInstanceFloat(LivingEntity e, String name) {
+        try {
+            for (Field f : e.getClass().getDeclaredFields()) {
+                if (f.getType() == float.class
+                        && f.getName().toLowerCase(java.util.Locale.ROOT).contains(name)) {
+                    f.setAccessible(true);
+                    f.setFloat(e, 0.0F);
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：字段改名/不可写就交给其它层 */
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")

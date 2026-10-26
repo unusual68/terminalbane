@@ -178,18 +178,18 @@ public final class CustomLifeProbe {
 
     private static Probe build(Class<?> c) {
         try {
-            Method have = null;
+            java.util.List<Method> haves = new java.util.ArrayList<Method>();
             Map<String, Method> writers = new HashMap<String, Method>();
             Class<?> q = c;
             int guard = 0;
             while (q != null && guard++ < 16) {
                 for (Method m : q.getDeclaredMethods()) {
                     try {
-                        if (have == null && m.getParameterCount() == 0 && m.getReturnType() == float.class) {
+                        if (m.getParameterCount() == 0 && m.getReturnType() == float.class) {
                             String n = m.getName();
                             if (n.length() > 4 && n.startsWith("have")) {
                                 m.setAccessible(true);
-                                have = m;
+                                haves.add(m);
                             }
                         }
                         if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == float.class
@@ -205,6 +205,20 @@ public final class CustomLifeProbe {
                     }
                 }
                 q = q.getSuperclass();
+            }
+            // 【2026-10-26 CR88l】一个类可能有多个 haveXxx（Diexv 同时有 haveDiexv / haveBigDiexv）。
+            //   优先选“有对应 writer”的那个；否则会选到 haveBigDiexv，writer=无，永远清不掉。
+            Method have = null;
+            for (Method h : haves) {
+                String token = h.getName().substring(4).toLowerCase(Locale.ROOT);
+                if (writers.containsKey("damage" + token) || writers.containsKey("give" + token)
+                        || writers.containsKey("set" + token)) {
+                    have = h;
+                    break;
+                }
+            }
+            if (have == null && !haves.isEmpty()) {
+                have = haves.get(0);
             }
             if (have == null) {
                 return NONE;

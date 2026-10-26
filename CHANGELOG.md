@@ -1,5 +1,37 @@
 # Changelog
 
+## CR88l — 2026-10-26（星空层独立于 fancySword + diexv 自定义血 writer 选错）
+
+> 用户复测：星空仍没有；改血杀不了 diexv。取证 `FCL/log/latest_game.log`（2026-10-26 09:42–10:00，mod `aeb97ced`）。
+
+### 1. 星空层
+
+- 日志已出现 `剑附加渲染层已构建：3 层（space / glow / cosmic）`，但同一局：
+  `剑渲染 pass 决策：extras=3 | fancySword=false | 着色器就绪=false`，`星空层提交=0`。
+- 根因：配置文件 `fancySword=false` 同时挡住了 `BaneCosmicShaders.onRegisterShaders` 的剑着色器注册与
+  `BaneCosmicModel.getRenderPasses` 的所有附加层；`swordSpace=true` 被完全无视。
+- 修：
+  - `wantSword = !lazy || fancySword || swordSpace`（space 层自己的开关也能拉起着色器注册）；
+  - `getRenderPasses` 在 `fancySword=false` 时仍放行 `space` 层（`glow` / `cosmic` 仍按华丽层总闸关闭）；
+  - 日志补 `swordSpace` 字段，下一局可直接看到 `fancySword=false | swordSpace=true | 着色器就绪=true`。
+
+### 2. diexv 改血杀不了
+
+- 日志：`[自定义血] DiexvCreeperEntity have 1000.0 → 仍 1000.0（写入器=无；可能有静态锁/上限）`。
+- 根因：`CustomLifeProbe.build` 遇到第一个 `haveXxx()` 就固定选它；Diexv 同时有 `haveDiexv` 与
+  `haveBigDiexv`，选到 `haveBigDiexv` 时没有对应 `give/set/damage` writer ⇒ `writer=无`，`giveDiexv` 从未被调用。
+- 修：
+  - `CustomLifeProbe.build` 收集所有 `haveXxx`，**优先选有 writer 的那个**；
+  - `DiexvLifeBreaker` 在关 `GetHealth/revive`、移除 `lifeLocked` 之外，再直接清 `DiexvCreeperEntity.diexv` 字段兜底。
+
+### 3. 验证与边界
+
+- `tools/selfcheck.sh` 全绿；`smoke-mod` 147/147；
+- 装机：agent 不变 `499fb200…`（792,688 B）/ mod `45064ce9…`（2,919,639 B）；回滚点 `preCR88l-20261026-020846`；
+- **未启动游戏**：运行期待实机。下一局看：
+  - `剑渲染 pass 决策：extras=3 | fancySword=false | swordSpace=true | 着色器就绪=true`，`星空层提交` 增长；
+  - `[自定义血] DiexvCreeperEntity have 1000.0 → 0（已写）`，diexv 能被钉死移除。
+
 ## CR88k — 2026-10-26（剑星空层：启用完整 space / glow 层，修 minimal 关层）
 
 > 用户复测仍无星空层。取证 `FCL/log/latest_game.log`（2026-10-26 00:39–02:03，mod `fe166c19`）：`星空层提交=5595` 会涨，但模型只构建 `2D cosmic 模型：base + mask（1 层）`。

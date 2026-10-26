@@ -75,7 +75,10 @@ public final class BaneCosmicShaders {
     public static void onRegisterShaders(RegisterShadersEvent event) {
         // 【修247】着色器懒加载：按配置只注册真用得上的（shaderLazyLoad=false ⇒ 全量注册=旧行为）
         boolean lazy = com.terminalbane.core.BaneConfig.shaderLazyLoad;
-        boolean wantSword = !lazy || com.terminalbane.core.BaneConfig.fancySword;
+        // 【2026-10-26 CR88l】space 层独立于 fancySword：用户配置 fancySword=false、swordSpace=true 时
+        //   也必须注册 bane_space，否则「剑身星空底」永远没有着色器可用。
+        boolean wantSword = !lazy || com.terminalbane.core.BaneConfig.fancySword
+                || com.terminalbane.core.BaneConfig.swordSpace;
         boolean wantBladeLightning = !lazy || com.terminalbane.core.BaneConfig.swordLightning;
         int boltUseType = com.terminalbane.core.BaneConfig.hitLightningUseType;
         boolean wantBoltGold = !lazy || boltUseType == 4;

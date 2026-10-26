@@ -61,10 +61,20 @@ public final class BaneCosmicModel implements BakedModel {
         try {
             if (!loggedOnce) {
                 loggedOnce = true;
-                TerminalBaneMod.LOGGER.info("[TerminalBane] 剑渲染 pass 决策：extras={} | fancySword={} | 着色器就绪={}",
-                        extras.size(), BaneConfig.fancySword, BaneCosmicShaders.ready());
+                TerminalBaneMod.LOGGER.info("[TerminalBane] 剑渲染 pass 决策：extras={} | fancySword={} | swordSpace={} | 着色器就绪={}",
+                        extras.size(), BaneConfig.fancySword, BaneConfig.swordSpace, BaneCosmicShaders.ready());
             }
-            if (!extras.isEmpty() && BaneConfig.fancySword && BaneCosmicShaders.ready()) {
+            // 【2026-10-26 CR88l】space 层有自己的开关 swordSpace；不能因为 fancySword=false
+            //   把「剑身星空底」也一起关掉（用户配置：fancySword=false、swordSpace=true）。
+            boolean anyEnabled = false;
+            for (BakedModel extra : extras) {
+                if (extra instanceof PassModel pm && pm.enabled()
+                        && (BaneConfig.fancySword || "space".equals(pm.kind()))) {
+                    anyEnabled = true;
+                    break;
+                }
+            }
+            if (!extras.isEmpty() && BaneCosmicShaders.ready() && anyEnabled) {
                 List<BakedModel> list = new ArrayList<>(1 + extras.size());
                 // 【CR85b】starSwordSkin 开 ⇒ 星尘底图**替代** base（同轮廓、同位置，避免 z-fighting）
                 boolean star = false;
@@ -79,8 +89,14 @@ public final class BaneCosmicModel implements BakedModel {
                 }
                 for (BakedModel extra : extras) {
                     // 【第31轮修70】闪电层按开关挂
-                    if (extra instanceof PassModel pm && !pm.enabled()) {
-                        continue;
+                    if (extra instanceof PassModel pm) {
+                        if (!pm.enabled()) {
+                            continue;
+                        }
+                        // fancySword=false 时只保留 space；glow/cosmic 仍按华丽层总闸关闭。
+                        if (!BaneConfig.fancySword && !"space".equals(pm.kind())) {
+                            continue;
+                        }
                     }
                     list.add(extra);
                 }
