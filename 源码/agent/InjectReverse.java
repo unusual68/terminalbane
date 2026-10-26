@@ -31,6 +31,8 @@ final class InjectReverse {
     private static final Map<String, String> OWNER = new ConcurrentHashMap<String, String>();
     /** 学到的前缀（保持顺序，便于展示）。 */
     private static final Map<String, String> LEARNED_MAP = new LinkedHashMap<String, String>();
+    /** 【CR88m】原版宿主“学到前缀但默认不封”的计数：只汇总，不逐类写 ActionLedger。 */
+    private static final AtomicLong VANILLA_SKIPPED = new AtomicLong();
 
     private InjectReverse() {
     }
@@ -66,8 +68,15 @@ final class InjectReverse {
             //   否则只记账不动手——这是两次启动崩（LivingEntity 重复定义）的直接闸门。
             if (vanillaHost && !cfg.vanillaHostSeal
                     && !cfg.isExplicitlyNamed(hostSlash)) {
-                ActionLedger.record("injectReverseVanillaSkipped", hostSlash.replace('/', '.')
-                        + "｜学到前缀但**原版宿主默认不封**（vanillaHostSeal=false，防启动崩）");
+                // 【CR88m】原版宿主默认不封是**常态**，不是“激进动作”；
+                //   以前每个原版类写一条 ActionLedger（单局 1,885 条，逐行 open/flush/close）。
+                //   现在只计数 + 每 10 秒最多一条进度，真正需要明细时看 AgentLog。
+                long skipped = VANILLA_SKIPPED.incrementAndGet();
+                if (skipped == 1L || skipped % 200L == 0L) {
+                    AgentLog.throttled("injectReverseVanillaSkipped",
+                            "[修626-AA] 原版宿主默认不封：已跳过 " + skipped
+                                    + " 个（vanillaHostSeal=false；只计数，不逐类记台账）");
+                }
                 return;
             }
             boolean hostish = vanillaHost || cfg.drillCovers(hostSlash.replace('/', '.'));

@@ -169,11 +169,13 @@ public final class HealthTakeover {
 
     /** 读接管：返回 null = 不接管（fail-open，调用方走原逻辑）。 */
     public static Float read(LivingEntity e) {
-        EntryProbe.enter("HealthTakeover.read");
         try {
             if (!active(e)) {
                 return null;
             }
+            // 【CR88m】入口探针只在“真接管”时打点：以前每个 getHealth 都先探针，
+            //   单局 541,100 次（大多 inactive），仅计数/采样就吃掉热路径预算。
+            EntryProbe.enter("HealthTakeover.read");
             Float v = TABLE.get(e.getUUID());
             if (v == null) {
                 return null;
@@ -187,11 +189,11 @@ public final class HealthTakeover {
 
     /** 写接管：true = 已接住（调用方取消原写入）。 */
     public static boolean write(LivingEntity e, float value) {
-        EntryProbe.enter("HealthTakeover.write");
         try {
             if (!active(e) || !Float.isFinite(value) || e.level() == null || e.level().isClientSide()) {
                 return false;
             }
+            EntryProbe.enter("HealthTakeover.write");
             UUID id = e.getUUID();
             // 【CR87g】pin-only：目标自己的 m_8119_ 会调 super.setHealth(1) 回填；
             //   这里必须“接住但拒绝改值”，否则 isDeadOrDying 又变 false、deathTime 停表。

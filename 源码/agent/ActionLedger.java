@@ -62,6 +62,9 @@ final class ActionLedger {
     private static final long MAX_SIZE = 512 * 1024L;
 
     private static final Object LOCK = new Object();
+    /** 【CR88m】常开台账 writer：逐行 flush 保留硬终止取证，但不再每条 open/close。 */
+    private static FileWriter LEDGER_WRITER = null;
+    private static String LEDGER_WRITER_PATH = null;
     private static final java.time.format.DateTimeFormatter FMT =
             java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS");   // [626-CQ] thread safe
     private static final Map<String, Integer> STRIKES = new ConcurrentHashMap<String, Integer>();
@@ -72,6 +75,19 @@ final class ActionLedger {
     private static volatile boolean started = false;
     /** 上次会话硬终止的判因结论（供自证行/日志引用）。 */
     private static volatile String lastDeathVerdict = "-";
+
+    static {
+        try {
+            Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    closeLedgerWriter();
+                }
+            }, "tb-actionledger-writer-close"));
+        } catch (Throwable ignored) {
+            /* 允许：关不掉 writer 只是少一次 flush */
+        }
+    }
 
     private ActionLedger() {
     }
@@ -292,19 +308,45 @@ final class ActionLedger {
             try {
                 File f = new File(LEDGER);
                 if (f.exists() && f.length() > MAX_SIZE) {
+                    closeLedgerWriterLocked();
                     File old = new File(LEDGER + ".old");
                     if (old.exists()) {
                         old.delete();
                     }
                     f.renameTo(old);
                 }
-                FileWriter fw = new FileWriter(LEDGER, true);
+                if (LEDGER_WRITER == null || !LEDGER.equals(LEDGER_WRITER_PATH)) {
+                    closeLedgerWriterLocked();
+                    LEDGER_WRITER = new FileWriter(LEDGER, true);
+                    LEDGER_WRITER_PATH = LEDGER;
+                }
                 // 【接手轮 · 2026-10-15】测试态行首加 [TEST]：事后一眼可辨"这条不是实机跑的"
-                fw.write(TestMode.marker() + line + "\n");
-                fw.flush();
-                fw.close();
+                LEDGER_WRITER.write(TestMode.marker() + line + "\n");
+                LEDGER_WRITER.flush();
             } catch (Throwable ignored) {
+                closeLedgerWriterLocked();
             }
+        }
+    }
+
+    /** 【CR88m】关闭常开台账 writer（调用方需持有 LOCK）。 */
+    private static void closeLedgerWriterLocked() {
+        try {
+            if (LEDGER_WRITER != null) {
+                LEDGER_WRITER.flush();
+                LEDGER_WRITER.close();
+            }
+        } catch (Throwable ignored) {
+            /* 允许：关不掉就丢弃句柄 */
+        }
+        LEDGER_WRITER = null;
+        LEDGER_WRITER_PATH = null;
+    }
+
+    /** 【CR88m】线程安全的关闭入口（shutdown hook / 异常兜底）。 */
+    private static void closeLedgerWriter() {
+        synchronized (LOCK) {
+            closeLedgerWriterLocked();
         }
     }
 

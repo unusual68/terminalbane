@@ -28,6 +28,11 @@ public class EntityTickGateMixin {
     private void terminalbane$freezeTick(CallbackInfo ci) {
         com.terminalbane.core.AppliedMark.hit("EntityTickGateMixin#terminalbane$freezeTick");
         try {
+            // 【CR88m】先做两张表的空集短路：没有压制目标、也不在时序删去时，
+            //   不取 UUID、不做类型名匹配、不走 sealHit。
+            if (!Suppressor.any() && !TimeStall.any()) {
+                return;
+            }
             Entity self = (Entity) (Object) this;
             if (com.terminalbane.core.FreezeDeny.deny(com.terminalbane.core.FreezeDeny.Kind.ENTITY_TICK, Suppressor.isSuppressed(self) || TimeStall.isFrozen(self))) {
                 ci.cancel();

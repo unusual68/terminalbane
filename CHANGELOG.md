@@ -1,5 +1,37 @@
 # Changelog
 
+## CR88m — 2026-10-26（性能修复 F2/F3：agent 启动 I/O + 热路径闸门/探针）
+
+> 用户选择只落地性能审计 [62-性能审计-20261026](docs/62-性能审计-20261026.md) 的第 2、3 步；第 1 步（配置冲突 A/B）与第 4 步以后未动。
+> 口径：全程未启动游戏；selfcheck 全绿 / smoke 147/147；装机后运行期性能待下一局验证。
+
+### 1. agent 启动 I/O（F2）
+
+- `InjectReverse.learn` 不再对每个原版类写一条 `ActionLedger`（实测单局 1,885 条、占台账 71%）；改为 `VANILLA_SKIPPED` 计数 + 每 10s 最多一条进度。
+- `ActionLedger` / `AgentLog` 改**常开 writer + 逐行 flush**：保留硬终止取证语义，去掉每条 open/close；文件滚动前先关 writer；关机和 `setFilePath` 时关闭。
+- 预期：启动期少约 1,885 次文件写；2,654 行台账不再对应 2,654 次 open/close；transform 线程少争同一把台账锁。
+
+### 2. 热路径税（F3）
+
+- `MixinGate.allow`：缓存每个 id 的 `lowerId`/类别；`mixinGateOff` 变化清缓存；`mixinAttack/Defense` 仍每次现读（S112 保留 `tierAllows`）。
+- `HealthTakeover`：`EntryProbe` 移到 `active(e)` 之后；541,100 次/局的 inactive 探针不再进入采样。
+- `HealthOnlyAttack.armed()` + `LivingEntityHealthPinMixin` 前置短路：无钉血目标时不过 `MixinGate`。
+- `Suppressor.any()` / `TimeStall.any()`：`EntityTickGateMixin` 在空集时直接让路。
+- `LivingEntityHealthGateMixin`：非玩家且无压制目标时，`AppliedMark` 之后直接让路，不再做 `Suppressor.isSuppressed`。
+- 预期：每实体 tick / getHealth 级的字符串分配、`CHM.get + AtomicLong`、Map/UUID 查询显著减少；语义不变（只跳过必为 false 的完整判定）。
+
+### 3. 验证与装机
+
+- `tools/selfcheck.sh`：全部阶段通过；`smoke-mod` 147/147；`mixin` 60 个 / 119 注入点失败 0。
+- 装机：agent `ada4dd656f612d0eb98a2adaad26b928`（794,592B）/ mod `bf783f0979710dad43ec719fe9a0db93`（2,920,750B）；
+- 回滚点：`preCR88m-20261026-094857`（agent `.pre...` + mod `.pre...`）。
+- **未启动游戏**；下一局重点看：`terminalbane-agent.log` 行数/启动到 ready、`terminalbane-actions.log` 行数、`tick 峰`/`hitch`、`Mixin闸=放/拦` 不异常。
+
+### 4. 未做
+
+- F1 配置冲突（`freezeAnimatedTextures` vs `mixinGateOff`）未改；需要 A/B 时再动配置。
+- F4 5s 全扫 / F5 其它周期扫描 / F6 全局抓栈 / F7 FrameHotspot / F8 FPS 仪表 / F9 归因盲区均未动。
+
 ## CR88l — 2026-10-26（星空层独立于 fancySword + diexv 自定义血 writer 选错）
 
 > 用户复测：星空仍没有；改血杀不了 diexv。取证 `FCL/log/latest_game.log`（2026-10-26 09:42–10:00，mod `aeb97ced`）。

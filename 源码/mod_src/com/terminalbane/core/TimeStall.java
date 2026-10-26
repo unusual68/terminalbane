@@ -80,6 +80,14 @@ public final class TimeStall {
     }
 
     /**
+     * 【CR88m】廉价判据：时序删去是否处于激活态（不查具体实体、不做超时自检）。
+     * <p>EntityTickGate 先用它短路；true 时再走完整的 isFrozen。
+     */
+    public static boolean any() {
+        return active;
+    }
+
+    /**
      * 【第32轮修122】供粒子冻结等查询：当前是否处于时序删去（含超时自检）。
      */
     public static boolean isActive() {

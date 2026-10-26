@@ -36,6 +36,10 @@ public class LivingEntityHealthGateMixin {
             return;
         }
         com.terminalbane.core.AppliedMark.hit("LivingEntityHealthGateMixin#terminalbane$blockSetHealth");
+        // 【CR88m】非玩家 + 没有压制目标 ⇒ 后面的 Suppressor 判定必为 false，直接让路。
+        if (!(((Object) this) instanceof Player) && !Suppressor.any()) {
+            return;
+        }
         // 【修626-CS】Mixin 裁决闸：写进 mixinGateOff 可**单独**关掉这一项（回到原版语义）
         if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthGateMixin#terminalbane$blockSetHealth")) {
             return;
@@ -98,6 +102,10 @@ public class LivingEntityHealthGateMixin {
     @Inject(method = "m_5634_(F)V", at = @At("HEAD"), cancellable = true, remap = false)
     private void terminalbane$blockHeal(float amount, CallbackInfo ci) {
         com.terminalbane.core.AppliedMark.hit("LivingEntityHealthGateMixin#terminalbane$blockHeal");
+        // 【CR88m】非玩家 + 没有压制目标 ⇒ 后面的 Suppressor 判定必为 false，直接让路。
+        if (!(((Object) this) instanceof Player) && !Suppressor.any()) {
+            return;
+        }
         // 【修626-CS】Mixin 裁决闸：写进 mixinGateOff 可**单独**关掉这一项（回到原版语义）
         if (!com.terminalbane.core.MixinGate.allow("LivingEntityHealthGateMixin#terminalbane$blockHeal")) {
             return;

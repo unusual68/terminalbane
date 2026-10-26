@@ -95,12 +95,31 @@ public final class AgentLog {
     /** 日志文件超过 1MB 时滚动到 .old。 */
     private static final long MAX_SIZE = 1024 * 1024L;
 
+    /** 【CR88m】常开 writer：之前每行 new FileWriter→write→close，启动期数千行会把 FUSE 打满。
+     *  仍然逐行 flush，保持“崩溃前最后一行可见”的取证语义，只省掉 open/close。 */
+    private static FileWriter WRITER = null;
+    private static String WRITER_PATH = null;
+
+    static {
+        try {
+            Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    closeWriter();
+                }
+            }, "tb-agentlog-close"));
+        } catch (Throwable ignored) {
+            /* 允许：关不掉 writer 只是少一次 flush */
+        }
+    }
+
     private AgentLog() {
     }
 
     public static synchronized void setFilePath(String path) {
         if (path != null && path.length() > 0) {
             filePath = path;
+            closeWriter();
         }
     }
 
@@ -382,17 +401,44 @@ public final class AgentLog {
                     parent.mkdirs();
                 }
                 if (f.length() > MAX_SIZE) {
+                    closeWriterLocked();
                     File old = new File(filePath + ".old");
                     old.delete();
                     f.renameTo(old);
                 }
-                FileWriter fw = new FileWriter(f, true);
-                fw.write(line);
-                fw.write("\n");
-                fw.close();
+                if (WRITER == null || !filePath.equals(WRITER_PATH)) {
+                    closeWriterLocked();
+                    WRITER = new FileWriter(f, true);
+                    WRITER_PATH = filePath;
+                }
+                WRITER.write(line);
+                WRITER.write("\n");
+                WRITER.flush();
             }
         } catch (Throwable ignored) {
-            // agent 绝不因日志失败而抛错
+            // agent 绝不因日志失败而抛错；下次重开 writer
+            closeWriter();
+        }
+    }
+
+    /** 【CR88m】关闭常开 writer（调用方需持有 LOCK，或由 closeWriter 加锁）。 */
+    private static void closeWriterLocked() {
+        try {
+            if (WRITER != null) {
+                WRITER.flush();
+                WRITER.close();
+            }
+        } catch (Throwable ignored) {
+            /* 允许：关不掉就丢弃句柄 */
+        }
+        WRITER = null;
+        WRITER_PATH = null;
+    }
+
+    /** 【CR88m】线程安全的关闭入口（shutdown hook / setFilePath / 异常兜底）。 */
+    private static void closeWriter() {
+        synchronized (LOCK) {
+            closeWriterLocked();
         }
     }
 }

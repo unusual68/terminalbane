@@ -44,6 +44,17 @@ public final class HealthOnlyAttack {
     // ────────────────────────────── 只改血·钉死（HEALTH_PIN）──────────────────────────────
     /** 钉血目标：每 tick 末把血写 0，连续 20 tick 让原版 deathTime 走到 20 ⇒ remove(KILLED)。 */
     private static final java.util.Map<UUID, Pin> PINS = new java.util.concurrent.ConcurrentHashMap<UUID, Pin>();
+
+    /** 【CR88m】热路径短路：没有任何钉血目标时，HealthPin 的两个 mixin 不必过 MixinGate。
+     *  异常时返回 true（保守：宁可不跳过，也不能把保护跳过）。 */
+    public static boolean armed() {
+        try {
+            return !PINS.isEmpty();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     /** 钉血成功移除计数。 */
     private static final AtomicLong PINNED_KILLED = new AtomicLong();
     /** 钉血失败（时间到仍在）计数。 */

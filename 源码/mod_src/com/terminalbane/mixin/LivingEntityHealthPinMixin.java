@@ -28,6 +28,11 @@ public class LivingEntityHealthPinMixin {
 
     @Inject(method = "m_6075_", at = @At("HEAD"), remap = false)
     private void terminalbane$healthPinBeforeBaseTick(CallbackInfo ci) {
+        // 【CR88m】没有钉血目标时直接让路：以前每个生物每 tick 都要先过 MixinGate，
+        //   而 beforeBaseTick 内部本来就会先判 PINS.isEmpty()。
+        if (!com.terminalbane.core.HealthOnlyAttack.armed()) {
+            return;
+        }
         // 【CR88h】补运行期闸门：这条路径会**直接写目标血量**，原来没有 MixinGate/safeMode 判断
         // ⇒ 运行中切 safeMode 后，已登记的目标仍会被每 tick 写成 0。
         if (!com.terminalbane.core.MixinGate.allow(
@@ -46,6 +51,10 @@ public class LivingEntityHealthPinMixin {
      */
     @Inject(method = "m_8119_", at = @At("HEAD"), remap = false)
     private void terminalbane$healthPinBeforeTick(CallbackInfo ci) {
+        // 【CR88m】同上：没有钉血目标时直接让路。
+        if (!com.terminalbane.core.HealthOnlyAttack.armed()) {
+            return;
+        }
         // 【CR88h】同上：写血路径必须有运行期闸门。
         if (!com.terminalbane.core.MixinGate.allow(
                 "LivingEntityHealthPinMixin#terminalbane$healthPinBeforeTick")) {

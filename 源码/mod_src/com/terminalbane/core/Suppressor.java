@@ -1757,6 +1757,28 @@ public final class Suppressor {
     }
 
     /**
+     * 【CR88m】廉价“是否可能压制任何目标”判据：只读三张表的 empty 状态，不查实体/不取 UUID。
+     * <p>热路径（EntityTickGate / HealthGate）先用它短路；返回 true 时再走完整的 isSuppressed。
+     * <p>异常时返回 true（保守：宁可不跳过保护）。
+     */
+    public static boolean any() {
+        try {
+            if (!BaneConfig.suppressKill) {
+                return false;
+            }
+            if (!LIST.isEmpty()) {
+                return true;
+            }
+            if (!SEALS.isEmpty()) {
+                return true;
+            }
+            return !TypePurge.TYPE_SWEEP.isEmpty();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
      * 第31轮修38：这个实体是否**正在被我方压制**（供「禁止重新加入世界」的 mixin 判定）。
      * <p>只看 UUID + 压制期是否到期 ⇒ 不看名字、不看类型。
      */

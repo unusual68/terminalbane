@@ -37,6 +37,22 @@ public final class MixinGate {
      */
     private static volatile java.util.Set<String> OFF = java.util.Collections.<String>emptySet();
 
+    /** 【CR88m】每个受管 id 的静态部分（小写 id + 类别）缓存：
+     *  以前每次 allow() 都 indexOf/substring/Map 查 + （OFF 非空时）toLowerCase 分配；
+     *  这些只跟 id 有关，跟运行期开关无关。配置串一变就整表清空。 */
+    private static final ConcurrentHashMap<String, GateInfo> GATE_CACHE =
+            new ConcurrentHashMap<String, GateInfo>();
+
+    private static final class GateInfo {
+        final String lowerId;
+        final String category;
+
+        GateInfo(String lowerId, String category) {
+            this.lowerId = lowerId;
+            this.category = category;
+        }
+    }
+
     /** 放行 / 拦截计数。 */
     // 【接手轮 · 复核 P2-6】★改用 LongAdder★：这两个计数器在**约 30 个热注入点**上每次都被加一次
     //   （含"每包一次包闸""每帧 getHealth"），而 AtomicLong 是**单一 CAS 热点** ⇒ 高竞争下互相自旋。
@@ -86,6 +102,8 @@ public final class MixinGate {
                 }
             }
             OFF = java.util.Collections.unmodifiableSet(next);
+            // 【CR88m】关闭项变了 ⇒ 缓存的“是否被 OFF 命中”不能沿用；整表清空（最多 87 个 id）。
+            GATE_CACHE.clear();
             // 【CR85e】lastList **在 OFF 发布之后**才记：否则并发线程会看到"串已更新、集合还是旧的"
             //   而直接 return ⇒ 新配置被静默丢掉（这正是"改了没生效"的一种成因）。
             lastList = list;
@@ -111,16 +129,32 @@ public final class MixinGate {
                 // 研究档要的是“普通剑基线”，任何取消/改写都不该发生。
                 return false;
             }
-            if (id != null && !tierAllows(id)) {
-                BLOCKED.increment();
-                lastBlocked = id + "（拦截档 " + BaneConfig.interceptionTierLabel() + "）";
-                return false;
+            if (id == null) {
+                ALLOWED.increment();
+                return true;
+            }
+            // 【CR88m】静态部分缓存：小写 id / 类别只算一次；运行期开关仍是每次现读，
+            //   避免“改了 mixinAttack/Defense 却因缓存不生效”。
+            GateInfo gi = GATE_CACHE.get(id);
+            if (gi == null) {
+                String cls = id;
+                int h = cls.indexOf('#');
+                if (h > 0) {
+                    cls = cls.substring(0, h);
+                }
+                gi = new GateInfo(id.toLowerCase(java.util.Locale.ROOT), MixinPolicy.categoryOf(cls));
+                GateInfo prev = GATE_CACHE.putIfAbsent(id, gi);
+                if (prev != null) {
+                    gi = prev;
+                }
+            }
+            if (!tierAllows(gi)) {
+                return blockedByTier(id);
             }
             java.util.Set<String> off0 = OFF; // 【CR85e】读一次快照：同一次判定不会跨两次刷新
-            if (id != null && !off0.isEmpty()) {
-                String low = id.toLowerCase(java.util.Locale.ROOT);
+            if (!off0.isEmpty()) {
                 for (String off : off0) {
-                    if (low.contains(off)) {
+                    if (gi.lowerId.contains(off)) {
                         block(id);
                         return false;
                     }
@@ -135,25 +169,23 @@ public final class MixinGate {
         }
     }
 
-    /** 拦截档位：按 id 的类名查 MixinPolicy 类别，攻/防两类受档位限制；观测/core 不受限。 */
-    private static boolean tierAllows(String id) {
-        try {
-            String cls = id;
-            int h = cls.indexOf('#');
-            if (h > 0) {
-                cls = cls.substring(0, h);
-            }
-            String cat = MixinPolicy.categoryOf(cls);
-            if (MixinPolicy.ATTACK.equals(cat)) {
-                return BaneConfig.mixinAttack;
-            }
-            if (MixinPolicy.DEFENSE.equals(cat)) {
-                return BaneConfig.mixinDefense;
-            }
-            return true;
-        } catch (Throwable t) {
-            return true;   // 判定失败放行（不因档位逻辑误伤）
+    /** 【CR88m】档位判定：类别已缓存，开关运行期现读（改 mixinAttack/Defense 立即生效）。
+     *  S112 静态门禁按方法名 `tierAllows` 核对“运行期档位真的还在”。 */
+    private static boolean tierAllows(GateInfo gi) {
+        if (MixinPolicy.ATTACK.equals(gi.category)) {
+            return BaneConfig.mixinAttack;
         }
+        if (MixinPolicy.DEFENSE.equals(gi.category)) {
+            return BaneConfig.mixinDefense;
+        }
+        return true;
+    }
+
+    /** 挡位拦截：计数 + 最近拦截原因。 */
+    private static boolean blockedByTier(String id) {
+        BLOCKED.increment();
+        lastBlocked = id + "（拦截档 " + BaneConfig.interceptionTierLabel() + "）";
+        return false;
     }
 
     private static void block(String id) {
