@@ -1,5 +1,30 @@
 # Changelog
 
+## CR88k — 2026-10-26（剑星空层：启用完整 space / glow 层，修 minimal 关层）
+
+> 用户复测仍无星空层。取证 `FCL/log/latest_game.log`（2026-10-26 00:39–02:03，mod `fe166c19`）：`星空层提交=5595` 会涨，但模型只构建 `2D cosmic 模型：base + mask（1 层）`。
+
+### 根因
+
+- `bane_sword.json` 的 `cosmic.minimal: true` 让 `BaneCosmicLoader` 只构建 **base + cosmic mask** 一层；
+- `BaneCosmicLoader` 的 **space**（剑身星空底，`bane_space.fsh`：深空渐层 / 星云带 / 星尘）和 **glow** 层，只在 `minimal=false` 且提供 `cosmic.glow` 时才会构建；
+- 所以 `bane_space` 着色器虽然加载了，模型从未生成 space pass —— 剑身上自然没有「剑身星空」。
+
+### 修
+
+- `源码/mod_res/assets/terminalbane/models/item/bane_sword.json`：
+  - `cosmic.glow = terminalbane:item/bane_sword_glow`
+  - `cosmic.minimal = false`
+  - 保留 `stars = bane_sword_2d_mask`、`lightning = false`
+- 这样 `BaneCosmicLoader` 走完整分支，构建 **space + glow + cosmic** 三层；space 用 `bane_space.fsh` 落在 `bane_sword_glow` 的 alpha 轮廓上，glow/cosmic 继续叠加。
+- 不改 Java；CR88j 的 `cosmic.glsl` 保留给 cosmic mask 层。
+
+### 验证与边界
+
+- `python3 tools/smoke-mod.py`：通过 147/147；
+- 构建 + 装机：agent 不变 `499fb200…`（792,688 B）/ mod `aeb97ced…`（2,918,767 B）；回滚点 `preCR88k-20261026-012208`；
+- **未启动游戏**：运行期视觉待实机。下一局应看到 `剑附加渲染层已构建：3 层（space / glow / cosmic）`；若仍无星空，先查这行与 `bane_space` shader，再回滚 `preCR88k-20261026-012208`。
+
 ## CR88j — 2026-10-25（剑星空层改为无尽混沌 cosmic.glsl 程序化星空）
 
 > 用户澄清：不是剑身底图，而是「无尽混沌里剑的星空渲染没在我方剑身上」。承接 CR88i 的 16×144 贴图恢复，继续修**星空层效果**。
