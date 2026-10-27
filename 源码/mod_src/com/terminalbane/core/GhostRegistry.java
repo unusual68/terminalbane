@@ -34,6 +34,14 @@ public final class GhostRegistry {
                 /* 允许：名字取不到就只按 UUID 记 */
             }
             rememberGhost(e.getUUID(), nm);
+            // 【CR88p · 2026-10-27】★统一渲染哑火名单★
+            //   幽灵链是按 **UUID** 记的，而渲染哑火判据原先只读 TypePurge（按**类名**）。
+            //   实机铁证（18:49 局）：泰坦被处决后只进了幽灵链 ⇒
+            //   【修303 渲染哑火】「主通道(mixin)本秒拦下 0 次渲染」连续 6 次全 0 ⇒ 模型继续画。
+            //   这里在记幽灵的同时按**类型**登记一次，让渲染哑火也能覆盖到它。
+            //   注意：只写渲染名单，**不**调 TypePurge.sweepType ——
+            //   那会把「禁生成 / 插入闸门 / 连坐清场」一并打开，副作用远超「别画这个模型」。
+            RenderMuteRegistry.mute(e.getClass().getName());
         } catch (Throwable ignored) {
             /* 允许：记幽灵失败不能影响击杀/清理 */
         }

@@ -178,6 +178,10 @@ public final class TypePurge {
                 return; // 【车45FE-E ·修622】★不续期★：已在案就不延长 ⇒ 到点自然解禁（旧版会“命中续期”变永久禁牧）
             }
             TYPE_SWEEP.put(className, until244);
+            // 【CR88p · 2026-10-27】类型清场也同步登记到**统一渲染哑火名单**。
+            //   两条链（类型清场 / 幽灵登记）从此共用一份判据，渲染侧只读那一份。
+            //   时长对齐：渲染哑火与类型清场同到期，到点自然恢复绘制。
+            RenderMuteRegistry.mute(className, until244 - TrustedClock.monoMillis());
             StoreSentinel.persistType(className, until244 - TrustedClock.monoMillis()); // 【第32轮修214】类型清场写档
         } catch (Throwable ignored) {
         }

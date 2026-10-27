@@ -1,5 +1,64 @@
 # Changelog
 
+## CR88p — 2026-10-27（统一渲染哑火名单：幽灵链与在案类型合并成一个判据）
+
+> 用户拍板走「统一方案」。CR88n 的 `InCaseRenderMuteMixin` 只覆盖 `TypePurge` 的在案类型，
+> 而泰坦走的是 `GhostRegistry` 的幽灵链 ⇒ 实机「主通道拦下 0 次」。本车把两条链收敛成一份名单。
+> 口径：全程未启动游戏；selfcheck 全绿；smoke 147/147；mixin 61/120 失败 0。
+
+### 1. 新增 `core/RenderMuteRegistry` —— 渲染哑火的**唯一判据**
+
+- 一份「类名 → 过期时刻」的名单，写入方两条链都汇进来：
+  - `TypePurge.sweepType`（类型清场，按类名，原有行为不变）；
+  - `GhostRegistry.rememberGhost`（幽灵登记，**按类型**——这是本车新增的桥，实机缺的就是它）。
+- 读取方：`InCaseRendererMute.shouldMuteRender`（渲染线程每帧，热路径只做一次 CHM.get）。
+- 保留 `TypePurge.inCaseTypes()` 作为兜底分支（安全模式前已在案、尚未到期的条目继续哑火到自然失效）。
+
+### 2. 为什么**不**直接把幽灵写进 `TypePurge.sweepType`
+
+`sweepType` 是**攻击性操作**：有 `ModeGate.skip`（安全模式让路）、`CallerGuard.isInternalCaller` 来源校验，
+且语义是「拒绝生成 + 插入闸门 + 连坐清场」。把幽灵登记也写进去 = **顺手禁了该类生物的生成**，
+副作用远超「别画这个模型」。所以独立一份**只影响绘制、不改变世界状态**的名单。
+
+### 3. 边界与安全
+
+- 永不收录我方（`com.terminalbane` / `com.tb.`）与原版类型；
+- 上限 256 条 + 到期自摘 + **不续期**（与 `sweepType` 同口径：到点自然解除）；
+- `forceRestore()` / `clearInCase()`（界面「清除禁生成」）会一并清空该名单；
+- **刻意不过 `ModeGate.skip`**：本名单只影响我方画面绘制、不改世界状态，
+  而安全模式/研究档下恰恰更需要它（否则观测到的画面本身就是残影，分不清对手死没死）。
+  边界改由 `norm()` + 到期 + 上限把关。
+
+### 4. 修掉一个静默失效：渲染判据不能依赖带日志的类
+
+- 离线单测抓到：`RenderMuteRegistry.norm()` 原调 `TypePurge.isVanillaType`，而 `TypePurge` 的
+  static 初始化要 `LoggerFactory.getLogger` ⇒ 没有 slf4j 的环境抛 `NoClassDefFoundError`，
+  被外层 `catch` 吞成 false ⇒ **`mute()` 静默失败、`isMuted` 恒 false，且没有任何报错**。
+- 修：原版判定改为内联纯字符串判断（`isVanillaName`），口径与 `TypePurge` 一致但不触发任何类初始化。
+
+### 5. 回归测试
+
+- 新增 `tests/TestRenderMuteRegistry`：登记生效 / 我方永不收录 / 斜杠归一 / clear / 到期自摘 / 时长下限，
+  已接进 selfcheck **④n3**。
+- 测试过程中发现并修正两个自己的错误：
+  ① 一开始断言「1ms 必然过期」是错的（`mute()` 有 `Math.max(1000L, ms)` 下限），改为验证下限语义 + 反射置过期；
+  ② 上述第 4 条的静默失效。
+
+### 6. 验证与装机
+
+- selfcheck 全部阶段通过；smoke 147/147；mixin 61 个 / 120 注入点失败 0。
+- 装机：agent `2c684ea5df36da8e34dc6d66f19c215e`（795,298B）/ mod `ac2701c9f0dbd429312034b6114835ed`；
+  回滚点 `preCR88p-20261027-115820`。
+- **未启动游戏**：统一名单是否真的让泰坦残影消失，需下一局实机确认。
+
+### 7. 下一局验收点
+
+- `【修303 渲染哑火】统一名单 N 条` —— 击杀泰坦后 N 应 ≥1（原先恒 0 或只含冲击波/猫）。
+- `｜主通道(mixin)本秒拦下 M 次渲染` —— 泰坦在场时 M 应 > 0（原先连续 6 次全 0）。
+- `【修610 渲染哑火自检】统一名单 N 条（样例…）` —— 样例里应能看到 `WardentitanEntity`。
+- 若 M 仍为 0：说明实体没走 `EntityRenderDispatcher.render`（可能被对手绕开），
+  需转查 `修302` 渲染回调那条链。
+
 ## CR88o — 2026-10-27（按实机日志修：幽灵链字段、提议不生效、修302 判据过宽）
 
 > 触发：用户开了一局（18:48–18:50）后要求按日志完整检查。查出 CR88n 的渲染修复**没有走到**泰坦身上，

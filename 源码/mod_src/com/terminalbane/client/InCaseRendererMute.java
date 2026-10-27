@@ -78,19 +78,31 @@ public final class InCaseRendererMute {
             if (!BaneConfig.clientHooks || !BaneConfig.rendererMute) {
                 return false;
             }
-            java.util.Set<String> inCase = inCaseCached();
-            if (inCase.isEmpty()) {
-                return false;
-            }
             String cn = entity.getClass().getName();
             if (cn.startsWith("com.terminalbane")) {
                 return false; // 永不哑火自己
             }
-            if (!inCase.contains(cn)) {
-                return false;
+            // 【CR88p · 2026-10-27】★判据改为「统一渲染哑火名单」★
+            //   实机铁证（18:49 局）：泰坦被处决后只进了幽灵链（按 UUID），
+            //   而这里原先只读 TypePurge.inCaseTypes()（按类名）⇒ 拦下 0 次、模型继续画。
+            //   现在两条链都汇进 RenderMuteRegistry，渲染侧只读那一份：
+            //     · 类型清场（TypePurge.sweepType）→ 登记
+            //     · 幽灵登记（GhostRegistry.rememberGhost）→ 登记
+            //   RenderMuteRegistry 内部是 ConcurrentHashMap + 到期自摘，热路径只需一次 get。
+            if (com.terminalbane.core.RenderMuteRegistry.isMuted(cn)) {
+                mutedThisSecond++;
+                return true;
             }
-            mutedThisSecond++;
-            return true;
+            // 兜底：仍认 TypePurge 的在案类型（1 秒缓存快照）。
+            //   保留它的理由：sweepType 在 ModeGate.skip（安全模式/研究档）下**不写** RenderMuteRegistry，
+            //   但那种情况下渲染哑火本身也该让路 —— 而这里读到的是**已经写进 TypePurge 的历史条目**，
+            //   属于「安全模式前就在案、现在还没到期」的情形，应当继续哑火到自然失效。
+            java.util.Set<String> inCase = inCaseCached();
+            if (inCase.contains(cn)) {
+                mutedThisSecond++;
+                return true;
+            }
+            return false;
         } catch (Throwable t) {
             return false;
         }
@@ -108,6 +120,30 @@ public final class InCaseRendererMute {
             }
         }
         return IN_CASE_CACHE;
+    }
+
+    /** 【CR88p】把集合压成「样例1, 样例2(+N)」这种短串（日志用，避免刷屏）。 */
+    private static String sampleOf(java.util.Set<String> set) {
+        try {
+            if (set == null || set.isEmpty()) {
+                return "空";
+            }
+            java.util.Iterator<String> it = set.iterator();
+            String first = it.hasNext() ? simpleOf(it.next()) : "-";
+            int extra = set.size() - 1;
+            return extra > 0 ? (first + " 等" + extra + "个") : first;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    /** 取类简名（全限定名最后一段）。 */
+    private static String simpleOf(String cn) {
+        if (cn == null) {
+            return "-";
+        }
+        int i = cn.lastIndexOf('.');
+        return i > 0 ? cn.substring(i + 1) : cn;
     }
 
     /** 原渲染器备份（type → 原渲染器），用于出案还原。 */
@@ -224,10 +260,12 @@ public final class InCaseRendererMute {
             //   读者只看到「命中 1 / 换 0 个」，无法判断防线到底有没有在干活。
             //   现在主通道是 InCaseRenderMuteMixin（EntityRenderDispatcher.render 的 HEAD cancel），
             //   日志改成报「本秒实际拦下多少次渲染」，并注明空渲染器只是可选兜底。
+            // 【CR88p】日志同时报「统一名单」与「在案类型」两个来源，方便一眼看出是哪条链在生效。
             if (mutedThisSecond > 0 || swapped > 0 || muted <= 3 || muted % 20 == 0) {
                 GuardEvents.reportThrottled("rendermute:" + hits,
-                        "【修303 渲染哑火】在案类型命中 " + hits + " 个（类名" + hitsByClass
-                                + "/注册名" + hitsByName + "）｜主通道(mixin)本秒拦下 " + mutedThisSecond + " 次渲染"
+                        "【修303 渲染哑火】统一名单 " + com.terminalbane.core.RenderMuteRegistry.size()
+                                + " 条｜在案类型命中 " + hits + " 个（类名" + hitsByClass + "/注册名" + hitsByName + "）"
+                                + "｜主通道(mixin)本秒拦下 " + mutedThisSecond + " 次渲染"
                                 + "｜空渲染器兜底 换 " + swapped + " 个"
                                 + (ctxMissing > 0 ? "（" + ctxMissing + " 个造不出空渲染器"
                                 + (blankFailed ? "，已停止重试" : "") + "）" : "")
@@ -255,7 +293,10 @@ public final class InCaseRendererMute {
                     }
                     String inCaseSample = inCase.isEmpty() ? "-" : inCase.iterator().next();
                     GuardEvents.reportThrottled("rendermute610selfcheck",
-                            "【修610 渲染哑火自检】表 " + map.size() + " 项（EntityType 键 " + typeKeys + " 个）｜在案 "
+                            "【修610 渲染哑火自检】表 " + map.size() + " 项（EntityType 键 " + typeKeys + " 个）"
+                                    + "｜统一名单 " + com.terminalbane.core.RenderMuteRegistry.size() + " 条"
+                                    + "（" + sampleOf(com.terminalbane.core.RenderMuteRegistry.snapshot()) + "）"
+                                    + "｜在案 "
                                     + inCase.size() + " 个（样例=" + inCaseSample + "）｜命中 " + hits
                                     + "（类名" + hitsByClass + "/注册名" + hitsByName + "）"
                                     + " / 换 " + swapped + "｜表内样例类=" + keySample
@@ -295,6 +336,10 @@ public final class InCaseRendererMute {
         int n = 0;
         try {
             n = ORIGINAL.size() + MADE_INVISIBLE.size();
+            // 【CR88p】「解禁」必须同时清统一渲染名单，否则幽灵链登记的类型会继续哑火到 10 分钟到期。
+            int muted = com.terminalbane.core.RenderMuteRegistry.size();
+            com.terminalbane.core.RenderMuteRegistry.clear();
+            n += muted;
             last = 0L; // 让下一次 tick 也能立即跑
             restoreAll();
             GuardEvents.reportThrottled("rendermute_force571",

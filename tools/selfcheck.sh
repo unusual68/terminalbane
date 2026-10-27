@@ -147,6 +147,15 @@ if true; then
   java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestConfigSanitize | tail -2 || { echo "❌ 配置自救回归失败（列表值行内注释/UTF-8）"; exit 1; }
 fi
 
+echo "════ ④n3 统一渲染哑火名单（治「幽灵链与在案类型两套名单互不相通 ⇒ 残影」）════"
+if true; then
+  # 【CR88p · 2026-10-27】实机事故：泰坦被处决后只进幽灵链（按 UUID），
+  #   而渲染哑火判据只读 TypePurge（按类名）⇒ 主通道拦下 0 次、模型继续画。
+  #   本测试钉住：登记生效 / 我方永不收录 / 斜杠归一 / clear / 到期自摘 / 时长下限。
+  javac --release 17 -encoding UTF-8 -cp build-mod/build/classes/java/main -d /tmp/ltest/classes tests/TestRenderMuteRegistry.java 2>/dev/null || { echo "❌ javac 编译失败：TestRenderMuteRegistry"; exit 1; }
+  java $TB_ISO -Dfile.encoding=UTF-8 -cp build-mod/build/classes/java/main:/tmp/ltest/classes com.terminalbane.core.TestRenderMuteRegistry | tail -2 || { echo "❌ 统一渲染哑火名单回归失败（幽灵链可能又和渲染判据脱节）"; exit 1; }
+fi
+
 echo "════ ④n2 档位块清理（治「切一次档位就往配置文件堆一套重复键」）════"
 if true; then
   # 【CR88n · 2026-10-27】实机事故：10-26 21:19–21:20 切了 6 次档位 ⇒
