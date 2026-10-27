@@ -379,6 +379,20 @@ final class AgentConfigLoader {
             } catch (Throwable ignored) {
             }
         }
+        // 【修627 · A3 补口】Unsafe 枚举式获取：开局无条件先入（自毁链最后一环，默认开）
+        if (cfg.unsafeEnumGuard) {
+            try {
+                for (String r : AgentConfig.DEFAULT_UNSAFE_ENUM_BLOCKS) {
+                    CallFix ue = CallFix.parse(r);
+                    if (ue != null && ue.usable() && !cfg.callFixes.contains(ue)) {
+                        cfg.callFixes.add(ue);
+                    }
+                }
+            } catch (Throwable ignored) {
+                /* 允许：规则表本身是静态常量，parse 失败只可能是常量写错 —— 那是构建期问题，
+                   由影子同步审计（tools/shadow-sync-audit.py）兜底；运行期再抛只会更糟。 */
+            }
+        }
         if (cfg.entityGuardBypass) {
             try {
                 for (String r : AgentConfig.DEFAULT_ENTITYGUARD_BLOCKS) {
@@ -843,6 +857,19 @@ final class AgentConfigLoader {
                             }
                         }
                     } catch (Throwable ignored) {
+                    }
+                }
+                // 【修627 · A3 补口】Unsafe 枚举式获取：同「白闪抑制」一样兜底（配置文件怎么写都在）。
+                if (cfg.unsafeEnumGuard) {
+                    try {
+                        for (String r : AgentConfig.DEFAULT_UNSAFE_ENUM_BLOCKS) {
+                            CallFix ue = CallFix.parse(r);
+                            if (ue != null && ue.usable() && !cfg.callFixes.contains(ue)) {
+                                cfg.callFixes.add(ue);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        /* 允许：同上，静态规则表 parse 失败属构建期问题，影子同步审计已覆盖。 */
                     }
                 }
                 // 【第32轮修151】实体表保护判定：同「白闪抑制」一样兜底。

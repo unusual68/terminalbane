@@ -117,6 +117,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④p A2 字段写重定向（第三方直写丢弃 + 点名对手反射写拒绝）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldWriteGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldWriteGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldWriteGuard | tail -1 || { echo "❌ A2 字段写重定向回归失败（直写/反射写仍能改我方开关）"; exit 1; }
+echo "════ ④p2 A1 补口 实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityStoreGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityStoreGuard"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestEntityStoreGuard | tail -1 || { echo "❌ A1 实体存储写拦截回归失败（清单/框架豁免/owner双判 有问题）"; exit 1; }
 echo "════ ④q A1 字段读重定向（永爱 FieldHandler 真实读 + 配置读默认值）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldReadGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldReadGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.wzz.forever_love_sword.core.hook.TestFieldReadGuard | tail -1 || { echo "❌ A1 字段读重定向回归失败（FieldHandler 伪装读/配置读仍生效）"; exit 1; }

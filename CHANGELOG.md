@@ -1,5 +1,103 @@
 # Changelog
 
+## 修628 — 2026-10-27（抄永爱两处真缺口：实体存储写拦截 + Unsafe 枚举封锁）
+
+> 起因：逆向 `永爱2.6.zip`（ForeverLoveSword 2.6）后，逐条比对「它能做而我们没有」的手段。
+> 原计划抄三条，**核实后砍掉一条**（见 §0）。口径：未启动游戏；selfcheck 全阶段通过；
+> 新增离线回归 `TestEntityStoreGuard`；影子同步审计 108/108；两侧已装机（md5 双验）。
+
+### 0. 先纠正一个误判（写在这里防后人重犯）
+
+我最初判断「A3 = 退出封堵有洞」，理由是永爱的 `killGame()` 用 `Runtime.exec("kill -9 " + pid)`。
+**核实后这条不成立**：我们早已拦死六个 `Runtime.exec` 重载 + `ProcessBuilder.start`，
+且 `HookBridge.exec` 是**无条件 return null**（不是只在 strict 下拦）。真正的洞在别处（见 §2）。
+
+> 教训：**「对手这么做」≠「我们没防」**。判断缺口必须以我方代码为准，不能以对手手法为准。
+
+### 1. A1 · 实体存储写拦截（`BytecodeEditor` + `AgentConfig`）
+
+**病根**（永爱 `EntityListProtectionTransformer` 实证）：
+它在字节码层把 33 个原版字段的 `GETFIELD`→`getField()`、`PUTFIELD`→`setField()`，覆盖
+`EntityLookup.byId/byUuid`、`ChunkMap.entityMap`、`PersistentEntitySectionManager.visibleEntityStorage`、
+`Entity.position/bb/deltaMovement` 等。⇒ 对手**根本不调 `EntityLookup.add()`**，
+而是直接 `field = 代理对象` 换引用 ⇒ 我们 60 个方法级 mixin（含 `EntityLookupGuardMixin`）**全部落空**。
+
+这正是 `TerminalBane_项目地图` 里 O3「服务端追踪/分区账本源头未收口」的形态。
+我们原有 `EntityListGuard` 每 40 tick 只比对 **1 个** `EntitySectionManager` 引用 ⇒ 覆盖面差两个数量级，且是事后回滚。
+
+**刀法**：第三方类里对这批字段的 `PUTFIELD` **就地丢弃**（`POP2/POP + nop`，3 字节等长、栈等价，
+无需重算 StackMapTable）。判据 = **字段 owner + 字段名**双白名单。
+
+- 新增 `ENTITY_STORE_FIELDS` 表（13 个 owner / 33 个字段名，SRG + 开发名双写）；
+- 新增 `isFrameworkClass()`：`net/minecraft/**`、`net/minecraftforge/**`、`java/**` 等 18 个前缀一律放行
+  （原版自己每 tick 都在写这些字段，**绝不能拦**）；
+- 新增开关 `entityStoreWriteGuard`（默认 true）+ 台账 `ActionLedger.record("entityStore", …)` + 自证行 `实体存储写丢=N`。
+
+**刻意不抄的地方**：永爱的 `detectFieldTampering` 用 `currentClass.contains("Protected")` 判「自己人写的就放行」——
+**这是它的逻辑漏洞**（任何类只要名字带 `Protected` 就绕过）。我们用 owner+名字双判，不用名字判据。
+
+### 2. A3（修正版）· Unsafe「枚举式获取」封锁（`HookBridge` + `AgentConfig`）
+
+**真正的洞在这里**。永爱 `UnsafeUtil.<clinit>` 这样拿 Unsafe：
+
+```java
+for (Field f : Unsafe.class.getDeclaredFields())
+    if (f.getType() == Unsafe.class) { f.setAccessible(true); unsafe = (Unsafe) f.get(null); break; }
+```
+
+这一条**同时绕开我们已有的三道闸**：
+
+| 已有闸 | 为什么绕得开 |
+|---|---|
+| `forName("sun.misc.Unsafe")` | 它用 **class 字面量**，从不调 forName |
+| `field:sun/misc/Unsafe\|theUnsafe` | 它**按类型枚举**，不按名取 |
+| `Unsafe.getUnsafe()` | 它从不调这个方法 |
+
+拿到 Unsafe 后 `putAddress` 可直接改内存 —— 永爱的 `killGame()` 就靠
+`Unsafe.putAddress(固定地址, 值)` 硬自毁，**连 kill -9 都来不及走**。
+
+**刀法**：拦 `Class.getDeclaredFields/getDeclaredField/getFields/getField` 四个调用点，
+改指 `HookBridge.tbDeclaredFields/tbDeclaredField/tbFields/tbField`，
+由它用 **Class 对象**（不是字符串）判定接收者是否 Unsafe 家族（`sun.misc.Unsafe` / `jdk.internal.misc.Unsafe`）。
+
+- 命中 → 返回空 `Field[]` / 抛 `NoSuchFieldException`（等价于「字段不存在」，对手的 fallback 链会自然走空）；
+- 只作用于第三方类（`@third`）；我方 `UnsafeKit`/`KlassPtr` 走**已加载类**路径，不受影响；
+- 新增开关 `unsafeEnumGuard`（默认 true）+ 计数 `UNSAFE_ENUM_BLOCKED`。
+
+**接线位置**（两处，与 `attachGuard` 同口径）：`AgentConfigLoader` 开局无条件先入 + 解析后兜底块。
+
+### 3. 工程面
+
+- **影子文件必须同步**：`构建/build-agent.sh` 从 `源码/mod_core/` 拷 4 件编进 agent jar。
+  只改 `mod_src` 会让规则指向**运行时不存在**的桥方法 ⇒ `NoSuchMethodError`。
+  本车先踩到了：`shadow-sync-audit` 报 4 条 H1 失败（`tbDeclaredFields` 等「在装机 jar 里根本没有」），
+  同步影子 + 重建 mod 后才 108/108 通过。**这是该闸门存在的意义，别嫌它烦。**
+- 新增离线回归 `tests/TestEntityStoreGuard.java`（已进 `selfcheck ④p2`）：
+  验字段清单命中/漏拦、框架类豁免、**owner 双判**（同名字段但 owner 不对 ⇒ 不拦）。
+- 新增两处 `catch` 补了理由注释（裸空 catch 门禁拦下的，不是放宽基线）。
+- 重新生成 `docs/40-代码地图`、`docs/20-危险开关清单`、`docs/30-配置键总表`。
+
+### 4. 未做（如实记录）
+
+- 永爱的 `Protected*` 代理对象化（28 个包装类）**没抄**：我们的做法是「写就丢弃」，
+  比「换成代理再逐次判定」更省一次间接层；真要代理化，等有实测需求再说。
+- `CoexistenceManager` 的 ModuleLayer 手术（把自己从 `Configuration.modules` 摘掉）**没抄**：
+  `modules`/`nameToModule` 是 `java.lang.module.Configuration` 私有实现细节，跨 JDK 版本必炸。
+- 原生层（`wzz.exe` + 9 个加密 `.dat`，19.8 MB）**抄不了**：无源码、无 Windows 测试环境。
+
+### 5. 验收
+
+| 项 | 结果 |
+|---|---|
+| selfcheck 全阶段 | ✅ 通过（含新增 ④p2） |
+| `TestEntityStoreGuard` | ✅ PASS |
+| `shadow-sync-audit` | ✅ 108/108 桥规则可解析 |
+| 有效开关审计 | ✅ 两侧 0 个「只写不读」 |
+| 装机 md5（本地 vs 设备） | ✅ `d6f12fa3…`(agent) / `7208e703…`(mod) 双验一致 |
+| 回滚点 | `*.pre修628-20261027-135033` |
+
+**未验证**：真机启动、世界加载、对手交互 —— 这些只能靠实机。
+
 ## CR88p — 2026-10-27（统一渲染哑火名单：幽灵链与在案类型合并成一个判据）
 
 > 用户拍板走「统一方案」。CR88n 的 `InCaseRenderMuteMixin` 只覆盖 `TypePurge` 的在案类型，

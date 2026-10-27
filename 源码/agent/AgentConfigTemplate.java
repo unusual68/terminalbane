@@ -227,6 +227,10 @@ final class AgentConfigTemplate {
             // 【车45ED ·修594】模板补齐：31 个「读有模板无」键中除 tbGuardToken 外的 30 个（值=字段默认）
             w.println("# 【车45ED ·修594】模板补齐（以下键原本只在读取侧存在，现随新文件一并生成）");
             w.println("attachGuard=true");
+            // 【修627 · A3 补口】Unsafe 枚举式获取封锁（class 字面量 + getDeclaredFields 绕过 forName/theUnsafe/getUnsafe 三道闸）
+            w.println("unsafeEnumGuard=true");
+            // 【修628 · A1 补口】实体存储写闸：第三方类里换 byId/byUuid/entityMap/position… 引用 → 丢弃
+            w.println("entityStoreWriteGuard=true");
             w.println("coremodRegistryLog=true");
             w.println("entityGuardBypass=true");
             w.println("heldNsExtra=");

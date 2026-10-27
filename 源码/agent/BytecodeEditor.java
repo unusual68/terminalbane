@@ -177,6 +177,119 @@ public final class BytecodeEditor {
                 + "/写桥" + FIELD_REFLECT_GUARDED.get();
     }
 
+    // ==================================================================================
+    // 【修628 · A1 补口】实体存储「引用被整体换掉」的拦截
+    //
+    // 病根（2026-10-27 逆向永爱之刃 2.6 的 EntityListProtectionTransformer 实证）：
+    //   它在**字节码层**把 33 个原版字段的 GETFIELD → getField()、PUTFIELD → setField()，
+    //   覆盖 ServerLevel.entityTickList / PersistentEntitySectionManager.visibleEntityStorage /
+    //   EntityLookup.byId / byUuid / ChunkMap.entityMap / Entity.position / bb …
+    //   ⇒ 对手**根本不调 EntityLookup.add()**（我们的 EntityLookupGuardMixin 拦的就是那个方法），
+    //     而是直接 field = 代理对象 换引用 ⇒ 我们的 60 个方法级 mixin 当场形同虚设。
+    //
+    // 我们现在的短板：EntityListGuard 每 40 tick 比对 **一个** EntitySectionManager 字段引用 ——
+    //   覆盖面差两个数量级，且是"事后回滚"（回滚窗口内对手已经得手）。
+    //
+    // 刀法（本类）：在**第三方类**的字节码里，对"写这些实体存储字段"的 PUTFIELD 就地丢弃
+    //   （栈等价：POP2/POP + nop，3 字节等长，无需重算 StackMapTable）。
+    //   判据 = **字段 owner + 字段名** 白名单（客观、不点名任何 mod）。
+    //   ⚠ 不用"类名包含 Protected"这类名字判据 —— 那正是永爱自己的漏洞（它放行任何叫 *Protected* 的类）。
+    //
+    // 边界：只动第三方类；我方类与框架类一个字节都不碰（见 fieldStoreOn 的 classSlash 判定）。
+    // ==================================================================================
+
+    /** 实体存储关键字段：owner(斜杠) → 字段名集合。改这里等于改拦截面。 */
+    private static final java.util.Map<String, java.util.Set<String>> ENTITY_STORE_FIELDS =
+            new java.util.HashMap<String, java.util.Set<String>>();
+
+    static {
+        putStore("net/minecraft/server/level/ServerLevel", "f_143243_", "entityTickList", "f_143246_", "navigatingMobs");
+        putStore("net/minecraft/client/multiplayer/ClientLevel", "f_171630_", "tickingEntities", "partEntities");
+        putStore("net/minecraft/world/level/entity/TransientEntitySectionManager",
+                "f_157637_", "entityStorage", "f_157638_", "sectionStorage",
+                "f_157639_", "tickingChunks", "f_157636_", "callbacks");
+        putStore("net/minecraft/world/level/entity/PersistentEntitySectionManager",
+                "f_157494_", "visibleEntityStorage", "f_157495_", "sectionStorage",
+                "f_157496_", "knownUuids", "f_157497_", "loadingInbox",
+                "f_157498_", "callbacks", "f_157499_", "chunkVisibility");
+        putStore("net/minecraft/world/level/entity/EntitySectionStorage", "f_156852_", "sections");
+        putStore("net/minecraft/world/level/entity/EntityLookup", "f_156807_", "byId", "f_156808_", "byUuid");
+        putStore("net/minecraft/world/level/entity/EntitySection", "f_156816_", "storage");
+        putStore("net/minecraft/world/level/entity/LevelEntityGetterAdapter",
+                "f_156883_", "visibleEntities", "f_156884_", "sectionStorage");
+        putStore("net/minecraft/server/level/ChunkMap",
+                "f_140164_", "entitiesInLevel", "f_140165_", "entityMap", "f_140166_", "playerMap");
+        putStore("net/minecraft/world/level/chunk/ProtoChunk", "f_63238_", "entities");
+        putStore("net/minecraft/server/level/PlayerMap", "f_143686_", "players");
+        putStore("net/minecraft/server/MinecraftServer", "f_129744_", "levels");
+        putStore("net/minecraft/world/entity/Entity",
+                "f_19812_", "bb", "f_19809_", "position", "f_19804_", "deltaMovement",
+                "f_19805_", "stuckSpeedMultiplier", "f_19846_", "chunkPosition", "f_19847_", "blockPosition");
+    }
+
+    private static void putStore(String owner, String... names) {
+        java.util.Set<String> s = new java.util.HashSet<String>();
+        for (String n : names) {
+            s.add(n);
+        }
+        ENTITY_STORE_FIELDS.put(owner, s);
+    }
+
+    /**
+     * 【修628】框架 / 原版 / JDK 类：它们写实体存储字段是**正常行为**（每 tick 都在写），绝不能拦。
+     * <p>判据是**包名前缀**（客观、不点名任何 mod）；只拦"第三方 mod 类"。
+     */
+    private static boolean isFrameworkClass(String slash) {
+        if (slash == null) {
+            return true;
+        }
+        return slash.startsWith("net/minecraft/")
+                || slash.startsWith("net/minecraftforge/")
+                || slash.startsWith("cpw/mods/")
+                || slash.startsWith("com/mojang/")
+                || slash.startsWith("java/")
+                || slash.startsWith("javax/")
+                || slash.startsWith("jdk/")
+                || slash.startsWith("sun/")
+                || slash.startsWith("org/spongepowered/")
+                || slash.startsWith("org/objectweb/")
+                || slash.startsWith("io/netty/")
+                || slash.startsWith("it/unimi/")
+                || slash.startsWith("org/apache/")
+                || slash.startsWith("org/lwjgl/")
+                || slash.startsWith("com/google/")
+                || slash.startsWith("org/slf4j/")
+                || slash.startsWith("org/joml/");
+    }
+
+    /** 这个字段是不是"实体存储关键字段"（owner + 名字双判据）。 */
+    private static boolean isEntityStoreField(String owner, String name) {
+        if (owner == null || name == null) {
+            return false;
+        }
+        java.util.Set<String> s = ENTITY_STORE_FIELDS.get(owner);
+        return s != null && s.contains(name);
+    }
+
+    /** 【修628】被拦下的"换实体存储引用"次数。 */
+    private static final java.util.concurrent.atomic.AtomicLong ENTITY_STORE_WRITE_DROPPED =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** 【修628】实体存储写丢弃台账（有界）。 */
+    private static final java.util.Set<String> ENTITY_STORE_AUDIT =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final int ENTITY_STORE_AUDIT_MAX = 64;
+
+    /** 【修628】清台账（换局时调用）。 */
+    public static void resetEntityStoreAudit() {
+        ENTITY_STORE_AUDIT.clear();
+    }
+
+    /** 【修628】自证行片段。 */
+    public static String entityStoreSummary() {
+        return "实体存储写丢=" + ENTITY_STORE_WRITE_DROPPED.get();
+    }
+
     /** 兼容旧调用名（CR88b 的 TBAgent 行曾用 fieldWriteSummary）。 */
     public static String fieldWriteSummary() {
         return fieldGuardSummary();
@@ -830,6 +943,12 @@ public final class BytecodeEditor {
         // 【CR88c · A1】字段读闸：同样只对第三方类生效。
         final boolean fieldReadOn = cfg != null && cfg.fieldReadGuard
                 && classSlash != null && !classSlash.startsWith("com/terminalbane/");
+        // 【修628 · A1 补口】实体存储写闸：第三方类里"换实体存储引用"的 PUTFIELD 就地丢弃。
+        //   与上面两个闸的差别：判据是 **字段 owner+名字**（原版字段），不是"写我方配置"。
+        //   仍然只对第三方类生效 —— 原版/Forge/JDK 自己要写这些字段是正常的。
+        final boolean fieldStoreOn = cfg != null && cfg.entityStoreWriteGuard
+                && classSlash != null && !classSlash.startsWith("com/terminalbane/")
+                && !isFrameworkClass(classSlash);
         // 反射写闸只对**点名对手**生效（避免把全世界的 Field.set 都包一层桥）；
         // 直写丢弃则按"是否写我方配置字段"结构判定，不受点名限制。
         // 【CR88f · A-7】用 drillScoped（含字节 token）而不是只看类名：对手把 helper 移出点名范围时仍能命中。
@@ -1130,6 +1249,36 @@ public final class BytecodeEditor {
             // ⇒ 原地丢弃（3 字节等长、栈等价：POP/POP2 + nop，无需重算 StackMapTable）。
             // 为什么是"丢弃"而不是转调：这些字段是**开关本体**，第三方本来就没有写它们的合法身份；
             // 转调还得把字段身份塞进栈（3 字节放不下），而"丢弃"正好是白名单语义的极端形态。
+            // 【修628 · A1 补口】实体存储写闸：第三方类里把 byId/byUuid/entityMap/position… 换成别的引用
+            //   ⇒ 就地丢弃（POP2/POP + nop，3 字节等长、栈等价，无需重算 StackMapTable）。
+            //   判据 = 字段 owner + 名字 白名单；只对第三方类生效（isFrameworkClass 已排除原版/框架）。
+            if (fieldStoreOn && op == 0xB5) {
+                try {
+                    int sfidx = u2(b, i + 1);
+                    int[] sfref = cpMeta.get(sfidx);
+                    if (sfref != null && sfref[0] == 9) { // 9 = Fieldref
+                        String sowner = className(sfref[1]);
+                        String sname = utf8(nameAndTypeName(sfref[2]));
+                        String sdesc = utf8(nameAndTypeDesc(sfref[2]));
+                        if (isEntityStoreField(sowner, sname)) {
+                            boolean swide = cat2(sdesc);
+                            b[i] = (byte) (swide ? 0x58 : 0x57); // POP2 / POP（值）
+                            b[i + 1] = (byte) 0x57;               // POP（对象引用）
+                            b[i + 2] = (byte) 0x00;               // nop
+                            changed = true;
+                            ENTITY_STORE_WRITE_DROPPED.incrementAndGet();
+                            String skey = sowner.replace('/', '.') + "#" + sname
+                                    + " ← " + classSlash.replace('/', '.');
+                            if (ENTITY_STORE_AUDIT.size() < ENTITY_STORE_AUDIT_MAX && ENTITY_STORE_AUDIT.add(skey)) {
+                                ActionLedger.record("entityStore", "第三方换实体存储引用（已丢弃）：" + skey);
+                            }
+                            logPatch("实体存储写拦截（丢弃）：" + skey);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    AgentLog.count("silent:BytecodeEditor");
+                }
+            }
             if (fieldWriteOn && (op == 0xB3 || op == 0xB5)) {
                 try {
                     int fidx = u2(b, i + 1);

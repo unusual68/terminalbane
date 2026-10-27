@@ -1487,6 +1487,82 @@ public final class HookBridge {
         }
     }
 
+    // ==================================================================================
+    // 【修627 · A3 补口】Unsafe 的「枚举式获取」通道
+    //
+    // 病根（2026-10-27 逆向永爱之刃 2.6 实证，UnsafeUtil.<clinit>）：
+    //   for (Field f : Unsafe.class.getDeclaredFields())
+    //       if (f.getType() == Unsafe.class) { f.setAccessible(true); unsafe = (Unsafe) f.get(null); break; }
+    //
+    // 这条路径**完全绕开**我们已有的三道闸：
+    //   ① forName("sun.misc.Unsafe")      —— 它用 **class 字面量**，不调 forName；
+    //   ② field:sun/misc/Unsafe|theUnsafe —— 它用 **getDeclaredFields() 枚举**，不按名取；
+    //   ③ Unsafe.getUnsafe()              —— 它从不调这个方法。
+    //
+    // 后果：一旦拿到 Unsafe 实例，putAddress/putInt 可以直接改内存（永爱 killGame 就靠
+    //   Unsafe.putAddress(固定地址, 值) 硬自毁，连 kill -9 都来不及走）。
+    //
+    // 刀法：拦「对 Unsafe 家族做**反射枚举/取字段**」这一类调用（不点名任何 mod）：
+    //   Class.getDeclaredFields / getDeclaredField / getFields / getField
+    //   —— 判据是 **接收者 Class 是 Unsafe 家族**（运行时用 Class 对象判，不靠字符串）。
+    // 只拦第三方类（@third），我方 UnsafeKit / KlassPtr 自己的取用走的是**已加载类**路径，不受影响。
+    // ==================================================================================
+
+    /** Unsafe 家族（sun.misc / jdk.internal.misc）。判据用 Class 对象，不依赖调用方写什么字符串。 */
+    private static boolean isUnsafeFamily(Class<?> c) {
+        if (c == null) {
+            return false;
+        }
+        String n = c.getName();
+        return "sun.misc.Unsafe".equals(n) || "jdk.internal.misc.Unsafe".equals(n);
+    }
+
+    /** 反射枚举/取字段（返回 Field[] 或 Field）—— 对 Unsafe 家族一律拒绝。 */
+    public static java.lang.reflect.Field[] tbDeclaredFields(Class<?> c) {
+        if (isUnsafeFamily(c)) {
+            UNSAFE_ENUM_BLOCKED.incrementAndGet();
+            log("[已拦截] Unsafe 反射枚举：" + caller() + " → " + (c == null ? "?" : c.getName()) + ".getDeclaredFields()");
+            event("已拦截 Unsafe 枚举 ← " + caller());
+            return new java.lang.reflect.Field[0];
+        }
+        return c.getDeclaredFields();
+    }
+
+    /** getDeclaredField —— 对 Unsafe 家族一律抛 NoSuchFieldException（等价于"字段不存在"）。 */
+    public static java.lang.reflect.Field tbDeclaredField(Class<?> c, String name) throws NoSuchFieldException {
+        if (isUnsafeFamily(c)) {
+            UNSAFE_ENUM_BLOCKED.incrementAndGet();
+            log("[已拦截] Unsafe 反射取字段：" + caller() + " → " + (c == null ? "?" : c.getName()) + ".getDeclaredField(" + name + ")");
+            event("已拦截 Unsafe 取字段 ← " + caller());
+            throw new NoSuchFieldException(String.valueOf(name));
+        }
+        return c.getDeclaredField(name);
+    }
+
+    /** getFields（含继承的 public）—— 同样拒绝。 */
+    public static java.lang.reflect.Field[] tbFields(Class<?> c) {
+        if (isUnsafeFamily(c)) {
+            UNSAFE_ENUM_BLOCKED.incrementAndGet();
+            log("[已拦截] Unsafe 反射枚举：" + caller() + " → " + (c == null ? "?" : c.getName()) + ".getFields()");
+            return new java.lang.reflect.Field[0];
+        }
+        return c.getFields();
+    }
+
+    /** getField —— 同样抛。 */
+    public static java.lang.reflect.Field tbField(Class<?> c, String name) throws NoSuchFieldException {
+        if (isUnsafeFamily(c)) {
+            UNSAFE_ENUM_BLOCKED.incrementAndGet();
+            log("[已拦截] Unsafe 反射取字段：" + caller() + " → " + (c == null ? "?" : c.getName()) + ".getField(" + name + ")");
+            throw new NoSuchFieldException(String.valueOf(name));
+        }
+        return c.getField(name);
+    }
+
+    /** 【修627】Unsafe 枚举式获取被拦次数（体检行用）。 */
+    public static final java.util.concurrent.atomic.AtomicInteger UNSAFE_ENUM_BLOCKED =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     /** Process.destroy（审计 + 转发）。 */
     public static void processDestroy(Process process) {
         // 【第32轮修165】能拦则拦：进程销毁 → 拦住

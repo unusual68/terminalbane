@@ -808,6 +808,47 @@ public final class AgentConfig {
             "@third#field:sun/misc/Unsafe|theUnsafe|Lsun/misc/Unsafe;=NEUTER",
             "@third#field:jdk/internal/misc/Unsafe|theUnsafe|Ljdk/internal/misc/Unsafe;=NEUTER"
     };
+    /**
+     * 【修627 · A3 补口】Unsafe「枚举式获取」封锁。
+     *
+     * <p><b>病根</b>（2026-10-27 逆向永爱之刃 2.6 的 {@code UnsafeUtil.<clinit>} 实证）：
+     * <pre>
+     * for (Field f : Unsafe.class.getDeclaredFields())
+     *     if (f.getType() == Unsafe.class) { f.setAccessible(true); unsafe = (Unsafe) f.get(null); break; }
+     * </pre>
+     * 这条路径<b>同时绕开</b>我们已有的三道闸：用 class 字面量（不调 forName）、
+     * 按类型枚举（不按名取 theUnsafe）、从不调 getUnsafe()。
+     * 一旦拿到 Unsafe，{@code putAddress}/{@code putInt} 可直接改内存 ——
+     * 永爱的 {@code killGame()} 就靠 {@code Unsafe.putAddress(固定地址, 值)} 硬自毁，连 kill -9 都来不及走。
+     *
+     * <p><b>刀法</b>：拦「对 Unsafe 家族做反射枚举 / 取字段」的调用点，改指 HookBridge 包装，
+     * 由它用 <b>Class 对象</b>判定接收者是不是 Unsafe 家族（不依赖调用方写什么字符串）。
+     * 只作用于第三方类（{@code @third}），我方 {@code UnsafeKit}/{@code KlassPtr} 走已加载类路径不受影响。
+     */
+    public static final String[] DEFAULT_UNSAFE_ENUM_BLOCKS = {
+            "@third#java/lang/Class|getDeclaredFields|()[Ljava/lang/reflect/Field;=com/terminalbane/core/HookBridge|tbDeclaredFields|(Ljava/lang/Class;)[Ljava/lang/reflect/Field;",
+            "@third#java/lang/Class|getDeclaredField|(Ljava/lang/String;)Ljava/lang/reflect/Field;=com/terminalbane/core/HookBridge|tbDeclaredField|(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;",
+            "@third#java/lang/Class|getFields|()[Ljava/lang/reflect/Field;=com/terminalbane/core/HookBridge|tbFields|(Ljava/lang/Class;)[Ljava/lang/reflect/Field;",
+            "@third#java/lang/Class|getField|(Ljava/lang/String;)Ljava/lang/reflect/Field;=com/terminalbane/core/HookBridge|tbField|(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;"
+    };
+
+    /** 【修627】Unsafe 枚举封锁开关（默认开：这是自毁链的最后一环，关掉等于放开内存自毁）。 */
+    public boolean unsafeEnumGuard = true;
+
+    /**
+     * 【修628 · A1 补口】实体存储写闸：第三方类里"把实体存储引用整体换掉"的 PUTFIELD 就地丢弃。
+     *
+     * <p><b>病根</b>（2026-10-27 逆向永爱之刃 2.6 实证）：它不走 {@code EntityLookup.add()}，
+     * 而是在字节码层把 {@code byId}/{@code byUuid}/{@code entityMap}/{@code visibleEntityStorage}
+     * 等 33 个字段的读写改道，直接 {@code field = 代理对象} 换引用 ⇒
+     * 我们的 60 个方法级 mixin（含 {@code EntityLookupGuardMixin}）全部落空。
+     *
+     * <p><b>刀法</b>：在第三方类的字节码里，对写这些字段的 PUTFIELD 就地丢弃（栈等价、3 字节等长）。
+     * 判据 = <b>字段 owner + 名字</b>白名单（客观、不点名任何 mod）；原版/Forge/JDK 类不碰。
+     * 关法：properties {@code entityStoreWriteGuard=false}。
+     */
+    public boolean entityStoreWriteGuard = true;
+
     /** 【第32轮修149】JavaAgent attach / loadAgent 攻击链（第三方类里直接调用 → 哑火；纯 JDK 类名，无 mod 名单，默认开）。 */
     public static final String[] DEFAULT_ATTACH_BLOCKS = {
             "@third#com/sun/tools/attach/VirtualMachine|attach|(Ljava/lang/String;)Lcom/sun/tools/attach/VirtualMachine;=NEUTER",
