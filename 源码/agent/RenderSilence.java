@@ -249,10 +249,30 @@ public final class RenderSilence {
                 }
             }
             if (poseOrCam) {
-                String cn0 = c.getName().toLowerCase(java.util.Locale.ROOT);
-                String mn0 = m.getName().toLowerCase(java.util.Locale.ROOT);
-                if (cn0.contains("coremod") || cn0.contains("hook") || mn0.contains("render")) {
-                    return "渲染钩子（形参含 PoseStack/Camera）";
+                // 【CR88o · 2026-10-27】★收紧判据★
+                //   实机铁证（18:49 latest_game.log）：
+                //     [修302 渲染回调哑火] 命中 411 个 > 阈值 48 ⇒ 判据可能过宽，本轮**只记账不改写**
+                //   411 个里绝大多数是**正常的渲染器/模型**：
+                //     committee/nova/mods/avaritia/client/model/entity/InfinityArmorModel#render
+                //     committee/nova/mods/avaritia/client/render/entity/InfinityElytraLayer#render
+                //     committee/nova/mods/avaritia/client/model/loader/CosmicBakeModel#renderItem
+                //   原因：这一段只要「形参含 PoseStack/Camera」且「类名含 coremod/hook 或方法名含 render」
+                //   就命中 —— 而任何 EntityRenderer / BakedModel 的 render 方法**天然**带 PoseStack。
+                //   ⇒ 判据实际是「所有第三方渲染器」，超阈值后整条防线放弃，等于没开。
+                //
+                //   收紧：必须**同时**满足下面两条才算「渲染钩子」——
+                //     ① 类名含 coremod/hook（真正往原版渲染链插桩的那类），**或**
+                //        方法名以 render 开头且类名含 hook/after/before/override 这类注入形状词；
+                //     ② 类**不是**注册型渲染器（EntityRenderer/ModelRenderer/BakedModel 的子类一律放过）——
+                //        这些是正常的模型绘制，哑火它们等于把正常画面砍掉。
+                if (!isRegisteredRendererShape(c)) {
+                    String cn0 = c.getName().toLowerCase(java.util.Locale.ROOT);
+                    String mn0 = m.getName().toLowerCase(java.util.Locale.ROOT);
+                    boolean hookish = cn0.contains("coremod") || cn0.contains("hook")
+                            || cn0.contains("afterentities") || cn0.contains("renderhook");
+                    if (hookish) {
+                        return "渲染钩子（形参含 PoseStack/Camera × 类名含 coremod/hook）";
+                    }
                 }
             }
             boolean renderParam = false;
@@ -299,6 +319,68 @@ public final class RenderSilence {
             return (sub ? "SubscribeEvent × " : "") + "Render*Event 回调";
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /**
+     * 【CR88o · 2026-10-27】是不是**正常的注册型渲染器**（EntityRenderer / BakedModel / ModelPart 等）。
+     *
+     * <p>为什么要这一条：修302 的「渲染钩子」判据（形参含 PoseStack/Camera）会命中**所有**渲染器，
+     * 因为任何绘制方法天然带 PoseStack。实机 411 个命中里绝大多数是 avaritia 的
+     * {@code InfinityArmorModel#render} / {@code CosmicBakeModel#renderItem} 这类正常模型 ——
+     * 哑火它们等于把正常画面砍掉，而超阈值后整条防线又直接放弃 ⇒ 两头都错。
+     *
+     * <p>做法：沿父类链看**祖先类名**是否落在已知的渲染基类形状里。
+     * 只看名字不看 Class 对象 ⇒ 不会因为某个渲染基类没加载就 NPE（本方法在后台扫描线程跑）。
+     */
+    static boolean isRegisteredRendererShape(Class<?> c) {
+        try {
+            for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+                String n = k.getName();
+                if (n.contains("EntityRenderer")
+                        || n.contains("TileEntityRenderer")
+                        || n.contains("BlockEntityRenderer")
+                        || n.contains("BakedModel")
+                        || n.contains("ModelPart")
+                        || n.contains("RenderLayer")
+                        || n.contains("EntityModel")
+                        || n.contains("ModelRenderer")
+                        || n.contains("LayerRenderer")
+                        || n.contains("ItemRenderer")) {
+                    return true;
+                }
+            }
+            // 直接实现 BakedModel / EntityModel 接口的（父类链里可能只有 Object）
+            for (Class<?> itf : allInterfaces(c)) {
+                String n = itf.getName();
+                if (n.contains("BakedModel") || n.contains("EntityModel") || n.contains("ItemRenderer")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：判据失败时按「不是注册渲染器」处理 ⇒ 落到旧行为，不会误放过 */
+        }
+        return false;
+    }
+
+    /** 【CR88o】递归收集一个类的全部接口（含父接口）。 */
+    private static java.util.Set<Class<?>> allInterfaces(Class<?> c) {
+        java.util.Set<Class<?>> out = new java.util.LinkedHashSet<Class<?>>();
+        try {
+            for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+                collectItf(k, out);
+            }
+        } catch (Throwable ignored) {
+            /* 允许：接口枚举失败返回已收集项 */
+        }
+        return out;
+    }
+
+    private static void collectItf(Class<?> c, java.util.Set<Class<?>> out) {
+        for (Class<?> i : c.getInterfaces()) {
+            if (i != null && out.add(i)) {
+                collectItf(i, out);
+            }
         }
     }
 

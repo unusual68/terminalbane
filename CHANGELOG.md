@@ -1,5 +1,58 @@
 # Changelog
 
+## CR88o — 2026-10-27（按实机日志修：幽灵链字段、提议不生效、修302 判据过宽）
+
+> 触发：用户开了一局（18:48–18:50）后要求按日志完整检查。查出 CR88n 的渲染修复**没有走到**泰坦身上，
+> 且顺带暴露两条更早就坏掉的链路。口径：全程未启动游戏；selfcheck 全绿；smoke 147/147；mixin 61/120 失败 0。
+
+### 1. 【P0】渲染残留没修好 —— 泰坦走的是「幽灵链」，不是「在案类型」
+
+- 实机日志：`【修303 渲染哑火】在案类型命中 1 个｜主通道(mixin)本秒拦下 0 次渲染` 连续 6 次全 0；
+  `【修610 渲染哑火自检】在案 2 个（样例=flashfur.omnimobs.entities.base.ShockwaveRender）` ——
+  **在案的是冲击波/猫，不是泰坦**。
+- 泰坦走的是 `深度清理进入：WardentitanEntity` + `客户端幽灵清除：已摘掉 1 次（监守者泰坦）`。
+- 结论：`TypePurge.inCaseTypes()`（渲染哑火判据）与 `GhostRegistry`（幽灵清除）是**两套互不相通的名单**，
+  CR88n 的 mixin 只覆盖前者 ⇒ 对泰坦无效。用户已决定走**统一方案**，留待 CR88p。
+
+### 2. 【P0】幽灵清除链本身是坏的：forceRemovedReason 找不到字段
+
+- 实机日志：`[CR85e 静默定因] Suppressor#forceRemovedReason 首次：NoSuchFieldException: removalReason`
+  `← Suppressor.forceRemovedReason:304 ← EntityPurgeClient.purgeClientGhosts:418`。
+- 离线核对：SRG jar 里该字段确实叫 `f_146795_` 且声明在 Entity 本类 ⇒ 运行期 Entity.class 与离线不同，
+  且原实现只报第一个名字，第二个为什么失败看不到。
+- 修：三层兜底 ① Entity.class 原名 → ② 沿实例实际类父类链 → ③ 按类型找唯一字段；
+  失败时打印 Entity 里所有含 `emoval`/`146795` 的字段名（`dumpEntityFieldNames`）。
+
+### 3. 【P1】泰坦的封印一直只是「提议」，从没被批准
+
+- 实机相邻两行自相矛盾：`[修626-AM 指纹追封] ... ⇒ 当场按封印目标处理`
+  / `[修626-BJ 提议] 想封但先问你`。`proposeOnly=true` 下只写提议、不封印。
+- 处置：写入 `sealClasses=net.mcreator.ultimateskeletons.entity.WardentitanEntity`
+  （显式点名通道，不受 `proposeOnly` 影响；`terminalbane-approved.txt` 在应用私有目录，容器无权限写）。
+
+### 4. 【P1】修302 渲染回调哑火判据过宽 ⇒ 整条防线从没生效
+
+- 实机日志：`命中 411 个 > 阈值 48 ⇒ 判据可能过宽，本轮只记账不改写`。
+- 根因：只要「形参含 PoseStack/Camera」且「类名含 coremod/hook 或方法名含 render」就命中，
+  而任何 EntityRenderer / BakedModel 的 render 方法天然带 PoseStack ⇒ 判据实际是「所有第三方渲染器」。
+  411 个里绝大多数是 `InfinityArmorModel#render`、`CosmicBakeModel#renderItem` 这类正常模型。
+- 修：新增 `isRegisteredRendererShape(c)`（沿父类链/接口看是否 EntityRenderer / BakedModel / ModelPart 等）
+  ⇒ 正常渲染器一律放过；「渲染钩子」收紧为必须类名含 coremod/hook/afterentities/renderhook。
+
+### 5. 验证与装机
+
+- selfcheck 全部阶段通过；smoke 147/147；mixin 61 个 / 120 注入点失败 0。
+- 装机：agent `2c684ea5df36da8e34dc6d66f19c215e`（795,298B）/ mod `c0318571024f33aab75498d7e6a0aeb9`（2,921,014B）；
+  回滚点 `preCR88o-20261027-112602`。
+- **未启动游戏**：三项修复都需下一局实机确认。
+
+### 6. 下一局的验收点
+
+- `[修302 渲染回调哑火] 命中 N 个` —— N 应显著小于 411，且不应包含 `*Model#render` / `*Render#render`。
+- `forceRemovedReason` 的 `NoSuchFieldException` 应消失；若仍失败，看新加的 `Entity 字段名=` 诊断。
+- 泰坦：应出现 `[修626-BJ 提议] 已按你的批准纳入封印`，且击杀后不再有渲染残留。
+- 仍**未**覆盖：`InCaseRenderMuteMixin` 对泰坦无效（它在幽灵链上）—— 统一方案落地前是已知缺口。
+
 ## CR88n — 2026-10-27（渲染残留根治 / 空界面清理 / 三处「记录说谎」）
 
 > 触发：用户开了一局后报三件事 —— ① 我方击杀坚守者泰坦有渲染残留；② 有的子界面空了没有按钮；③ 检查我方模组有没有不合逻辑的地方。

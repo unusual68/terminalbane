@@ -299,19 +299,38 @@ public final class Suppressor {
                 return;
             }
             if (REMOVAL_REASON_F == null) {
-                for (String n : new String[]{"removalReason", "f_146795_"}) {
+                // 【CR88o · 2026-10-27】★原实现只有「Entity.class.getDeclaredField」一条路★
+                //   实机铁证（18:49:10 latest_game.log）：
+                //     [CR85e 静默定因] Suppressor#forceRemovedReason 首次：NoSuchFieldException: removalReason
+                //     ← Suppressor.forceRemovedReason:304 ← EntityPurgeClient.purgeClientGhosts:418
+                //   而 SRG jar 里该字段确实叫 f_146795_ 且**就声明在 Entity 本类**
+                //   （javap: private net.minecraft.world.entity.Entity$RemovalReason f_146795_;）——
+                //   说明运行期 Entity.class 拿到的那个 Class 对象与离线 srg 不同（重映射/改写）。
+                //
+                //   现在改成三层兜底，并**把每次失败的名字与原因都记下来**（原来只报第一个名字，
+                //   第二个 f_146795_ 为什么失败完全看不到 ⇒ 无从判读）：
+                //     ① Entity.class.getDeclaredField（原名）
+                //     ② 沿**实例实际类**的父类链找（对手实体可能自己声明了同名字段）
+                //     ③ 沿实例实际类的父类链按「类型是 Entity$RemovalReason」找唯一字段
+                java.lang.reflect.Field f = findField(Entity.class, "removalReason", "f_146795_");
+                if (f == null && e != null) {
+                    f = findField(e.getClass(), "removalReason", "f_146795_");
+                }
+                if (f == null && e != null) {
+                    f = findByType(e.getClass(), net.minecraft.world.entity.Entity.RemovalReason.class);
+                }
+                if (f != null) {
                     try {
-                        java.lang.reflect.Field f = Entity.class.getDeclaredField(n);
                         f.setAccessible(true);
                         REMOVAL_REASON_F = f;
-                        break;
-                    } catch (Throwable ignored) {
-                        SilentWatch.count("Suppressor#forceRemovedReason", ignored);
+                    } catch (Throwable t) {
+                        SilentWatch.count("Suppressor#forceRemovedReason.setAccessible", t);
                     }
                 }
                 if (REMOVAL_REASON_F == null) {
                     removalReasonBroken = true;
-                    LOG.info("[TerminalBane] removalReason 直写不可用（字段没找到，跳过）");
+                    LOG.info("[TerminalBane] removalReason 直写不可用（三种找法都失败；"
+                            + "Entity 字段名=" + dumpEntityFieldNames() + "）");
                     return;
                 }
             }
@@ -321,6 +340,70 @@ public final class Suppressor {
             }
         } catch (Throwable t) {
             removalReasonBroken = true;
+        }
+    }
+
+    /**
+     * 【CR88o】沿类链找字段：先 getDeclaredField，找不到就上父类（原来只查一层）。
+     *
+     * @return 找到的字段（已跳过不可访问的），都没有则 null
+     */
+    private static java.lang.reflect.Field findField(Class<?> start, String... names) {
+        for (String n : names) {
+            for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(n);
+                    if (f != null) {
+                        return f;
+                    }
+                } catch (Throwable ignored) {
+                    /* 允许：这个名字在本层没有 ⇒ 继续往上/换名，属正常探测 */
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 【CR88o】按**字段类型**找唯一字段（对手把名字改了也能找到）。
+     *
+     * @return 唯一命中则返回，0 个或多个都不猜（返回 null）
+     */
+    private static java.lang.reflect.Field findByType(Class<?> start, Class<?> type) {
+        java.lang.reflect.Field hit = null;
+        for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
+                if (!type.isAssignableFrom(f.getType())) {
+                    continue;
+                }
+                if (hit != null) {
+                    return null;   // 不唯一 ⇒ 不猜（猜错会写坏别的字段）
+                }
+                hit = f;
+            }
+        }
+        return hit;
+    }
+
+    /** 【CR88o】把 Entity 里所有含 "emoval"/"146795" 的字段名打出来（诊断用，只在彻底失败时调一次）。 */
+    private static String dumpEntityFieldNames() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (java.lang.reflect.Field f : Entity.class.getDeclaredFields()) {
+                String n = f.getName();
+                if (n.contains("emoval") || n.contains("146795")) {
+                    if (sb.length() > 0) {
+                        sb.append(',');
+                    }
+                    sb.append(n);
+                }
+            }
+            return sb.length() == 0 ? "(无匹配)" : sb.toString();
+        } catch (Throwable t) {
+            return "(dump 失败:" + t.getClass().getSimpleName() + ")";
         }
     }
 
