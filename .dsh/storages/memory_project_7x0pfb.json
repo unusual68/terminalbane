@@ -10,7 +10,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 2,
+        "hitCount": 3,
         "source": "agent",
         "content": "dshamc：改 BaneConfig 配置字段的声明修饰符（如加 volatile）会牵动三个审计脚本的字段正则 —— tools/smoke-mod.py、tools/audit-pages.py、tools/effective-switch-audit.py。不同步就会表现为「字段从审计里消失」（S3/S4/S30b 假绿）或「诊断计数器被要求配读写键」（S3/S4 误红）。CR85e 已让三处正则接受 public static volatile，并把 coverageMissing/coverageMissingKeys 加进 smoke 的 RUNTIME_ONLY_FIELDS。",
         "keywords": [
@@ -28,13 +28,13 @@
         ],
         "createdAt": 1792644058309,
         "updatedAt": 1792644058309,
-        "lastUsedAt": 1792891197166
+        "lastUsedAt": 1792981266250
       },
       "35289f92-3450-44d8-80ba-c8671e474bdf": {
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 5,
+        "hitCount": 6,
         "source": "agent",
         "injectedAuto": false,
         "content": "用户在 dshamc（TerminalBane）授权：git 提交与否由助手自行判断，不必每次询问。2026-10-22 用户原话「以后你自己决定提交还是不提交」。默认做法：每完成一个可验证的阶段（selfcheck 绿 + GameTest 通过）就提交一次，便于逐文件回滚；不要提交未确认的二进制资产（如待确认的贴图）。",
@@ -50,13 +50,13 @@
         ],
         "createdAt": 1792646871594,
         "updatedAt": 1792646871594,
-        "lastUsedAt": 1792907289667
+        "lastUsedAt": 1792935373891
       },
       "69578756-8d53-4811-9468-1868e76ff84e": {
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 5,
+        "hitCount": 6,
         "source": "agent",
         "injectedAuto": false,
         "content": "dshamc 铁律：**构建完就装机**，不要只构建就交付。用户 2026-10-22 明确要求「以后记得装机」。做法：`bash tools/install.sh <回滚标签>`（默认取 build-mod/build/reobfJar/output.jar + out/terminalbane-agent.jar，会先建 .pre<标签>-时间戳 回滚点、再覆盖、最后 STRICT_MD5_CHECK）。装机前先确认没有游戏进程（`adb-shell \"ps -A\"` 里无 java/FCL），避免替换正在跑的 jar；装完把本地/设备 md5 与回滚点路径记进交付说明。",
@@ -74,13 +74,13 @@
         ],
         "createdAt": 1792679438982,
         "updatedAt": 1792679438982,
-        "lastUsedAt": 1792923308045
+        "lastUsedAt": 1792935373891
       },
       "0b315dc4-cb60-4763-9f7c-bbe0ed2624ab": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 5,
+        "hitCount": 7,
         "source": "agent",
         "content": "dshamc 评审/验收铁律：拿实机取证当证据前，先核对**该局日志里的 agent md5** 是否等于**当前装机 md5**（game.log 的 `[完整性] agent jar=... md5=...` 一行）。2026-10-24 评审发现：最新取证局 rz-20261024-0902 的 agent 是 e60e86ba（772,002B），而装机是 c806f3ed（780,785B）⇒ 那一局的 14+14 条 TCCL 报错是旧版遗留，既不能判 CR85z 修复失败，也不能判成功。口径：取证局 md5 ≠ 装机 md5 ⇒ 该局不能作为当前代码的验收证据。",
         "keywords": [
@@ -96,13 +96,13 @@
         ],
         "createdAt": 1792834010781,
         "updatedAt": 1792834010781,
-        "lastUsedAt": 1792923308045
+        "lastUsedAt": 1792981266250
       },
       "eb245dee-3880-44af-afba-6e38ed4888f8": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 3,
+        "hitCount": 4,
         "source": "agent",
         "content": "dshamc CR87a 实机验收结论（2026-10-24 17:30 局，agent c806f3ed）：① CR85z 的隔离副本/TCCL 修复**成立**——`TCCL=PreSealVerify$1` 0 次，`[CR85z 隔离副本]` 每轮跳过 14–25 个副本类；② 但 `Could not find parent` 仍 14 条，根因不是 TCCL，而是 `plz.lizi.supersteve.api.javassist.*` 被 AppClassLoader 加载后、死循环拦截改写 `CtBehavior` 触发 Forge 事件 handler 重建、按 AppClassLoader 解析同 jar 兄弟类失败；修法=把 `/javassist/` 判为库类（CallFix.isFrameworkClass），别再改它；③ 反射哨兵把 BaneCore 懒加载误报成 detach/exclude，已改为“见过一次后消失才告警”。验收口径：下一局 `Could not find parent` 应为 0（claims.json 的 CR87a-APP-LOADER）。",
         "keywords": [
@@ -118,13 +118,13 @@
         ],
         "createdAt": 1792836677351,
         "updatedAt": 1792836677351,
-        "lastUsedAt": 1792923308045
+        "lastUsedAt": 1792935373675
       },
       "10886ae1-80ac-4a75-ba7e-7939dba93197": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 1,
+        "hitCount": 2,
         "source": "agent",
         "content": "dshamc 新增「底层手段」的取舍次序（2026-10-25 与用户讨论后定，用户回「按你的建议来」）：① 优先做**只读观测**、不改写的手段（多路对账/读探针类），风险比任何改写低一个数量级；② 其次回应「对手怎么打我们」——永爱用 GETFIELD 改写成 FieldHandler.getField（字段读重定向）打我们，所以要先补字段写重定向/多路对账，而不是去堆 ptrace/Frida；③ 再找「不改字节码的语义等价物」（读探针 A3 做不到时，试探值定位 + 多路对账是它的等价物）。淘汰项：原生 JVMTI（仓库 0 行 C/C++）、ptrace/Frida（无编译环境+风险极高）、ART/Xposed（FCL 启动器跑 ART，游戏 JVM 是另一进程，hook 不到）。CR88a 落地的第一个就是 A6 多路对账（FieldReconcile，只读）。",
         "keywords": [
@@ -142,13 +142,13 @@
         ],
         "createdAt": 1792899315664,
         "updatedAt": 1792899315664,
-        "lastUsedAt": 1792901407138
+        "lastUsedAt": 1792935373891
       },
       "ef055543-df63-4483-9528-8cd4513fe4ab": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 2,
+        "hitCount": 3,
         "source": "agent",
         "content": "dshamc 工具链两条实测事实（2026-10-25）：① `tools/selfcheck.sh` 内部会**自己重跑** `构建/build-agent.sh` 和 `构建/build-mod.sh`（第 ②③ 阶段），所以跑完 selfcheck 后 `out/*.jar` 与 `build-mod/build/reobfJar/output.jar` 已被刷新——装机前直接取 `out/` 即可，不必再手动构建；② 新增 BaneConfig 字段后，除了 field+read+write+页面+KeyNames，还必须重生成三份生成物，否则 selfcheck 会依次变红：`python3 tools/gen-codemap.py`（docs/40）、`python3 tools/gen-dangerous.py`（docs/20）、`python3 tools/gen-config-doc.py`（docs/30）。③ 新文件里的空 catch 必须写理由注释，否则 `tools/catch-audit.py` 报「新增了裸空 catch 超出基线」（改基线是下策，注释是正解）。",
         "keywords": [
@@ -167,7 +167,7 @@
         ],
         "createdAt": 1792899315720,
         "updatedAt": 1792899315720,
-        "lastUsedAt": 1792923308045
+        "lastUsedAt": 1792935373675
       },
       "f274dd33-2834-4074-8e55-d6d608b4e799": {
         "namespace": "project",
@@ -199,7 +199,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 1,
+        "hitCount": 2,
         "source": "agent",
         "content": "dshamc CR88c（2026-10-25）落地「按诚实边界改」+ 评审修复：A1 字段读重定向反制（永爱 FieldHandler.getField→HookBridge.fwRealGet 真实字段直读；第三方读我方 AgentConfig/BaneConfig 字段→类型默认值）；A2 补 FieldHandler.setField→fwRealSet；A6 增吸收(getAbsorptionAmount)与自定义生命(CustomLifeProbe.haveXxx)对账。评审修掉 CR88b 真问题：FieldReconcile 只读口径/每目标只探一次(PROBED)/回填读回核对(TRAP_RESTORE_FAIL)/track 移到 CallerGuard+真玩家守卫后；foreignGuardView 复制读写闸；HookBridge fwBlock 5s 节流 + fwOurs fail-closed；FIELD_REFLECT_GUARDED 虚高；probeSource 预算/同步槽标签/跳过名单；SyncHealthPin.tick 与 TypePurge.sweepType/EntityPurge.scavengeAll 加 ModeGate；AssaultKit/Suppressor 改用 TypePurge.sweepMs()。新增 tests/TestFieldReadGuard.java（selfcheck ④q）与 TestFieldWriteGuard（④p）。selfcheck 全绿 RC=0；装机 agent 50e36e5ddf2934abe522c3d6f3aa1526（787,926B）/ mod 0c7ca4b0d249497097afe69fc3fc08dc（2,879,661B）；回滚点 preCR88c-20261025-065338。明确边界：A1 只反制 wzz/forever FieldHandler 形态；A2 不覆盖 Unsafe/VarHandle/MethodHandle/非点名反射写；A5 仍只对 getHealth 试探。",
         "keywords": [
@@ -223,12 +223,13 @@
         ],
         "createdAt": 1792911286565,
         "updatedAt": 1792911286565,
-        "lastUsedAt": 1792923308045
+        "lastUsedAt": 1792935373675
       },
       "4fd8448c-5ecd-4b55-8c85-7b589d084d3b": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 2,
         "source": "agent",
         "content": "dshamc CR88d（2026-10-25）落地纯观测四条：K5 EventCancelAudit（关键事件 LOWEST+receiveCanceled 只读记录取消，不指认取消者）、K6 DatapackTagSentinel（ServerStartedEvent 后只读扫描 tags 资源，replace:true+bypasses_ 记账）、K7 CapabilityAudit（AttachCapabilitiesEvent<Entity/ItemStack> 只读记录 provider）、A10 IdentityAudit（每20 tick 比对玩家 Inventory.items 与 SynchedEntityData.itemsById 对象身份，只读不写回）。接线：TerminalBaneMod safeRegister 三个监听器 + BusGuard.RESURRECT_LIST 保活 + EntityPurge.onServerTick 驱动 IdentityAudit + GuardPulse 自证行；新增 4 个 BaneConfig 开关默认开、K菜单“只读观测（CR88d）”分组、KeyNames/IO。selfcheck 全绿 RC=0；装机 agent 50e36e5ddf2934abe522c3d6f3aa1526（787,926B）/ mod 28fab10938f176b040b651078bb4d675（2,892,320B）；回滚点 preCR88d-20261025-075816。边界：K5 不能指认 setCanceled 调用者；K6 只做结构性指纹不解析 JSON；A10 只读不写回，实体表仍由 EntityListGuard 守。",
         "keywords": [
@@ -250,7 +251,8 @@
           "precr88d"
         ],
         "createdAt": 1792915148980,
-        "updatedAt": 1792915148980
+        "updatedAt": 1792915148980,
+        "lastUsedAt": 1792981266250
       },
       "ee42fbfc-5bc1-4d86-8a3d-0d89b1385e71": {
         "namespace": "project",
@@ -276,6 +278,165 @@
         ],
         "createdAt": 1792917118099,
         "updatedAt": 1792917118099
+      },
+      "266cae38-4489-4daf-9c93-d22fcd1d6756": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "quarantined": false,
+        "hitCount": 2,
+        "source": "agent",
+        "content": "dshamc CR88h（2026-10-25）落地：按全面审查建议修 H1~H5 + 一批 Medium。关键教训两条：① **影子副本会被测试真正执行**——容器单测编进 build/classes 的是 源码/mod_core/HookBridge.java，不是 mod_src 真件；给真件加测试态改道（-Dtb.test → /tmp/tb-test）后，污染审计仍抓到影子在写设备日志，必须两份都改。② **selfcheck 的 P1-5 引号 bug 修好后立刻暴露真问题**：/tmp/ltest/classes 从不清空，TestSelfHarm 一直靠旧 class 里的 TestWardSealHelper 蒙混 ⇒ 改为同批编译。另：THREAD_FACE_POOL_BLOCKS 点名的 10 个 tb* 桥方法在影子 HookBridge 里一个都没有（agent jar 128 方法 vs mod jar 140），补齐后 shadow-sync-audit 加 H1b（agent jar 也要能解析为 public static）。selfcheck 全绿 RC=0；装机 agent 499fb200621497f64d910decdd2d7d7f（792,688B）/ mod 9b361d0f259a961a408a73e574b3f1f0（2,900,021B）；回滚点 preCR88h-20261025-124500；tag CR88h。**2026-10-25 21:00 局已实机验收**（md5 与装机一致）：H4 `[TEST]`=0、入口探针 22 条、TCCL=0、隔离副本跳过 16、5 次钉死走原版 deathTime；但 A1 字段读闸自伤（6 条 fieldRead 命中我方 mixin，把布尔读改成 false）与 CR87d 仍 14 条未过，详见 docs/61 与 claims.json。",
+        "keywords": [
+          "dshamc",
+          "cr88h",
+          "实机验收",
+          "rendsilence",
+          "cr87d",
+          "a1自伤",
+          "fieldread",
+          "rz-20261025-2058",
+          "499fb200",
+          "terminalbane"
+        ],
+        "createdAt": 1792932684634,
+        "updatedAt": 1792937042497,
+        "lastUsedAt": 1792981266250
+      },
+      "8b416089-b1f2-4e48-9355-29f86267e751": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88c A1 自伤（2026-10-25 21:00 局实机证据，agent 499fb200）：BytecodeEditor 的 A1 字段读改写不判断“读点属于谁”，把 vanilla 类里我方 mixin 的 BaneConfig 布尔读改成 iconst_0=false，静默关闭：PacketGuardMixin(packetGuard)、ClientDirectGateMixin(hudRescue)、LivingEntityHealthGateMixin(dataWriteGuard/hmbAttackCompat)、LivingWardMixin(voidDescent/wardDeathGuard)。证据：运行取证/rz-20261025-2058/actions.log 有 6 条 `fieldRead|第三方读我方开关（已改默认值）：... ← net.minecraft.`。修法：BytecodeEditor.patchCalls 里对 name.contains(\"$terminalbane$\") 的 mixin handler 跳过 A1（A2 同理），加离线回归，selfcheck/install 后再开一局看 fieldRead 不再命中 net.minecraft。详见 docs/61-实机验收-CR88h-20261025.md §2。",
+        "keywords": [
+          "dshamc",
+          "cr88c",
+          "a1",
+          "字段读重定向",
+          "自伤",
+          "fieldread",
+          "mixin",
+          "packetguard",
+          "datawriteguard",
+          "warddeathguard",
+          "bytecodeeditor",
+          "terminalbane"
+        ],
+        "createdAt": 1792937042596,
+        "updatedAt": 1792937042596
+      },
+      "742f9ddf-2294-41c0-be09-b102960880c0": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88i（2026-10-25）修两条实机反馈：① **diexv 被「只改血·钉死」击杀后客户端残影**：diexv 的 `EntityMixin#onSetRemoved` / `LivingEntityMixin#onRemove` 在 `haveDiexv()>0` 时 cancel 移除；`HealthOnlyAttack` 只写服务端自定义血，客户端副本仍 >0。修法=钉死移除/强制移除时 `GhostRegistry.rememberGhost` + `DeepCleanup.onRemoved`，并让 `EntityPurgeClient` 的扫描闸门从 `Suppressor.LIST` 扩到 `LIST + GhostRegistry.ghostCount()`（原来钉死目标不进 LIST ⇒ 客户端直接 return，残影无人清）。② **剑身不渲染**：`dcbabc5`（CR85h「行为零 diff」）把 `bane_sword_2d.png` 从 16×144/4233B 缩成 16×16/282B、mask 从 4381B 缩成 265B 并删掉三个 `.mcmeta`；从 `cfc1ef3`（CR85c）恢复 16×144 底图/mask/layer 与 mcmeta，模型 JSON 不动。selfcheck 全绿；装机 agent 499fb200（792,688B）/ mod c7cb617e（2,909,374B）；回滚点 preCR88i-20261025-152755；未启动游戏，运行期待下一局验证。",
+        "keywords": [
+          "dshamc",
+          "cr88i",
+          "diexv",
+          "残影",
+          "渲染残留",
+          "ghostregistry",
+          "entitypurgeclient",
+          "healthonlyattack",
+          "bane_sword_2d",
+          "剑身",
+          "dcbabc5",
+          "cfc1ef3",
+          "装机"
+        ],
+        "createdAt": 1792942152028,
+        "updatedAt": 1792942152028
+      },
+      "2acf6a7f-68df-4ffc-a0cd-d6bb6e857f2b": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88j（2026-10-25）修「无尽混沌里剑的星空渲染没在我方剑身上」：旧 `bane_cosmic.fsh` 只是采样 `cosmic_0..9` 星图 + 5 层叠加，不是无尽混沌的程序化星场。修法=把 `星空物品/assets/minecraft/shaders/include/cosmic.glsl`（283 行，16 层分块/符号场）复制进 `源码/mod_res/assets/{minecraft,terminalbane}/shaders/include/`，`bane_cosmic.fsh` 改调 `cosmicSample/cosmicStar/cosmicMaskAlpha`，方向用 `luv` 模型坐标（0..16），时间 `time*20` 对齐 tick；模型/RenderType 不动，mask 用 CR88i 恢复的 16×144 `bane_sword_2d_mask`。selfcheck 全绿；装机 agent 499fb200（792,688B）/ mod fe166c19（2,918,764B）；回滚点 preCR88j-20261025-154900；未启动游戏，GLSL 运行期待验。边界：selfcheck 不编译 GLSL；若 shader 加载失败看 latest_game.log 并回滚。",
+        "keywords": [
+          "dshamc",
+          "cr88j",
+          "剑星空",
+          "cosmic.glsl",
+          "无尽混沌",
+          "bane_cosmic",
+          "shader",
+          "luv",
+          "fe166c19",
+          "precr88j"
+        ],
+        "createdAt": 1792943369876,
+        "updatedAt": 1792943369876
+      },
+      "2078a625-8d49-4d7e-97d3-e63543eac3f9": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88k（2026-10-26）修「剑身没有无尽混沌星空层」的真根因：`bane_sword.json` 的 `cosmic.minimal=true` 让 `BaneCosmicLoader` 只构建 base+cosmic mask 一层；`BaneCosmicLoader` 的 **space**（`bane_space.fsh`：深空渐层/星云带/星尘，剑身星空底）和 **glow** 层只在 `minimal=false` 且提供 `cosmic.glow` 时构建。修法：模型加 `cosmic.glow=terminalbane:item/bane_sword_glow`、`minimal=false`，保留 `stars=bane_sword_2d_mask`、`lightning=false`；完整分支构建 space+glow+cosmic 三层。smoke 147/147；装机 agent 499fb200 / mod aeb97ced（2,918,767B）；回滚点 preCR88k-20261026-012208；未启动游戏，运行期视觉待验。下一局看日志 `剑附加渲染层已构建：3 层（space / glow / cosmic）`。",
+        "keywords": [
+          "dshamc",
+          "cr88k",
+          "剑星空",
+          "bane_space",
+          "bane_sword_glow",
+          "minimal",
+          "banecosmicloader",
+          "space层",
+          "aeb97ced",
+          "precr88k"
+        ],
+        "createdAt": 1792977805945,
+        "updatedAt": 1792977805945
+      },
+      "e8cd45de-2c9a-45e1-906e-74e7d1987121": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc CR88l（2026-10-26）修两条复测问题：① **星空层仍无**：日志已有 `剑附加渲染层已构建：3 层（space / glow / cosmic）`，但 `剑渲染 pass 决策：extras=3 | fancySword=false | 着色器就绪=false`，`星空层提交=0`；配置 `fancySword=false`、`swordSpace=true`。根因=fancySword 同时挡住 `BaneCosmicShaders.onRegisterShaders` 注册和 `BaneCosmicModel.getRenderPasses` 所有 extras。修=wantSword 纳入 swordSpace；fancySword=false 时 getRenderPasses 仍放行 space 层（glow/cosmic 仍关）。② **改血杀不了 diexv**：日志 `[自定义血] have 1000→仍1000（写入器=无）`；`CustomLifeProbe.build` 固定选第一个 haveXxx，选中 `haveBigDiexv`（无 writer）⇒ `giveDiexv` 未调用。修=收集所有 haveXxx，优先选有 damage/give/set writer 的；`DiexvLifeBreaker` 直接清 `diexv` 字段兜底。selfcheck 全绿；装机 agent 499fb200 / mod 45064ce9（2,919,639B）；回滚 preCR88l-20261026-020846；未启动游戏，运行期待验。下一局看 `fancySword=false | swordSpace=true | 着色器就绪=true`、`星空层提交` 增长、`[自定义血] ... → 0（已写）`。",
+        "keywords": [
+          "dshamc",
+          "cr88l",
+          "星空层",
+          "fancysword",
+          "swordspace",
+          "banecosmicmodel",
+          "diexv",
+          "customlifeprobe",
+          "havebigdiexv",
+          "givediexv",
+          "45064ce9",
+          "precr88l"
+        ],
+        "createdAt": 1792980633454,
+        "updatedAt": 1792980633454
+      },
+      "7663be6b-4e01-4a87-aa98-c7e2663b7382": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc 性能审计（2026-10-26，报告 docs/62-性能审计-20261026.md）：客户端 FPS 主因是动画纹理上传；配置 freezeAnimatedTextures=true 被 mixinGateOff=AnimatedTextureFreezeMixin#freeze 抵消（FrameHotspot nglTexSubImage2D 6.3%–10.7%）。服务端长局 283 个连续、按 5s 间隔的 ≥555ms tick 峰，首要嫌疑 TrackHeal / WardenKeeper 前置簇（wardenKeeper=false 仍跑前置 6 项）。agent 启动期 InjectReverse 逐类写 ActionLedger（1,885 条/局，2,654 行台账逐行 open/flush/close）。口径：运行数据来自 CR88k 装机（agent 499fb200 / mod aeb97ced），当前 CR88l 未实机跑；本轮未启动游戏、未改代码。修复顺序与验收见报告。",
+        "keywords": [
+          "性能审计",
+          "docs/62",
+          "freezeanimatedtextures",
+          "mixingateoff",
+          "ngltexsubimage2d",
+          "trackheal",
+          "wardenkeeper",
+          "actionledger",
+          "injectreverse",
+          "5s尖峰",
+          "cr88k",
+          "dshamc"
+        ],
+        "createdAt": 1793004678416,
+        "updatedAt": 1793004678416
       }
     }
   }

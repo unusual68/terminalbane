@@ -47,6 +47,69 @@ public final class InCaseRendererMute {
     private static long lastSelfCheck610;
     private static Field renderersField;
 
+    // ------------------------------------------------------------------ 【CR88n】渲染拦截主通道
+    //
+    // 2026-10-27 起，「让在案类型的模型不画」由 mixin InCaseRenderMuteMixin 在
+    // EntityRenderDispatcher.render 的 HEAD 直接 cancel 完成 —— 不需要 Context、不碰渲染器表。
+    // 本类原来的「换空渲染器」退化为**可选兜底**（造不出来也不会再有副作用，见 blankRenderer 的 failed 标记）。
+
+    /** 【CR88n】渲染拦截判据的缓存（每秒刷新一次，避免每个实体每帧都建 HashSet）。 */
+    private static volatile java.util.Set<String> IN_CASE_CACHE = java.util.Collections.emptySet();
+    private static volatile long IN_CASE_CACHE_AT = 0L;
+    /** 【CR88n】本秒是否真的拦到过（只用于把「防线是否生效」写进日志，不做判据）。 */
+    private static long mutedThisSecond;
+
+    /**
+     * 【CR88n】渲染拦截判据：这个实体现在该不该**整个跳过绘制**。
+     *
+     * <p>由 {@code InCaseRenderMuteMixin} 在渲染线程每帧调用，因此这里必须**便宜**：
+     * 一次 volatile 读 + 一次 Set.contains（缓存 1 秒刷新）。
+     *
+     * <p>刻意**不**判断 {@code rendererMute} 之外的任何开关——调用方已经过 MixinGate。
+     * 但 {@code clientHooks} 与 {@code rendererMute} 仍在这里判，保证「关了就是真关」。
+     *
+     * @return true = 调用方应 cancel 本次渲染
+     */
+    public static boolean shouldMuteRender(net.minecraft.world.entity.Entity entity) {
+        try {
+            if (entity == null) {
+                return false;
+            }
+            if (!BaneConfig.clientHooks || !BaneConfig.rendererMute) {
+                return false;
+            }
+            java.util.Set<String> inCase = inCaseCached();
+            if (inCase.isEmpty()) {
+                return false;
+            }
+            String cn = entity.getClass().getName();
+            if (cn.startsWith("com.terminalbane")) {
+                return false; // 永不哑火自己
+            }
+            if (!inCase.contains(cn)) {
+                return false;
+            }
+            mutedThisSecond++;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 【CR88n】在案类型集合的 1 秒缓存（渲染线程热路径；避免每帧新建 HashSet）。 */
+    private static java.util.Set<String> inCaseCached() {
+        long now = TrustedClock.monoMillis();
+        if (now - IN_CASE_CACHE_AT > 1000L) {
+            IN_CASE_CACHE_AT = now;
+            try {
+                IN_CASE_CACHE = TypePurge.inCaseTypes();
+            } catch (Throwable ignored) {
+                // 允许：读不到就沿用旧快照（宁可少拦一帧，也不要抛到渲染线程）
+            }
+        }
+        return IN_CASE_CACHE;
+    }
+
     /** 原渲染器备份（type → 原渲染器），用于出案还原。 */
     private static final Map<Object, Object> ORIGINAL = new HashMap<Object, Object>();
     /** 【车45CU ·修571】被我们标成不可见的实体（出案 / 解禁时**必须**复原，否则永久隐形）。 */
@@ -54,6 +117,8 @@ public final class InCaseRendererMute {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, Boolean>());
     /** 空渲染器实例（首个构造成功后缓存复用）。 */
     private static EntityRenderer<Entity> mute;
+    /** 【CR88n】空渲染器**造不出来**的永久标记（避免每 tick 重跑整套反射）。 */
+    private static volatile boolean blankFailed;
 
     private InCaseRendererMute() {
     }
@@ -84,7 +149,9 @@ public final class InCaseRendererMute {
             }
             Set<String> inCase = TypePurge.inCaseTypes();
             if (inCase.isEmpty()) {
-                restoreAll();
+                // 【CR88n · 2026-10-27】去重：本方法开头已经 restoreAll() 过一次（ORIGINAL/MADE_INVISIBLE
+                //   非空时），这里再调一次纯属重复反射（要重拿 renderers 表、重比一遍在案集合）。
+                //   保留语义：此时 ORIGINAL 与 MADE_INVISIBLE 都已为空，什么都不用做。
                 return;
             }
             Object dispatcher = mc.getEntityRenderDispatcher();
@@ -152,13 +219,20 @@ public final class InCaseRendererMute {
                 } catch (Throwable ignored) {
                 }
             }
-            if (swapped > 0 || muted <= 3 || muted % 20 == 0) {
+            // 【CR88n · 2026-10-27】日志口径改写：
+            //   旧日志把「换空渲染器」当主通道报，而它**一直是 0**（mcreator 渲染器没有 Context 字段），
+            //   读者只看到「命中 1 / 换 0 个」，无法判断防线到底有没有在干活。
+            //   现在主通道是 InCaseRenderMuteMixin（EntityRenderDispatcher.render 的 HEAD cancel），
+            //   日志改成报「本秒实际拦下多少次渲染」，并注明空渲染器只是可选兜底。
+            if (mutedThisSecond > 0 || swapped > 0 || muted <= 3 || muted % 20 == 0) {
                 GuardEvents.reportThrottled("rendermute:" + hits,
-                        "【修303 渲染器哑火】在案类型命中 " + hits + " 个（类名" + hitsByClass
-                                + "/注册名" + hitsByName + "）⇒ 已换成空渲染器 " + swapped
-                                + " 个" + (ctxMissing > 0 ? "（" + ctxMissing + " 个拿不到 Context，走隐身旁路 "
-                                + hidden + " 个）" : "")
-                                + "（累计 " + muted + " 次；模型不再绘制，出案后自动还原）");
+                        "【修303 渲染哑火】在案类型命中 " + hits + " 个（类名" + hitsByClass
+                                + "/注册名" + hitsByName + "）｜主通道(mixin)本秒拦下 " + mutedThisSecond + " 次渲染"
+                                + "｜空渲染器兜底 换 " + swapped + " 个"
+                                + (ctxMissing > 0 ? "（" + ctxMissing + " 个造不出空渲染器"
+                                + (blankFailed ? "，已停止重试" : "") + "）" : "")
+                                + "（模型不再绘制，出案后自动恢复）");
+                mutedThisSecond = 0L;
             }
             // 【车45ET · 修610】★自检（60 秒一条）★：把"为什么命中 0"摊开——
             //   表规模 / 其中 EntityType 键数 / 在案数 / 键与在案的**样例**（类名直接可比对）。
@@ -458,6 +532,14 @@ public final class InCaseRendererMute {
             if (mute != null) {
                 return mute;
             }
+            // 【CR88n · 2026-10-27】★失败也记账★
+            //   旧行为：造不出来就 return null，而 mute 仍是 null ⇒ 下一次 tick 又把整套反射重跑一遍。
+            //   实机表现就是日志每 10 秒一条「命中 N / 换 0 个」，而反射（逐父类逐字段 getDeclaredField +
+            //   setAccessible + 异常构造）在渲染主线程的 tick 里白跑。现在失败一次就永久记住，
+            //   不再重试（真要重试就把 rendererMute 关掉再打开，见 resetBlankFailure）。
+            if (blankFailed) {
+                return null;
+            }
             EntityRendererProvider.Context ctx = null;
             try {
                 Field cf = null;
@@ -482,6 +564,10 @@ public final class InCaseRendererMute {
             } catch (Throwable ignored) {
             }
             final ResourceLocation tex = new ResourceLocation("minecraft", "textures/misc/white.png");
+            if (ctx == null) {
+                blankFailed = true;   // 【CR88n】永久记住：对手渲染器不带 Context，别再重试
+                return null;
+            }
             if (ctx != null) {
                 mute = new EntityRenderer<Entity>(ctx) {
                     @Override

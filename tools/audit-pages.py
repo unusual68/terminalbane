@@ -10,14 +10,22 @@ import re, os, sys
 
 mod = '源码/mod_src/com/terminalbane'
 pages = open(os.path.join(mod, 'client/BanePages.java'), encoding='utf-8').read()
+# 【CR88n · 2026-10-27】★修复「记录说谎」★
+#   CR85h 把字段声明（BaneConfig.java）与读写实现（BaneConfigIO.java）拆成两个文件后，
+#   本脚本仍只扫 BaneConfig.java 找 getProperty("...") ⇒ 那里一处都没有（实测 0 次）
+#   ⇒ ②死选项 把**全部**配置键判成「从不被读取」（实测误报 118 个），③同样全红。
+#   smoke-mod.py 第 63 行早已按同样口径拼两个文件，本脚本没跟上 —— 两脚本互相矛盾。
+#   现在：字段仍从 BaneConfig 取（声明在那边），读取/写默认从 BaneConfig + BaneConfigIO 合并取。
 cfg = open(os.path.join(mod, 'core/BaneConfig.java'), encoding='utf-8').read()
+cfg_io = open(os.path.join(mod, 'core/BaneConfigIO.java'), encoding='utf-8').read()
+cfg_rw = cfg + cfg_io
 
 # 【CR85e】允许 public static volatile <type> name：总闸字段改成 volatile 后仍要能被这里看见
 fields = set(re.findall(r'public static (?:volatile\s+)?(?:boolean|int|long|float|double|String|[A-Z][A-Za-z0-9_]*)\s+([A-Za-z0-9_]+)\s*(?:=[^=]|;)', cfg))
-reads = set(re.findall(r'getProperty\(\s*"([A-Za-z0-9_]+)"', cfg))
-reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*[^,()]*,\s*"([A-Za-z0-9_]+)"', cfg))
-reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*"([A-Za-z0-9_]+)"', cfg))
-writes = set(re.findall(r'setProperty\(\s*"([A-Za-z0-9_]+)"', cfg))
+reads = set(re.findall(r'getProperty\(\s*"([A-Za-z0-9_]+)"', cfg_rw))
+reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*[^,()]*,\s*"([A-Za-z0-9_]+)"', cfg_rw))
+reads |= set(re.findall(r'\bread[A-Za-z]*\(\s*"([A-Za-z0-9_]+)"', cfg_rw))
+writes = set(re.findall(r'setProperty\(\s*"([A-Za-z0-9_]+)"', cfg_rw))
 
 # 切出每个 buildXxxPage 方法体
 bodies = {}

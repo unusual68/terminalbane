@@ -1,6 +1,6 @@
 # Mixin 分类清单（自动生成）
 
-> 共 **60** 个 mixin：已分类 **60**，未分类（视为 core，一律保留）**0**。生成器 `tools/gen-mixin-doc.py`。
+> 共 **61** 个 mixin：已分类 **61**，未分类（视为 core，一律保留）**0**。生成器 `tools/gen-mixin-doc.py`。
 
 ## 类别含义与开关（**重启生效**）
 
@@ -25,6 +25,7 @@
 | `EntitySectionAddGuardMixin` | attack |
 | `EntityTickGateMixin` | attack |
 | `EntityTickListAddGuardMixin` | attack |
+| `InCaseRenderMuteMixin` | attack |
 | `LevelFreezeMixin` | attack |
 | `LivingEntityHealthPinMixin` | attack |
 | `LivingEntityHealthTakeoverMixin` | attack |

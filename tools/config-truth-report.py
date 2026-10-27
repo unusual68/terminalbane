@@ -161,7 +161,7 @@ def report_side(title, cfg_path, src_path, static, floor_preview=None, inert=Non
     code_text = code_text_of(known_dir) if known_dir else ''
     unknown = sorted(k for k in live if k not in defaults and k not in code_text and not k.startswith('tb'))
     if unknown:
-        _dups = dup_keys(path)
+        _dups = dup_keys(cfg_path)   # 【CR88n】原来写成 path ⇒ NameError（本函数参数名是 cfg_path）
         if _dups:
             print('   ❌ 重复键（Java Properties 是**后写覆盖先写** ⇒ 前面那些行的值完全不生效）：')
             for _k, _lns in _dups.items():

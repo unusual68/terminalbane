@@ -4,7 +4,7 @@
 > 用途：发现"**我们的攻击和我们的护栏打在同一个原版类上**"（表格里类别混杂的目标行）。
 > 注意：护栏可能在不同类上，本表只能显示**同目标共处**，不能证明"已配对"。
 
-共 39 个目标类；其中 **6 个目标上有多类 mixin 共存**（可能自交互）。
+共 40 个目标类；其中 **6 个目标上有多类 mixin 共存**（可能自交互）。
 
 ## 多类共存的目标（重点看这些）
 
@@ -31,6 +31,7 @@
 | `DistanceManager` | defense | 1 | 1 |
 | `Entity` | attack/defense | 6 | 19 |
 | `EntityLookup` | attack | 1 | 1 |
+| `EntityRenderDispatcher` | attack | 1 | 1 |
 | `EntitySection` | attack | 1 | 1 |
 | `EntityTickList` | attack/core | 2 | 2 |
 | `EntityType` | defense | 1 | 1 |

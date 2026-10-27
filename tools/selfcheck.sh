@@ -147,6 +147,15 @@ if true; then
   java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestConfigSanitize | tail -2 || { echo "❌ 配置自救回归失败（列表值行内注释/UTF-8）"; exit 1; }
 fi
 
+echo "════ ④n2 档位块清理（治「切一次档位就往配置文件堆一套重复键」）════"
+if true; then
+  # 【CR88n · 2026-10-27】实机事故：10-26 21:19–21:20 切了 6 次档位 ⇒
+  #   terminalbane-agent.properties 里 safeMode 出现 7 次（自检 ⑰ 抓到的就是它）。
+  #   Properties 后写覆盖先写 ⇒ 前面那些块是噪声；用户手改极易改到早先那块 ⇒「改了却无效」。
+  javac --release 17 -encoding UTF-8 -cp build-mod/build/classes/java/main -d /tmp/ltest/classes tests/TestPresetBlocks.java 2>/dev/null || { echo "❌ javac 编译失败：TestPresetBlocks"; exit 1; }
+  java $TB_ISO -Dfile.encoding=UTF-8 -cp build-mod/build/classes/java/main:/tmp/ltest/classes com.terminalbane.client.TestPresetBlocks | tail -2 || { echo "❌ 档位块清理回归失败（旧块未删/手写键被误删/仍有重复键）"; exit 1; }
+fi
+
 echo "════ ④e 自动封印过提议制（治「audit-first 承诺在自动链路上不成立」）════"
 if true; then   # 【修626-CS14】同上：资产已入库，禁止静默跳过
   javac --release 17 -encoding UTF-8 -cp build/classes:/tmp/asm.jar:/tmp/ltest/classes -d /tmp/ltest/classes tests/TestReverseGate.java 2>/dev/null || { echo "❌ javac 编译失败：javac --release 17 -encoding UTF-8 -cp b…"; exit 1; }

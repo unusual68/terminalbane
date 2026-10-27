@@ -63,7 +63,16 @@ public final class EntityPurgeClient {
                 return;
             }
             if (event.getEntity() != null && ghostRenderHide(event.getEntity())) {
-                event.setCanceled(true);
+                // 【CR88n · 2026-10-27】原实现是 event.setCanceled(true) —— 但 RenderNameTagEvent
+                //   在 1.20.1 Forge 里**不是 @Cancelable**（只有 @Event.HasResult），调用会抛
+                //   UnsupportedOperationException 并被下面的 catch 吞掉 ⇒ 幽灵名牌隐藏**从未生效过**。
+                //   实机铁证（10-27 11:08:20 latest_game.log）：
+                //     [CR85e 静默定因] EntityPurge#onGhostNameTagHide 首次：UnsupportedOperationException:
+                //     Attempted to call Event#setCanceled() on a non-cancelable event @ Event.setCanceled:79
+                //   正确做法：setResult(DENY)。Forge 的 EntityRenderer 补丁里判据就是
+                //     if (getResult() != DENY && (getResult() == ALLOW || this.shouldShowName(...)))
+                //   ⇒ DENY 直接跳过名牌绘制，不需要 Component 为 null（setContent(null) 反而会 NPE）。
+                event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
             }
         } catch (Throwable ignored) {
             SilentWatch.count("EntityPurge#onGhostNameTagHide", ignored);

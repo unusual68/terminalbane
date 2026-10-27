@@ -205,6 +205,9 @@ public final class GateNames {
                 "传送闸｜关掉：第三方传送/拉扯会生效");
         put("VoidPlatformMixin#terminalbane$safeVoidPlatform",
                 "虚空平台兜底｜关掉：虚空世界不再自动补平台");
+        put("InCaseRenderMuteMixin#terminalbane$muteInCaseRender",
+                "在案类型渲染哑火｜关掉：在案（被清场/禁生成）的实体又会画出模型"
+                        + "（旧「换空渲染器」通道造不出渲染器，这条 mixin 才是主通道）");
 
     }
 

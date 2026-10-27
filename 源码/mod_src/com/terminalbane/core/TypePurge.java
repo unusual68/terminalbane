@@ -186,9 +186,18 @@ public final class TypePurge {
     /** 【修303】列出当前**在案**（未过期）的类型名快照，供客户端「在案类型渲染器哑火」用。
      *  与 {@link #typeBanned(String)} 不同：这里直接给全量集合，方便一次遍历比对。 */
     public static java.util.Set<String> inCaseTypes() {
+        // 【CR88n · 2026-10-27】★加缓存★
+        //   调用方：InCaseRendererMute.tick()（每秒 ≥1 次）、restoreAll()、以及**渲染线程每帧**
+        //   经 shouldMuteRender() → inCaseCached()。旧实现每次都新建 HashSet 并全量遍历
+        //   TYPE_SWEEP（在案类型可能几十上百条）⇒ 长局里是持续的分配与 CPU。
+        //   现在 500ms 内的重复调用直接返回同一份**不可变快照**；写路径不经过这里。
+        long now = TrustedClock.monoMillis();
+        java.util.Set<String> cached = IN_CASE_SNAPSHOT;
+        if (cached != null && now - IN_CASE_SNAPSHOT_AT < 500L) {
+            return cached;
+        }
         java.util.Set<String> out = new java.util.HashSet<String>();
         try {
-            long now = TrustedClock.monoMillis();
             for (java.util.Map.Entry<String, Long> e : TYPE_SWEEP.entrySet()) {
                 Long until = e.getValue();
                 if (until != null && until >= now && e.getKey() != null) {
@@ -197,8 +206,15 @@ public final class TypePurge {
             }
         } catch (Throwable ignored) {
         }
-        return out;
+        java.util.Set<String> snap = java.util.Collections.unmodifiableSet(out);
+        IN_CASE_SNAPSHOT = snap;
+        IN_CASE_SNAPSHOT_AT = now;
+        return snap;
     }
+
+    /** 【CR88n】inCaseTypes 的 500ms 快照（不可变，可安全跨线程读）。 */
+    private static volatile java.util.Set<String> IN_CASE_SNAPSHOT;
+    private static volatile long IN_CASE_SNAPSHOT_AT;
 
     /**
      * 【修328】清除「禁生成」名单（**全部解禁**）—— 供 K 菜单「清除禁生成」按钮。

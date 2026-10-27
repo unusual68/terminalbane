@@ -71,6 +71,7 @@
     "ParticleFreezeMixin",
     "ParticleGuardMixin",
     "PosTraceMixin",
-    "ItemInHandProbeMixin"
+    "ItemInHandProbeMixin",
+    "InCaseRenderMuteMixin"
   ]
 }

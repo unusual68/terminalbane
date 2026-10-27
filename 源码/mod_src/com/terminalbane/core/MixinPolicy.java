@@ -45,7 +45,11 @@ public final class MixinPolicy {
                 "LevelFreezeMixin", "TickFreezeMixin", "ServerLevelFreezeMixin", "SpawnFreezeMixin",
                 "ChunkLoadFreezeMixin", "TargetArmorBreakMixin",
                 // 【CR85u】钉血 mixin：在 baseTick 死亡检查前把被钉目标的血写 0（进攻/处决辅助）
-                "LivingEntityHealthPinMixin", "LivingEntityHealthTakeoverMixin"}) {
+                "LivingEntityHealthPinMixin", "LivingEntityHealthTakeoverMixin",
+                // 【CR88n · 2026-10-27】在案类型渲染哑火：让被清场/禁生成的目标**整个不画**。
+                //   归「攻」——效果是让对手的实体在我方画面里失效（与封印同向），而不是保护我方。
+                //   旧「换空渲染器」通道因拿不到 Context 一直是 0，这条 mixin 才是修303 的实际执行者。
+                "InCaseRenderMuteMixin"}) {
             CATEGORY.put(s, ATTACK);
         }
         // ── 防：保护我方玩家/实体/物品/命令/位置 ──

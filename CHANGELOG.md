@@ -1,5 +1,75 @@
 # Changelog
 
+## CR88n — 2026-10-27（渲染残留根治 / 空界面清理 / 三处「记录说谎」）
+
+> 触发：用户开了一局后报三件事 —— ① 我方击杀坚守者泰坦有渲染残留；② 有的子界面空了没有按钮；③ 检查我方模组有没有不合逻辑的地方。
+> 口径：全程未启动游戏；selfcheck 全绿；smoke 147/147；mixin 61 个 / 120 注入点失败 0。**渲染哑火的效果仍需实机验证**。
+
+### 1. 【P0】渲染残留：修303 的「换空渲染器」从上线起就没生效过
+
+- 实机铁证（10-27 11:07–11:09 `latest_game.log`，每 10 秒一条、连续十几条）：
+  `【修303 渲染器哑火】在案类型命中 1 个（类名0/注册名1）⇒ 已换成空渲染器 0 个（1 个拿不到 Context，走隐身旁路 0 个）`。
+- 根因：`EntityRenderer` 的构造器要解引用 `context.entityRenderDispatcher` 与 `context.font`
+  （`mappings.tsrg`: `<init>(EntityRendererProvider$Context)`），而 mcreator 生成的渲染器**不保存 Context 字段**
+  ⇒ 反射取不到 ⇒ `ctx == null` ⇒ 造不出空渲染器。兜底的 `setInvisible` 隐身旁路日志同样是 0。
+- 修：新增 `mixin/InCaseRenderMuteMixin` —— 在 `EntityRenderDispatcher.render`（SRG `m_114384_`）的 HEAD
+  直接 `ci.cancel()`，判据只用「实体类名 ∈ 在案类型」。不碰渲染器表、不需要 Context、不受对手换渲染器影响；
+  出案后下一秒自动恢复绘制，**无任何需要还原的残留状态**。
+- 配套：`InCaseRendererMute.shouldMuteRender()` 作为判据入口（1 秒缓存）；
+  旧通道保留为可选兜底但加了 `blankFailed` 永久标记（造不出来就停止每 tick 重跑整套反射）。
+- 日志口径改写：不再报「换 0 个」，改报「主通道(mixin)本秒拦下 N 次渲染」，让读者能判断防线是否在干活。
+
+### 2. 【P0】幽灵名牌隐藏：每帧抛异常，功能从未生效
+
+- 实机铁证（11:08:20）：`UnsupportedOperationException: Attempted to call Event#setCanceled() on a non-cancelable event`。
+- 根因：`RenderNameTagEvent` 在 1.20.1 Forge 里**不是 `@Cancelable`**（只有 `@Event.HasResult`），
+  `event.setCanceled(true)` 必抛，被 `catch (Throwable ignored)` 吞掉。
+- 修：改用 `event.setResult(Event.Result.DENY)` —— Forge 的 `EntityRenderer` 补丁判据正是
+  `if (getResult() != DENY && (getResult() == ALLOW || shouldShowName(...)))`。
+  （`setContent(null)` 是错的：下游 `drawNameTag` 会 NPE。）
+
+### 3. 【P1】档位块无限追加 ⇒ 配置文件堆满重复键
+
+- 实机铁证（自检 ⑰）：`terminalbane-agent.properties` 里 `safeMode` 出现 **7 次**
+  （第 320/325/336/349/361/374/386 行），因为 10-26 21:19–21:20 切了 6 次档位。
+- 根因：`Presets.writeAgentKeys` 只在末尾追加，旧档位块从不清理。
+- 后果（不只是文件难看）：Properties 后写覆盖先写 ⇒ 前 6 块是纯噪声；用户手改极易改到早先那块 ⇒「改了却无效」。
+- 修：新增 `Presets.stripPresetBlocks`，写前删掉**所有** `# ==== 档位 …` 块，手写键一个不动；清理幂等。
+- 回归：新增 `tests/TestPresetBlocks.java`（旧块全删 / 手写键不动 / 无重复键 / 幂等），已接进 selfcheck ④n2。
+- 设备侧已就地清理：399 行 → 322 行，`safeMode` 7 次 → 1 次；原文件备份为 `.preCR88n-20261027-101500`。
+
+### 4. 【P1】工具说谎：audit-pages.py 误报 118 个「死选项」
+
+- 根因：CR85h 把字段声明（`BaneConfig`）与读写实现（`BaneConfigIO`）拆成两个文件后，
+  本脚本仍只扫 `BaneConfig.java` 找 `getProperty("...")` —— 那里**一处都没有**（实测 0 次）。
+- 后果：②死选项 / ③未写默认 把**全部**配置键判成「从不被读取」；而 `smoke-mod.py` 早已按正确口径拼两个文件
+  ⇒ 两个脚本对同一份代码给出互相矛盾的结论。
+- 修：读取/写默认改为扫 `BaneConfig + BaneConfigIO`。修后 ①②③ 全部「无 ✓」。
+
+### 5. 【P2】其它清理
+
+- 删死代码：`AutoPages.buildAgentAllPart` / `buildModAllPart` 及 `AGENT_BOOL_PARTS` / `MOD_BOOL_PARTS`
+  （全树无引用；626-CQ 只删了它们的 `*_AllPage` 兄弟，漏了 `*_AllPart`）。AutoPages 700+ 行 → 401 行。
+- `InCaseRendererMute.restoreAll()` 去重：`tick()` 里第 2 次调用是纯重复反射（ORIGINAL 此时已空）。
+- `TypePurge.inCaseTypes()` 加 500ms 不可变快照缓存（原来每次调用新建 HashSet 全量遍历，渲染线程每帧会调）。
+- `tools/config-truth-report.py` 修 `NameError: name 'path' is not defined`（`report_side` 的参数名是 `cfg_path`）。
+- `docs/54` 的 mixin 数字加「当时」字样（该句在讲 CR85x3 时点，属历史叙述）。
+
+### 6. 验证与装机
+
+- `tools/selfcheck.sh`：全部阶段通过（① 引号/死分支/默认值/裸 catch/文档一致性 → ②③ 两侧编译 →
+  ④ 自伤回归 49/49 + 新增 ④n2 → ⑤ 冒烟 147/147 → ⑥ 61 mixin / 120 注入点失败 0 → ⑦⑧⑨⑩⑪⑫）。
+- 装机：agent `ada4dd656f612d0eb98a2adaad26b928`（794,592B）/ mod `cf1f495b76a3099dc502c273944240f2`（2,920,189B）；
+  回滚点 `preCR88n-20261027-103814`。
+- **未启动游戏**：渲染哑火是否真的让坚守者泰坦不画，必须下一局实机确认。
+
+### 7. 未做（用户报告的第 3 问还剩这些）
+
+- `InCaseRendererMute` 的旧「换空渲染器」通道未删除，只做了失败缓存（保留是因为理论上仍可能有带 Context 的渲染器）。
+- 用户报的「有的子界面空了」**未能复现**：静态分析 40 页 / 346 个选项，无 0 选项页；
+  `buildModGroup` 的 7 个语义组经模拟分组后也都有内容（最少 6 项）。
+  最可能是 agent 未加载时 `buildAgentGroup` 只剩一行「读不到 agent 类」，或旧版本遗留 —— 待实机复现时再定位。
+
 ## CR88m — 2026-10-26（性能修复 F2/F3：agent 启动 I/O + 热路径闸门/探针）
 
 > 用户选择只落地性能审计 [62-性能审计-20261026](docs/62-性能审计-20261026.md) 的第 2、3 步；第 1 步（配置冲突 A/B）与第 4 步以后未动。

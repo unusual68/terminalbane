@@ -14,7 +14,7 @@ public final class MixinIds {
     private MixinIds() {
     }
 
-    /** 全部可单项关闭的注入点 id（76 个）。 */
+    /** 全部可单项关闭的注入点 id（77 个）。 */
     public static final String[] IDS = {
             "AnimatedTextureFreezeMixin#freeze",
             "BossHealthOverlayGateMixin#terminalbane$gateUpdate",
@@ -37,6 +37,7 @@ public final class MixinIds {
             "HolderWardEntityMixin#terminalbane$wardNoLeave",
             "HolderWardEntityMixin#terminalbane$wardNoRemove",
             "HolderWardEntityMixin#terminalbane$wardRemove",
+            "InCaseRenderMuteMixin#terminalbane$muteInCaseRender",
             "InventoryDropAllGateMixin#terminalbane$dropAllGate",
             "InventoryGuardMixin#terminalbane$guardClear",
             "KickGuardMixin#terminalbane$guardKick",
