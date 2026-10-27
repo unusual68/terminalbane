@@ -1,5 +1,83 @@
 # Changelog
 
+## 修629 — 2026-10-27（修我方自身的 3 个缺陷：自我基线误判 + 判据可绕过 + 主件选错）
+
+> 起因：实机跑了一局（22:03–22:06），取证时发现**我方自己**每局都在"自伤"。
+> 口径：未启动游戏；selfcheck 全阶段通过；新增离线回归 `TestSemanticSame`；已装机（md5 双验）。
+
+### 0. 实机证据（4 局完全一致，不是偶发）
+
+```
+每局稳定 3 次「[自我基线] … 与 jar 不一致（疑被加载期改写）→ 已还原原版字节」：
+22:03:49  BusGuard$TbProbeEvent  ← 第 1 次
+22:04:39  HookBridge             ← 第 2 次
+22:05:53  ForceSpawnClient       ← 第 3 次
+selfBaselineFixes=3
+```
+
+第 3 次正好触发 `Tripwire.trip("我方类字节被反复改写")` —— 而这条熔断的**本意是抓
+"attach 二次 agent"这种真实攻击**，现在被自己的正常启动流程反复触发。
+
+### 1. 自我基线误判（`BanePipeline` + `Integrity`）
+
+**病根**：判据是「字节逐字相等」，而 ModLauncher/Mixin 在首载期会重排常量池、插调试信息
+⇒ 字节不同但**语义完全等价** ⇒ 每局误判。旧代码用「类上有没有 `@Mod.EventBusSubscriber`」
+来放行 Forge 的合法改写，但这三个类都没有该注解，于是全部落网。
+
+**刀法**：新增 `Integrity.semanticallySame()` —— 不比字节，比**类结构指纹**：
+
+- 访问标志 + 类名 + 父类 + 接口 + 字段表(`access:name:desc`) + 方法签名(`access:name:desc`)
+- **方法体（Code 属性）不参与比较** —— 那正是 Mixin 合法改写的地方
+- 真正的攻击（掉包类 / 改签名 / 换父类 / 塞字段）必然动结构
+
+### 2. 判据可被绕过（`containsAscii` 搜字符串）
+
+旧代码这样放行：
+
+```java
+!Integrity.containsAscii(base169, "EventBusSubscriber")
+```
+
+**在字节码里搜字符串**。对手只要在自己改写的字节里塞一个 `"EventBusSubscriber"` 字符串常量，
+我方就自动放行 —— 这是个**送上门的口子**。改用结构比对后彻底不需要它。
+
+### 3. 主件选错（`Integrity` 的 `MOD_JAR_PATH`）
+
+旧逻辑按 `startsWith(terminalbane) && endsWith(.jar)` + **取 mtime 最大**。
+实机目录里 `terminalbane-1.0.0.jar` 与 `terminalbane-1.0.0.jar.pre修628b-…` 的 **mtime 同秒**，
+`listFiles()` 顺序不确定 ⇒ 可能选中备份。新增 `isPrimaryModJar()`：显式排除
+`.pre/.bak/.orig/.old/.disabled/.backup/.tmp/.save` 后缀，只认主件。
+
+### 4. 过程中测试抓到的真 bug（值得记）
+
+`TestSemanticSame` 第一次跑就报「仅方法体不同被判不等价」，打印指纹看到：
+
+```
+M=29:null:null        ← 方法名解析成 null
+```
+
+根因：**class 文件里属性长度是 `u4`（4 字节），我写成了 `u2`**。
+`Code` 的 29 字节被读成 0 ⇒ 指针不前进 ⇒ 后续方法名全部错位。
+
+> 这个 bug 只看代码是发现不了的（`u2` 调用看起来完全正常），是**断言指纹里不能出现 null**
+> 这一条把它逼出来的。教训：字节解析类代码必须有"结构自检"断言，否则错位是静默的。
+
+### 5. 工程面
+
+- 新增 `tests/TestSemanticSame.java`（进 `selfcheck ④p3`）：验指纹解析、等价/差异判定、不误杀。
+- 重新生成 `docs/40-代码地图`、`docs/20-危险开关清单`、`docs/30-配置键总表`。
+
+### 6. 验收
+
+| 项 | 结果 |
+|---|---|
+| selfcheck 全阶段 | ✅ 通过（含新增 ④p3） |
+| `TestSemanticSame` | ✅ PASS |
+| 装机 md5 | ✅ `d322e994…`(agent) 本地/设备双验一致 |
+| 回滚点 | `*.pre修629-20261027-144119` |
+
+**未验证**：下一局是否真的不再出现「自我基线」误判 —— 需要再跑一局看 `selfBaselineFixes` 是否为 0。
+
 ## 修628 — 2026-10-27（抄永爱两处真缺口：实体存储写拦截 + Unsafe 枚举封锁）
 
 > 起因：逆向 `永爱2.6.zip`（ForeverLoveSword 2.6）后，逐条比对「它能做而我们没有」的手段。

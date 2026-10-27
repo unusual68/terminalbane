@@ -566,9 +566,12 @@ final class BanePipeline {
             if (owner.cfg.selfBaseline && classBeingRedefined == null && className.startsWith("com/terminalbane/")) {
                 try {
                     byte[] base169 = Integrity.modBaseline(dot);
-                    if (base169 != null
-                            && !Integrity.containsAscii(base169, AgentStrings.join("EventBus", "Subscriber"))
-                            && !java.util.Arrays.equals(base169, classfileBuffer)) {
+                    // 【修629】判据从「字节逐字相等 + 搜 EventBusSubscriber 字符串」改成「语义等价」：
+                    //   ① 旧判据把 ModLauncher/Mixin 首载期的合法改写（常量池重排/调试信息）当成攻击
+                    //      ⇒ 每局误判 3 次 + 第 3 次触发 Tripwire（本意是抓 attach 二次 agent）；
+                    //   ② 旧判据靠搜字符串放行 ⇒ 对手只要在自己改写的字节里塞一个 EventBusSubscriber
+                    //      字符串常量就被自动放行。现在比类结构（签名/父类/字段表），不搜字符串。
+                    if (base169 != null && !Integrity.semanticallySame(base169, classfileBuffer)) {
                         BaneTransformer.selfBaselineFixes++;
                         AgentLog.throttled("selfBase169:" + className,
                                 "[自我基线] " + dot + " 与 jar 不一致（疑被加载期改写）→ 已还原原版字节（第 "
