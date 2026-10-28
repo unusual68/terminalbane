@@ -42,16 +42,11 @@ public final class BaneCosmicSetup {
     private BaneCosmicSetup() {
     }
 
-    @SubscribeEvent
-    public static void onRegisterGeometryLoaders(ModelEvent.RegisterGeometryLoaders event) {
-        // 【接手轮 · 2026-10-15】无 clientHooks 早退：模型 loader 属于**内容注册** —— 关了它，
-        //   物品 json 里的 "loader": "terminalbane:bane_cosmic" 没人认领 ⇒ 剑直接没有模型。
-        try {
-            event.register("bane_cosmic", BaneCosmicLoader.INSTANCE);
-        } catch (Throwable t) {
-            TerminalBaneMod.LOGGER.warn("[TerminalBane] 剑模型 loader 注册失败：{}", t.toString());
-        }
-    }
+    // 【修640 · 2026-10-28】★自定义模型 loader 已删除★
+    //   星空改走参照物的机制：**替换原版 shader**（assets/minecraft/shaders/core/rendertype_*），
+    //   剑模型退回普通 "minecraft:item/handheld" + 三个 texture 槽（layer0/1/2），
+    //   由 mask 图的**品红标记像素**驱动（见 cosmic.glsl 的 cosmicMarkerType）。
+    //   原来的 terminalbane:bane_cosmic loader + 三层自定义 pass（space/glow/cosmic）全部移除。
 
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {

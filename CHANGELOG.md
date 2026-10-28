@@ -1,88 +1,58 @@
 # Changelog
 
-## 修639 — 2026-10-28（用户实测两问题：生物隐形已修 / 星空渲染是配置）
+## 修640 — 2026-10-28（星空渲染改走参照物的替换式机制：删三层自定义 shader，mask 全铺品红）
 
-> 用户开了一局，报两件事：①剑的星空渲染不显示 ②模组生物放出来看不见、`/say @e` 搜不到、
-> `/forge entity list` 能搜到。
-> 两个问题根因完全不同：**一个是我们的 bug，一个是配置**。
-> 口径：selfcheck 全阶段通过（新增 ④q6 + 变异测试）；已装机。
+> 用户选方案 A：「三层自定义删掉，剑身全铺」。
+> 起因是上一轮解码发现：我们抄了贴图/帧序列/cosmic.glsl，但没抄**品红标记协议**和**替换式生效路径**。
+> 口径：selfcheck 全阶段通过；已装机。**需要重启游戏生效。**
 
-### 0. 先确认版本（L-05）
+### 1. 做了什么
 
-本局 agent `b088467836ddd7952c3658847555ed62`（15:08–15:13 局）。
-**顺带验收了修638**：本局 `Could not find parent` = **0 条**（修前崩溃局 29 条）。
+| 项 | 改动 |
+|---|---|
+| 替换原版 shader | 搬入 `assets/minecraft/shaders/core/{rendertype_item_entity_translucent_cull, rendertype_entity_translucent_cull, rendertype_armor_cutout_no_cull}.{vsh,fsh,json}`（9 个文件） |
+| mask 改协议 | `bane_sword_2d_mask.png` 从「灰度遮罩 + 不透明底」改成品红标记 `(255,0,255,255)` + 透明底，**按剑身轮廓全铺**（270 个标记像素） |
+| 模型简化 | `bane_sword.json` 从自定义 loader 退回普通 `minecraft:item/handheld` + 三槽 `layer0/1/2` |
+| 删三层 shader | `bane_cosmic.*` / `bane_glow.*` / `bane_space.*`（9 个资源文件） |
+| 删死代码 | `BaneCosmicLoader.java`（284 行）/ `BaneCosmicModel.java`（248 行）；`BaneCosmicSetup` 去掉 loader 注册；`HandRenderProbe` 去掉星空层计数 |
+| 保留 | `bane_lightning` / `bane_bolt_gold` / `bane_bolt_rainbow` —— 那是**攻击特效**，与剑身星空无关 |
 
-### 1. 问题②「生物看不见」—— 修330 误封了实体类本身
+### 2. 关键：品红标记协议
 
-**症状链**（三个症状能串成一条才叫定因）：
-- 看不见 ⇒ 实体的 tick / 渲染 / 同步全成了 no-op；
-- `/say @e` 搜不到 ⇒ 存活/移除判定恒为默认值；
-- `/forge entity list` 还能搜到 ⇒ 它走的是另一张表，不经过被封印的那些方法。
+参照物的 `cosmicMarkerType()` 判据：r>0.94 且 b>0.94 且 g<0.60 ⇒ 该像素画星空。
+实测对比（同为 16×144）：
 
-**证据**：`terminalbane-agent.log` 15:09 连续 15 条
-`[修330 攻击/清实体链即时封印]`，其中 **11 个是 `net.mcreator.ultimateskeletons` 的实体**
-（Titangodentity / StarlightDeathEntity / GiantskeletonEntity / StarshockEntity …）。
+| 图 | 品红标记像素 |
+|---|---:|
+| 参照物 `infinity_sword_mask.png` | 388 |
+| 我们改前 `bane_sword_2d_mask.png` | **0** |
+| 我们改后 | **270**（剑形细一些，比例一致） |
 
-**根因**：`PurgeSilence.instantReason` 在**整类字节**上做 `contains`，
-判据是「同时出现移除面（`setRemoved`/`discard`）+ 击杀面（`setHealth`/`hurt`）」。
-但**任何 `LivingEntity` 子类都必然覆写/调用这些方法**（构造器里就调 `setHealth`，
-见 `crash-2026-10-28_10.50.01-server.txt` 的 `LivingEntity.<init> → m_21153_` 栈）
-⇒ 判据实际等于「**所有第三方生物类**」。
+### 3. 一个必须实机确认的风险（已写进账本 L-15）
 
-**为什么闸门没拦住**：`SealGate.criticalForDefense` 的名单里有 `"net/mcreator"`，
-而 `noRetreatCritical=true` ⇒ 这些类被判成「防线要害」⇒ **自动豁免不生效，照封**。
+替换式 shader 是**全局**的 —— 一覆盖，`item_entity_translucent_cull` 路径上**所有物品**都走我们的代码。
+参照物的**非标记分支**是按它作者那版原版写的，与 1.20.1 原版不一定逐字等价
+（例如 `if (color.a < (ctype >= 0 ? CM_MASK_CUTOUT : 0.1)) discard;` 里的 `0.1`）。
 
-**修法**：判据前先判「**这个类本身是不是实体**」——看**父类**（结构性，不看类名）：
-父类落在 `net/minecraft/world/entity/` 或含 `LivingEntity/Monster/PathfinderMob`
-⇒ 它是生物本身，不是对手的清场逻辑 ⇒ 跳过。解析失败时**偏向不封**。
-
-### 2. 问题①「星空不显示」—— 是配置，不是代码
-
-设备配置：
-
-| 键 | 值 | 含义 |
-|---|---|---|
-| `fancySword` | **false** | 华丽剑渲染总闸（管贴图+辉光+星空三层） |
-| `starSwordSkin` | **false** | 星空剑皮肤（绿黑星尘 3D 贴图） |
-| `swordSpace` | true | 剑身深空底 |
-
-代码逻辑本身是对的（`BaneCosmicModel.getRenderPasses`：`fancySword=false` 时**保留 space 层**），
-但 `starSwordSkin=false` 让星尘底图也没了 ⇒ 两者叠加 = 星空不显示。
-
-**没有改设备配置** —— 这是用户的观感选择，等确认。
-
-### 3. 回归测试（按 L-13 的要求：替身必须能复现事故）
-
-`tests/TestPurgeSilenceEntity.java`（selfcheck `④q6`）：
-
-- ★端到端：用 ASM 按**事故形态**造实体类（父类 `LivingEntity` + 覆写 `m_142467_`/`m_6469_`）
-  ⇒ `instantReason` 必须返回 null；
-- ★反面对照：同形状但**父类是 Object** 的清场 helper ⇒ 必须仍被判为命中；
-- 前置条件断言（替身确实含两面 token）—— 前置不成立立刻判红。
-
-**第一版测试是假绿**：拿 `fsb.jar` 的 `Yukari.class` 当"真实实体"，
-但它字节里没有移除面 token ⇒ 旧判据本来就不封它 ⇒ 变异测试（去掉修复）**仍然全绿**。
-换成按事故形态现造之后，变异立刻判红，且报错文本就是事故原话：
-`reason=攻击/清实体面（移除=m_142467_ × 击杀=m_6469_）`。
+**所以验收必须包含「别家物品看起来没变」**，不能只看自己的剑对不对。
 
 ### 4. 落地状态
 
 | 项 | 结果 |
 |---|---|
-| selfcheck | ✅ 全阶段通过（0 失败），含新增 `④q6` |
-| 变异测试 | ✅ 去掉修复即判红 |
-| 装机 | ✅ agent `cc3e4692fed1712e7c42f19318d8affc` / mod `8617cb9cb66a231a0bc9586024fb1e16` |
-| 回滚点 | `preCR639-20261028-073xxx` |
-| 经验账本 | ✅ 新增 L-12 / L-13 |
-| 运行期验收 | ⏳ **需要重启游戏**（agent 是启动期加载的） |
+| selfcheck | ✅ 全阶段通过（0 失败） |
+| 构建 | ✅ mod `f055a81d6c1888c2722ec385e3aec90f`（2,912,783 B，比改前小 12KB） |
+| 装机 | ✅ agent `cc3e4692fed1712e7c42f19318d8affc` / mod `f055a81d…` |
+| 回滚点 | `preCR640-*` |
+| 经验账本 | ✅ 新增 L-15（覆盖式改动要让非目标分支与原版等价） |
+| 运行期验收 | ⏳ **必须重启游戏**（shader 是启动期注册的） |
 
-### 5. 下一局验收口径
+### 5. 下一局验收清单
 
-1. `terminalbane-agent.log` 里 `[修330 攻击/清实体链即时封印]` **不应再出现实体类**
-   （出现在 helper/manager 上是对的）；
-2. 放生物出来**看得见**，`/say @e` 能搜到；
-3. 星空渲染按配置选择（见回答里的提问）。
-
+1. 剑身**有程序化星空**（星点/星云会随视角或时间流动，不是静态贴图）；
+2. **别家物品看起来没变**（半透明物品、发光物品、盔甲各看一眼）—— 这是替换式最大的风险；
+3. 雷击特效仍正常（`bane_bolt_*` 没动过，但同一次构建，顺手确认）；
+4. 日志里不应再有 `Model loader 'terminalbane:bane_cosmic' not found`（loader 已删，模型也不再引用它）。
 ��越糟。**
 
 现在量的是三件事（`tools/complexity-report.py`）：

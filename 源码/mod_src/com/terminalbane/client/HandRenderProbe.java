@@ -55,9 +55,9 @@ public final class HandRenderProbe {
 
     /** 一行摘要（自检/诊断用）。 */
     public static String line() {
+        // 【修640】星空层已改为「替换原版 shader」（参照物机制），不再有自定义 pass ⇒ 去掉该计数。
         return "手持探针：进" + ENTERED.get() + "/完" + COMPLETED.get()
-                + "（剑" + SWORD_ENTERED.get() + "/其它" + OTHER_ENTERED.get() + "）"
-                + "｜星空层提交=" + com.terminalbane.client.cosmic.BaneCosmicModel.submitted();
+                + "（剑" + SWORD_ENTERED.get() + "/其它" + OTHER_ENTERED.get() + "）";
     }
 
     /** 每 10 秒最多一条（由手持探针事件里调用）。 */

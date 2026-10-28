@@ -2,23 +2,7 @@
   "parent": "minecraft:item/handheld",
   "textures": {
     "layer0": "terminalbane:item/bane_sword_2d",
-    "stars": "terminalbane:item/bane_sword_2d_mask",
-    "cosmic0": "terminalbane:item/misc/cosmic_0",
-    "cosmic1": "terminalbane:item/misc/cosmic_1",
-    "cosmic2": "terminalbane:item/misc/cosmic_2",
-    "cosmic3": "terminalbane:item/misc/cosmic_3",
-    "cosmic4": "terminalbane:item/misc/cosmic_4",
-    "cosmic5": "terminalbane:item/misc/cosmic_5",
-    "cosmic6": "terminalbane:item/misc/cosmic_6",
-    "cosmic7": "terminalbane:item/misc/cosmic_7",
-    "cosmic8": "terminalbane:item/misc/cosmic_8",
-    "cosmic9": "terminalbane:item/misc/cosmic_9"
-  },
-  "loader": "terminalbane:bane_cosmic",
-  "cosmic": {
-    "glow": "terminalbane:item/bane_sword_glow",
-    "stars": "terminalbane:item/bane_sword_2d_mask",
-    "minimal": false,
-    "lightning": false
+    "layer1": "terminalbane:item/bane_sword_2d_layer",
+    "layer2": "terminalbane:item/bane_sword_2d_mask"
   }
 }

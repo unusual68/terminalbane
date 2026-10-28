@@ -1,5 +1,6 @@
 #version 150
 
+#moj_import <light.glsl>
 #moj_import <fog.glsl>
 
 in vec3 Position;
@@ -9,17 +10,32 @@ in ivec2 UV1;
 in ivec2 UV2;
 in vec3 Normal;
 
+uniform sampler2D Sampler1;
+uniform sampler2D Sampler2;
+
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 uniform int FogShape;
 
 out float vertexDistance;
 out vec4 vertexColor;
+out vec4 overlayColor;
 out vec2 texCoord0;
 
-void main() {
+out vec3 fPos;
+out vec3 modelPos;
+out float orthoFlag;
+
+void main()
+{
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+
     vertexDistance = fog_distance(ModelViewMat, Position, FogShape);
-    vertexColor = Color;
+    vertexColor = Color * texelFetch(Sampler2, UV2 / 16, 0);
+    overlayColor = texelFetch(Sampler1, UV1, 0);
     texCoord0 = UV0;
+
+    fPos = (ModelViewMat * vec4(Position, 1.0)).xyz;
+    modelPos = Position;
+    orthoFlag = (ProjMat[3][3] == 1.0) ? 1.0 : 0.0;
 }
