@@ -22,6 +22,10 @@ import java.util.Map;
  */
 public final class BytecodeEditor {
 
+    /** 【修645】诊断用：已经打过调用栈的类（每个类只打一次，防刷屏）。 */
+    private static final java.util.Set<String> STACK_DUMPED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     /** 【修626-P】本轮（本线程）被"前缀规则"封印的方法名（供上层留痕）。 */
     private static final ThreadLocal<java.util.List<String>> SEALED626 =
             new ThreadLocal<java.util.List<String>>() {
@@ -750,8 +754,19 @@ public final class BytecodeEditor {
                 //    必须知道命中的是哪一条，否则永远只能猜）
                 try {
                     String hitEntry = NameMatch.firstNamedEntry(cfg, classSlash);
+                    // 【修645】**第一次**命中时把调用栈打出来 —— 这是定位"谁把 193 条塞进 sealClasses"的唯一可靠办法。
+                    //   修644 只打了"命中哪一条"，但实机那 193 条是**运行时累积**的（本机加载配置只有 7 条），
+                    //   光知道条目名还是不知道是谁加的。每个类只打一次，量很小。
                     AgentLog.warn("[修644 整类封印来源] " + classSlash.replace('/', '.')
                             + " ← sealClasses 条目 [" + hitEntry + "]（共 " + cfg.sealClasses.size() + " 条）");
+                    if (STACK_DUMPED.add(classSlash) && STACK_DUMPED.size() <= 40) {
+                        StringBuilder sb645 = new StringBuilder();
+                        StackTraceElement[] st645 = new Throwable().getStackTrace();
+                        for (int i645 = 0; i645 < st645.length && i645 < 14; i645++) {
+                            sb645.append(" ← ").append(st645[i645].getClassName()).append('.').append(st645[i645].getMethodName());
+                        }
+                        AgentLog.warn("[修645 谁加的] " + classSlash.replace('/', '.') + sb645);
+                    }
                 } catch (Throwable ignored) {
                     /* 允许：诊断失败不影响封印本身 */
                 }

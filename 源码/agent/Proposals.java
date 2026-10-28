@@ -132,6 +132,12 @@ final class Proposals {
             if (!ap.isFile()) {
                 return;
             }
+            // 【修645】★批准名单必须可**撤销**★
+            //   事故（10-28 22:57 局）：sealClasses 里积了 193 条（配置只写 1 条），
+            //   其中 96 个是实体类 ⇒ 护栏看到 namedByUser=true 就放行 ⇒ 生物整类被封 ⇒ 看不见。
+            //   旧代码：now2 收集了"当前批准列表"却**从头到尾没用过** ⇒ 从文件里删掉条目**不会撤销封印**，
+            //   一旦批准过就永久留在 sealClasses 里（只能靠重启进程清掉）。
+            //   现在：读到的条目才算批准；本次没读到的、且是我们自动加进去的 ⇒ 撤掉。
             LinkedHashSet<String> now2 = new LinkedHashSet<String>();
             for (String ln : Files.readAllLines(ap.toPath(), StandardCharsets.UTF_8)) {
                 String s = ln == null ? "" : ln.trim();
@@ -165,6 +171,26 @@ final class Proposals {
                     AgentLog.warn("[修626-BJ 提议] 已按你的批准纳入封印：" + dot);
                     ActionLedger.record("proposalApproved", dot);
                 }
+            }
+            // 【修645】撤销：本次没在批准文件里的条目 ⇒ 从 sealClasses 撤掉（只撤我们自动加进去的）
+            try {
+                java.util.Iterator<String> it645 = APPROVED_LAST.iterator();
+                while (it645.hasNext()) {
+                    String gone = it645.next();
+                    if (now2.contains(gone)) {
+                        continue;
+                    }
+                    it645.remove();
+                    if (cfg != null) {
+                        cfg.sealClasses.remove(gone);
+                        cfg.sealClasses.remove(gone.replace('.', '/'));
+                    }
+                    AgentLog.warn("[修645 撤销批准] " + gone
+                            + " 已不在 terminalbane-approved.txt ⇒ 从封印名单撤掉（恢复自动判据）");
+                    ActionLedger.record("proposalRevoked", gone);
+                }
+            } catch (Throwable ignored) {
+                /* 允许：撤销失败不影响已有封印，下一轮再试 */
             }
         } catch (Throwable ignored) {
         }

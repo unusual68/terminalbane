@@ -140,6 +140,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.T
 echo "════ ④p2 A1 补口 实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityStoreGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityStoreGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestEntityStoreGuard | tail -1 || { echo "❌ A1 实体存储写拦截回归失败（清单/框架豁免/owner双判 有问题）"; exit 1; }
+echo "════ ④q8 批准名单可撤销（治「批准只增不减 ⇒ 实体永久被封」：修645）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestApprovalRevoke.java 2>/dev/null || { echo "❌ javac 编译失败：TestApprovalRevoke"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestApprovalRevoke | tail -1 || { echo "❌ 批准撤销回归失败（从批准文件删掉的类仍会被封 ⇒ 生物继续隐形）"; exit 1; }
 echo "════ ④q7 实体类护栏·全路径（治「修639 只补了一条路 ⇒ 复发」：修642）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestEntityGuard | tail -1 || { echo "❌ 实体类护栏回归失败（实体类又被整类封印 ⇒ 生物隐形 + /say @e 搜不到 + 剑打不死）"; exit 1; }
