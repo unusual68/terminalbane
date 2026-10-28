@@ -151,6 +151,44 @@ def main():
             print("        ⇒ 不是品红标记协议 ⇒ cosmicMarkerType() 恒返回 -1 ⇒ 星空永远不显示。")
             print("          旧图（灰度遮罩+不透明底）就是这个形状；改图时别把底留成不透明。")
 
+        # ---- T1b：mask 必须"边缘留白 + alpha 渐变"，否则剑身会出现硬边框 ----
+        #   实测（10-28 18:27 局，用户报"剑的边框有问题"）：
+        #     · 参照物 mask 388 个品红像素 / 剑身 756 ⇒ 覆盖率 51%，**边缘 1px 留原贴图**
+        #     · alpha 有 124 种取值（2..182，**没有一个是 255**）⇒ 中心浓、边缘渐隐
+        #     · 我们第一版：756 个全铺（100%）、alpha 全是 255 ⇒ 整把剑糊成一片、
+        #       连剑柄/护手/quad 边界都被画出来 ⇒ 看起来就是"有边框"
+        #   判据（三条都要满足）：
+        #     ① 覆盖率 35%~70%（铺满 = 硬边；太少 = 星空看不见）
+        #     ② alpha 不许全是 255（必须至少有 2 种取值）
+        #     ③ 必须存在"剑身不透明但 mask 透明"的像素（= 边缘留白）
+        blade = set()
+        mask_on = set()
+        # 剑身贴图（layer0）用来算覆盖率与边缘留白
+        blade_path = "assets/terminalbane/textures/item/bane_sword_2d.png"
+        if blade_path in names:
+            bw, bh, bbpp, brows = decode_png_rgba(z.read(blade_path))
+            for yy in range(bh):
+                for xx in range(bw):
+                    if brows[yy][xx * bbpp + 3] > 0:
+                        blade.add((xx, yy))
+            for yy in range(h):
+                for xx in range(w):
+                    if rows[yy][xx * bpp + 3] > 0:
+                        mask_on.add((xx, yy))
+            cover = (len(mask_on) / len(blade) * 100.0) if blade else 0.0
+            alphas = {rows[yy][xx * bpp + 3] for (xx, yy) in mask_on}
+            no_255 = not (len(alphas) == 1 and 255 in alphas)
+            edge_kept = len(blade - mask_on) > 0
+            ok1b = (35.0 <= cover <= 70.0) and no_255 and edge_kept
+            print(f"   {'✓' if ok1b else '✗'} T1b mask 覆盖与渐变：覆盖率 {cover:.0f}%（参照物 51%）"
+                  f"｜alpha 种类 {len(alphas)}（不许全是255）｜边缘留白 {len(blade - mask_on)} px")
+            if not ok1b:
+                bad += 1
+                print("        ⇒ 铺满/纯255/不留边缘 = 剑身糊成一片 + 硬边框（用户实测报过「剑的边框有问题」）。")
+                print("          正确做法：每行只铺剑身**中间**那段（两侧各留 1px 给原贴图），alpha 按离中心距离分档。")
+        else:
+            print(f"   · T1b 跳过：jar 里没有 {blade_path}（无法算覆盖率）")
+
     # ---- T2/T3/T4 shader ----
     for n in SHADERS:
         fsh_p = f"assets/minecraft/shaders/core/{n}.fsh"

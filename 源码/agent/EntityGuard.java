@@ -1,0 +1,279 @@
+package com.terminalbane.agent;
+
+import java.util.Locale;
+
+/**
+ * 【修642 · 2026-10-28】**实体类不许"整类封印"** —— 唯一的类级护栏。
+ *
+ * <h2>为什么要有这个类（修639 的复发）</h2>
+ * 修639 已经定过一次因：{@link PurgeSilence}（修330）在**整类字节**上做 contains，
+ * 而任何 {@code LivingEntity} 子类都必然覆写 {@code setRemoved} / {@code setHealth}
+ * ⇒ 判据实际等于「所有第三方生物类」⇒ 整类封印后 tick/渲染/同步全 no-op：
+ * <ul>
+ *   <li>生物放出来**看不见**；</li>
+ *   <li>{@code /say @e} 搜不到（存活/移除判定恒为默认值），但 {@code /forge entity list} 走另一张表 ⇒ 还能搜到；</li>
+ *   <li>剑的左/右键**打不死**（封印把 {@code hurt} / {@code die} 也变成 no-op，容器摘除也摘不掉）。</li>
+ * </ul>
+ *
+ * <p>修639 的修法是**给修330 这一条路加一个判据**。本轮（修642）实测：**它复发得一模一样**，
+ * 因为把类送进封印的入口有 **9 处**（修626-AM 指纹追封 / 修326 渲染类 / 修328 重建链 /
+ * 修329 表哑火 / 修330 清实体 / 修349 动态调用点 / 修311 补丁器 / 冒名者 / 行为追封），
+ * 修639 只补了其中 1 处。本局统计：
+ * <pre>
+ *   修626-AM 指纹追封   114 条 / 52 个实体类   ← 主凶，修639 完全没覆盖
+ *   修626-P 前缀封印     36 条 / 13 个实体类
+ *   修330  清实体链      21 条 / 10 个实体类
+ * </pre>
+ *
+ * <p>这就是账本 L-11 的第二次复发：**同一道防护只写在一条路上 = 其余路径裸奔**。
+ * 所以这次不再补路，而是把判据放到**所有路径的唯一汇合点**：
+ * {@link AutoSeal#add}（自动判据的唯一出口）与 {@code BaneTransformer#matchesSealConfig}（封印总闸）。
+ *
+ * <h2>判据（结构性，不点名任何 mod）</h2>
+ * 看类的**父类链**（常量池事实），不看类名、不看包名：
+ * 父类落在 {@code net/minecraft/world/entity/} 下，或父类名含 {@code LivingEntity} /
+ * {@code Monster} / {@code PathfinderMob} / {@code Entity} ⇒ 这是实体类本身 ⇒ **不许整类封印**。
+ *
+ * <h2>诚实边界</h2>
+ * 这只挡"整类封印"。方法级封印（{@code decideMethod}）另有禁封名单，仍然生效；
+ * 对手把清场逻辑写进实体类**内部**时，我们靠容器摘除 / 语义击杀处理，不靠封这个实体类本身。
+ */
+public final class EntityGuard {
+
+    /** 已警告过的类（每个类只刷一条，防日志刷屏）。 */
+    private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private EntityGuard() {
+    }
+
+    /**
+     * 这个类本身是不是实体/生物（看**父类链**，不只看直接父类）。
+     *
+     * <p>★为什么必须沿链走（本轮测试替身抓出来的真缺口）★：
+     * 本局真正被封的实体，父类链是这样的 ——
+     * <pre>
+     *   BallEntity → Titangodentity → AnimatedEntity → net.minecraft.world.entity.PathfinderMob
+     * </pre>
+     * 直接父类 {@code net/mcreator/ultimateskeletons/Titangodentity} 里**一个 entity 形状词都没有**。
+     * 只判直接父类的第一版判据，对本局这 141 个实体**一个都拦不住** ——
+     * 而当时的"通过"只是因为我用 ASM 造的替身直接继承了 {@code LivingEntity}。
+     * 这正是账本 L-13（替身必须复现事故）要防的事，这次是测试替身自己先暴露了判据的缺口。
+     *
+     * @param bytes 类字节；{@code null} 或解析失败 ⇒ **返回 false（不拦）**，不装懂。
+     */
+    static boolean isEntityBytes(byte[] bytes) {
+        return isEntityBytes(bytes, null);
+    }
+
+    /**
+     * @param loader 用于向上取父类字节；{@code null} 时只看直接父类的名字形状
+     *               （够用：mcreator/geckolib 的中间基类名字里通常带 Entity/Animated/Mob，
+     *                但**不能保证**，所以正式路径一定传 loader）。
+     */
+    static boolean isEntityBytes(byte[] bytes, ClassLoader loader) {
+        try {
+            if (bytes == null || bytes.length < 16) {
+                return false;
+            }
+            String sup = superNameOf(bytes);
+            // 逐层向上走（最多 16 层，防环形/病态继承）
+            for (int depth = 0; depth < 16; depth++) {
+                if (sup == null || sup.length() == 0) {
+                    return false;
+                }
+                if (isEntitySuper(sup)) {
+                    return true;
+                }
+                // 名字不像实体 ⇒ 再往上取一层（能取到就继续，取不到就停）
+                String next = loader == null ? null : superNameOfLoad(loader, sup);
+                if (next == null) {
+                    // 取不到上层：用**名字形状**做最后判断（中间基类常叫 *Entity / *Animated* / *Mob）
+                    return looksLikeEntityName(sup);
+                }
+                sup = next;
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 这个方法名看起来是不是「对手注入进来的代码」。
+     *
+     * <p>判据：{@code handler$<hash>$…}（Mixin 生成），或含 {@code $} 的前缀点名形状
+     * （{@code yukari$void} 这类反向点名学到的方法）。这些**不是实体自己的方法**，
+     * 封它们不会让实体消失，反而是我们最主要的防线之一。
+     */
+    static boolean isInjectedMethodName(String method) {
+        try {
+            if (method == null) {
+                return false;
+            }
+            if (method.startsWith("handler$")) {
+                return true;      // Mixin 生成的回调
+            }
+            int dollar = method.indexOf('$');
+            if (dollar > 0 && dollar < method.length() - 1) {
+                String prefix = method.substring(0, dollar).toLowerCase(Locale.ROOT);
+                return !prefix.equals("lambda") && !prefix.equals("accessor")
+                        && !prefix.equals("invoker") && !prefix.startsWith("val$");
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 中间基类的名字形状（取不到上层字节时的兜底判据）。 */
+    static boolean looksLikeEntityName(String s) {
+        if (s == null) {
+            return false;
+        }
+        String simple = s.substring(s.lastIndexOf('/') + 1);
+        return simple.endsWith("Entity") || simple.endsWith("EntityBase")
+                || simple.startsWith("Entity") || simple.contains("AnimatedEntity")
+                || simple.contains("MobEntity") || simple.contains("CreatureEntity")
+                || simple.contains("BossEntity");
+    }
+
+    /** 读一个类字节的直接父类名。 */
+    private static String superNameOf(byte[] bytes) {
+        try {
+            final String[] sup = new String[1];
+            new org.objectweb.asm.ClassReader(bytes).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public void visit(int version, int access, String name, String sig,
+                                          String superName, String[] interfaces) {
+                            sup[0] = superName;
+                        }
+                    }, org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG
+                            | org.objectweb.asm.ClassReader.SKIP_FRAMES);
+            return sup[0];
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 从加载器取某个类的字节，再读它的父类名（取不到 ⇒ null）。 */
+    private static String superNameOfLoad(ClassLoader loader, String slash) {
+        try {
+            java.io.InputStream in = loader.getResourceAsStream(slash + ".class");
+            if (in == null) {
+                return null;
+            }
+            try {
+                byte[] b = readAll(in);
+                return superNameOf(b);
+            } finally {
+                in.close();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(4096);
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    /** 父类名是否是"实体基类"形状。 */
+    static boolean isEntitySuper(String superName) {
+        try {
+            if (superName == null || superName.length() == 0) {
+                return false;
+            }
+            return superName.startsWith("net/minecraft/world/entity/")
+                    || superName.startsWith("net/minecraft/entity/")
+                    || superName.contains("LivingEntity")
+                    || superName.contains("PathfinderMob")
+                    || superName.contains("Monster")
+                    // 直接继承 Entity 的（投射物/坐骑/自定义实体）：父类名以 Entity 结尾
+                    || superName.endsWith("/Entity")
+                    || superName.endsWith("EntityBase")
+                    || superName.contains("MobEntity")
+                    || superName.contains("CreatureEntity");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * **类级护栏**：这个类能不能被"整类封印"。
+     *
+     * @return true = 可以封印；false = 它是实体类本身 ⇒ 拒绝整类封印
+     */
+    static boolean allowClassSeal(String classSlash, byte[] bytes) {
+        return allowClassSeal(classSlash, bytes, null, false);
+    }
+
+    /** 带加载器、非显式点名。 */
+    static boolean allowClassSeal(String classSlash, byte[] bytes, ClassLoader loader) {
+        return allowClassSeal(classSlash, bytes, loader, false);
+    }
+
+    /**
+     * 带加载器的版本：能沿父类链向上取字节（正式路径用这个）。
+     *
+     * @param explicitlyNamed 这个类是否是**用户/配置显式点名**要封印的（sealClasses 命中）。
+     *        ★显式点名必须放行★ —— 这条护栏治的是"自动判据把实体类误判成对手"，
+     *        不是"不许你手动封一个实体类"。判据过宽会把用户的明确意图也挡掉，
+     *        实测（本轮）就是它让 {@code TestSelfHarm} 的「显式点名后仍会被封」判红。
+     */
+    static boolean allowClassSeal(String classSlash, byte[] bytes, ClassLoader loader, boolean explicitlyNamed) {
+        return allowClassSeal(classSlash, bytes, loader, explicitlyNamed, null);
+    }
+
+    /**
+     * @param method 正在处理的方法名（{@code null} = 类级询问）。
+     *        ★必须传★：对手注入进实体类的方法（{@code handler$xxx$…} / 前缀点名如 {@code yukari$…}）
+     *        要**照封** —— 实体护栏拦的是「整类封掉实体」，不是「不许封注入进来的对手代码」。
+     */
+    static boolean allowClassSeal(String classSlash, byte[] bytes, ClassLoader loader, boolean explicitlyNamed,
+                                  String method) {
+        try {
+            if (explicitlyNamed) {
+                return true;   // 用户点名 ⇒ 尊重，不拦
+            }
+            // ★方法级判据优先：封的是「对手注入进这个类的方法」⇒ 必须照封★
+            //   实体护栏治的是「把**实体类本身**整类封掉 ⇒ tick/渲染/同步全 no-op」，
+            //   而不是「不许封注入进实体的对手代码」。把后者也拦掉等于把防线关掉：
+            //   实测（本轮）它让 ④b 封印 opcode 5 条判红 —— 那些测的正是
+            //   `LivingEntity#yukari$void()` 这类**注入方法**必须被改写成恒返回。
+            if (method != null && !method.isEmpty() && isInjectedMethodName(method)) {
+                return true;
+            }
+            if (!isEntityBytes(bytes, loader)) {
+                return true;
+            }
+            String dot = classSlash == null ? "?" : classSlash.replace('/', '.');
+            if (WARNED.add(dot)) {
+                AgentLog.warn("[修642 实体类护栏] " + dot
+                        + " 是实体/生物类本身 ⇒ **拒绝整类封印**（整类封了它就不存在了：看不见、/say @e 搜不到、"
+                        + "剑也打不死）。改用容器摘除 / 语义击杀。"
+                        + "【修639 只挡了修330 一条路，指纹追封等 8 条路仍在封 —— 这就是复发的原因】");
+                ActionLedger.record("entityGuard", dot + "｜拒绝整类封印（实体类本身）");
+            }
+            return false;
+        } catch (Throwable t) {
+            return true;   // 判据本身出错 ⇒ 不拦（保持与其它闸门一致的"不装懂"）
+        }
+    }
+
+    /** 日志里累计拒绝了多少次（自检行用）。 */
+    static int warnedCount() {
+        return WARNED.size();
+    }
+
+    /** 供自检行展示。 */
+    static String summary() {
+        return "实体类护栏=拒绝" + WARNED.size() + "类";
+    }
+}

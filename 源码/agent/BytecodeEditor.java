@@ -837,6 +837,22 @@ public final class BytecodeEditor {
                         "伪仪器封印（方法体）：" + classSlash.replace('/', '.') + "#" + name + desc
                                 + " → 恒返回默认值（自造仪器绕不过我们的仪器面封锁）");
             }
+            // 【修642 · 2026-10-28】★实体类护栏 —— 所有封印路径的**唯一汇合点**★
+            //   事故（本轮实机 10-28 18:27 局）：141 个实体类被整类封印 ⇒ ①生物放出来看不见
+            //   ②/say @e 搜不到（/forge entity list 能搜到）③剑左右键打不死。
+            //   修639 已定过一次因，但只给「修330 清实体链」**一条路**加了判据；
+            //   本轮统计真正的主凶是**修626-AM 指纹追封（114 条 / 52 个实体类）**，修639 完全没覆盖
+            //   ⇒ 账本 L-11 的复发：同一道防护只写在一条路上。
+            //   所以这次不补路：上面 9 处 `seal = true` 全部汇合到下面这一个判断，
+            //   在这里拦一次 = 覆盖全部自动判据 + 点名 + 前缀 + 兜底。
+            //   ★显式点名（用户/配置）放行★：这条护栏治的是"自动判据把实体类误判成对手"，
+            //     不是"不许手动封一个实体类"。判据过宽会连用户意图一起挡掉（实测把 TestSelfHarm 判红）。
+            boolean namedByUser642 = NameMatch.isNamedClass(cfg, classSlash);
+            if (seal && !EntityGuard.allowClassSeal(classSlash, data, loader, namedByUser642, name)) {
+                seal = false;
+                via = null;
+                SealShield.noteKept(classSlash, name, desc, "实体类本身 ⇒ 拒绝整类封印（修642 护栏）");
+            }
             // 【修626-BF】★禁封名单★：初始化/注册类方法（defineSynchedData / createAttributes /
             //   setHealth / 构造器 …）**绝不封印** —— 封了就是"实体半成品进世界"，一召唤就崩。
             // 【修626-BK · 4】方法级裁决统一走决策中心（禁封名单 + 引用封印例外都在里面）
