@@ -61,6 +61,47 @@ public final class NameMatch {
         return isNamedTarget(entries, classSlash, null);
     }
 
+    /**
+     * 【修644 诊断】返回**第一个命中**的条目原文（没命中 ⇒ null）。
+     *
+     * <p>为什么需要：本局实机出现"配置里 sealClasses 只有 1 条，却有 17 个实体类
+     * 走 `via="整类:"` 被整类封印" —— 只看日志无法判断命中的是哪一条，
+     * 于是只能猜（而"记得是这样"在本仓库历史上经常是错的）。把命中条目打出来，一目了然。
+     */
+    public static String firstNamedEntry(AgentConfig cfg, String classSlash) {
+        return firstNamedEntry(cfg == null ? null : cfg.sealClasses, classSlash);
+    }
+
+    static String firstNamedEntry(List<String> entries, String classSlash) {
+        try {
+            if (entries == null || entries.isEmpty() || classSlash == null) {
+                return null;
+            }
+            String cls = norm(classSlash);
+            for (int i = 0; i < entries.size(); i++) {
+                String e = norm(entries.get(i));
+                if (e.length() < 3) {
+                    continue;
+                }
+                int hash = e.indexOf('#');
+                if (hash >= 0) {
+                    e = e.substring(0, hash);
+                }
+                if (e.length() < 3) {
+                    continue;
+                }
+                boolean hit = e.endsWith("*") ? cls.startsWith(e.substring(0, e.length() - 1))
+                        : cls.contains(e);
+                if (hit) {
+                    return entries.get(i);
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：诊断函数，失败返回 null 不影响判据 */
+        }
+        return null;
+    }
+
     /** 核心匹配。{@code method==null} 时只看类部分。 */
     static boolean isNamedTarget(List<String> entries, String classSlash, String method) {
         try {

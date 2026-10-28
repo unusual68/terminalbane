@@ -40,6 +40,20 @@ import java.util.Locale;
  */
 public final class EntityGuard {
 
+    /**
+     * 【修644 诊断】是否打印每一次护栏判定（含放行）。
+     *
+     * <p>为什么需要：本局（10-28 21:43 局）护栏日志 **0 条**，但实体照旧被封 15 个。
+     * "没打日志"有两种可能：①`seal=false` 根本没走到护栏；②走到了但判成"非实体"放行。
+     * 这两种的修法完全不同，而光看现有日志分不出来。开关默认开（只在**有封印意图时**才打，
+     * 量很小），确认无问题后可关。
+     */
+    static boolean traceEnabled() {
+        return TRACE;
+    }
+
+    private static final boolean TRACE = !"0".equals(System.getProperty("tb.entityGuardTrace", "1"));
+
     /** 已警告过的类（每个类只刷一条，防日志刷屏）。 */
     private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 

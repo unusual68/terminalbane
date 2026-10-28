@@ -745,6 +745,16 @@ public final class BytecodeEditor {
                 // 【审查 P1-5】统一判据（原来这里用原始 contains ⇒ 点号条目永不命中）
                 seal = true;
                 via = "整类:";
+                // 【修644 诊断】到底是谁让 NameMatch 命中的？把实际条目打出来
+                //   （本局定因：sealClasses 配置里只有 1 条，却有 17 个实体类走 via="整类:"，
+                //    必须知道命中的是哪一条，否则永远只能猜）
+                try {
+                    String hitEntry = NameMatch.firstNamedEntry(cfg, classSlash);
+                    AgentLog.warn("[修644 整类封印来源] " + classSlash.replace('/', '.')
+                            + " ← sealClasses 条目 [" + hitEntry + "]（共 " + cfg.sealClasses.size() + " 条）");
+                } catch (Throwable ignored) {
+                    /* 允许：诊断失败不影响封印本身 */
+                }
             }
             if (!seal && NameMatch.isNamedMethod(cfg, classSlash, name)) {
                 // 第28轮修13：精确封印 "类#方法"（统一判据；点号/斜杠都认）
@@ -848,6 +858,15 @@ public final class BytecodeEditor {
             //   ★显式点名（用户/配置）放行★：这条护栏治的是"自动判据把实体类误判成对手"，
             //     不是"不许手动封一个实体类"。判据过宽会连用户意图一起挡掉（实测把 TestSelfHarm 判红）。
             boolean namedByUser642 = NameMatch.isNamedClass(cfg, classSlash);
+            // 【修644 诊断】护栏每次判定都留痕（含"放行"的理由），否则"没打日志"分不清是
+            //   「seal=false 根本没走到」还是「走了但判为非实体」。本局就卡在这个二义性上。
+            if (seal && EntityGuard.traceEnabled()) {
+                AgentLog.info("[修644 护栏判定] " + classSlash.replace('/', '.') + "#" + name
+                        + " seal=true namedByUser=" + namedByUser642
+                        + " isEntity=" + EntityGuard.isEntityBytes(data, loader)
+                        + " injected=" + EntityGuard.isInjectedMethodName(name)
+                        + " ⇒ " + (EntityGuard.allowClassSeal(classSlash, data, loader, namedByUser642, name) ? "放行" : "拦下"));
+            }
             if (seal && !EntityGuard.allowClassSeal(classSlash, data, loader, namedByUser642, name)) {
                 seal = false;
                 via = null;
