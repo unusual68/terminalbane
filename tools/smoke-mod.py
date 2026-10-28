@@ -628,6 +628,38 @@ check('S120 婉月皮肤的页片固定一行（用 chipWindowStart，不用折�
       'chipWindowStart(' in _wy_screen2 and 'chipXAt(' in _wy_screen2,
       '页片又按行摆 ⇒ 正文带会被挤没（见 L-30）')
 
+# S121：婉月皮肤的比例必须来自参照物（修648）。参照物 wanyue-n-key-ui 的 updateGeometry() 写死：
+#   panel 0.660/0.780、header 0.115、sidebar 0.205。
+#   事故面（本轮真实发生）：修647 我把它改成 0.92/0.92“更像现代 UI”，那就**不是用户要的成品**。
+_wy_lay_src = src(os.path.join(mod, 'client/ui/WanyueLayout.java'))
+_wy_ratio_bad = [name for key, name in (('0.660F', '面板宽比'), ('0.780F', '面板高比'),
+                                           ('0.115F', '顶栏比'), ('0.205F', '侧栏比'))
+                 if key not in _wy_lay_src]
+check('S121 婉月比例 = 参照物的 0.660/0.780/0.115/0.205', not _wy_ratio_bad,
+      '丢了的比例：%s' % _wy_ratio_bad if _wy_ratio_bad else '四个比例都在')
+# S121b：几何推导链的关键项也必须在（少了任一项，比例对了版面也会错位）
+_wy_chain_bad = [k for k in ('/ 48', '/ 36', '/ 12', 'HEADER_MIN', 'Math.max(20, Math.min(28')
+                  if k not in _wy_lay_src]
+check('S121b 内容区/搜索框的推导链在', not _wy_chain_bad,
+      '缺：%s' % _wy_chain_bad if _wy_chain_bad else '推导链完整')
+# S122：不得再出现“实心近黑”的皮肤色（那是修647 我自己的发挥，参照物整张面板是浅灰白）：
+#   判据：WanyueSkin 里不许有 0xFF272A30 / 0xFF111317 这类实色黑（只允许半透明叠加 0x00272A30）。
+_wy_skin_src = src(os.path.join(mod, 'client/ui/WanyueSkin.java'))
+_wy_solid = [c for c in ('0xFF272A30', '0xFF111317', '0xFF2B3037') if c in _wy_skin_src
+             and 'TEXT' not in c]
+check('S122 婉月皮肤没有实色黑块（深色只允许半透明叠加）',
+      '0xFF272A30' not in _wy_skin_src and '0xFF111317' not in _wy_skin_src,
+      '出现了实色黑（参照物是浅灰白面板 + 半透明叠加）')
+# S123：行高必须用参照物口径 28/42/44（数值写死在 WanyueLayout 并被几何测试钉住）
+_wy_h_bad = [k for k in ('ROW_BOOL = 28', 'ROW_NUM = 42', 'ROW_STR = 44') if k not in _wy_lay_src]
+check('S123 行高 = 参照物的 28/42/44', not _wy_h_bad,
+      '被改了：%s' % _wy_h_bad if _wy_h_bad else '三档行高都在')
+# S124：**不做一键重置**（docs/20 危险开关清单：把全部配置恢复默认会连带改安全模式/封印名单/保护键）
+_wy_reset = _scr.count('resetToDefaults')
+check('S124 婉月顶栏不留一键重置入口', _wy_reset == 0,
+      '出现了 resetToDefaults（会连带重置安全模式/封印名单/保护键）')
+
+
 
 # S42：反幻想境界两条破法（缺了它们「八云紫」打不死）+ 线程名误报修复
 _bn = code_only(src(os.path.join(mod, 'core/BoundaryNames.java')))

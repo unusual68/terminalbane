@@ -8,19 +8,23 @@ import net.minecraft.network.chat.Component;
 import com.terminalbane.core.BaneConfig;
 
 /**
- * 「元设定权柄」按钮 v3（第30轮修1）——**换风格**：从「玻璃 + 流动彩虹 + 扫光」
- * 改成**纯色扁平 + 青蓝描边**（终端/全息感）：
+ * 「元设定权柄」按钮 v4（第30轮修1 建立；2026-10-29 修648 增婉月皮肤）。
+ *
+ * <p>三套外观并存，判定顺序固定为 <b>婉月 → 原版 → 终端</b>：
  * <ul>
- *   <li>底：深蓝实色；悬停：亮一档 + 青色 1px 描边 + 左侧 2px 强调条；</li>
- *   <li>按下：整块下沉 1px（有反馈）；禁用：暗底暗字；</li>
- *   <li>没有扫光、没有彩虹（用户不喜欢这套）。</li>
+ *   <li>婉月：参照物那套“半透明叠加胶囊”（底是 {@code alpha<<24|0x00272A30}，边 {@code 0x22FFFFFF}），
+ *       {@link #flat(boolean)} = 顶栏那种小胶囊（无左侧强调条），{@link #strong(boolean)} = 主操作（更深的叠加）；</li>
+ *   <li>原版：直接回退到 {@code super.renderWidget}（扁平灰按钮）；</li>
+ *   <li>终端：纯色深蓝 + 青蓝描边 + 左侧强调条。</li>
  * </ul>
  */
 public class BaneButton extends Button {
 
     private final boolean accentHover;
-    /** 【修647】主按钮（婉月皮肤下画成近黑实心；保存/主操作用它）。 */
+    /** 【修647】主按钮标记（婉月皮肤下画成更深的叠加）。 */
     private boolean primary;
+    /** 【修648】顶栏小胶囊形态（参照物里 46×18 那种，不带左侧强调条、圆角 = 高/2）。 */
+    private boolean flat;
 
     public BaneButton(int x, int y, int width, int height, Component message, OnPress onPress) {
         this(x, y, width, height, message, onPress, true);
@@ -35,25 +39,39 @@ public class BaneButton extends Button {
         return new BaneButton(x, y, width, height, message, onPress);
     }
 
-    /** 【修647】标记成主按钮（婉月皮肤下 = 近黑实心 + 白字）。 */
+    /** 【修647】标记成主按钮。 */
     public BaneButton primary(boolean value) {
+        this.primary = value;
+        return this;
+    }
+
+    /** 【修648】标记成“顶栏胶囊”形态（婉月皮肤下才有效）。 */
+    public BaneButton flat(boolean value) {
+        this.flat = value;
+        return this;
+    }
+
+    /** 【修648】标记成主操作（更深的叠加）；与原 {@link #primary(boolean)} 同义，名字更贴近参照物。 */
+    public BaneButton strong(boolean value) {
         this.primary = value;
         return this;
     }
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // 【修647】婉月皮肤优先：浅灰胶囊（主按钮=近黑，由 accentHover 之外的口径决定，见下）
+        // 【修648】婉月皮肤优先（顺序见类注释；L-29：排在 vanillaUi 后面 = 永远走不到）
         if (WanyueSkin.active()) {
             boolean hovered = this.isHoveredOrFocused() && this.active;
             boolean pressed = hovered && Minecraft.getInstance().mouseHandler.isLeftPressed();
-            boolean primary = this.primary;
-            WanyueSkin.button(graphics, getX(), getY(), getWidth(), getHeight(),
-                    hovered, pressed, this.active, primary);
-            String label = getMessage().getString();
             Font font = Minecraft.getInstance().font;
-            int color = !this.active ? WanyueSkin.TEXT_MUTED : (primary ? 0xFFFFFFFF : WanyueSkin.TEXT);
-            WanyueSkin.centered(graphics, font, label, getX() + getWidth() / 2,
+            int color = !this.active ? WanyueSkin.TEXT_MUTED
+                    : (this.primary ? 0xFFFFFFFF : WanyueSkin.TEXT);
+            if (this.flat) {
+                WanyueSkin.headerButton(graphics, getX(), getY(), getWidth(), getHeight(), hovered, this.primary);
+            } else {
+                WanyueSkin.button(graphics, getX(), getY(), getWidth(), getHeight(), hovered, pressed, this.active);
+            }
+            WanyueSkin.centered(graphics, font, getMessage().getString(), getX() + getWidth() / 2,
                     getY() + (getHeight() - 8) / 2, color, false);
             return;
         }

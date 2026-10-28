@@ -7,53 +7,58 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * 「婉月」风格皮肤（2026-10-29，参照用户给的 wanyue-n-key-ui）。
+ * 「婉月」风格皮肤（2026-10-29 · 修648）。
  *
- * <p>外观口径：<b>纯白圆角面板 + 深色文字 + 胶囊页签 + 圆角开关/滑条</b>。
- * 本类是这套皮肤的<b>唯一画法来源</b> —— 控件类只决定“画哪一种控件”（开关/滑条/按钮/页签），
- * 颜色与几何全在这里；下次换风格只改这一个文件，不必再动五个控件类。</p>
+ * <p><b>配色与画法逐条对齐参照物</b>（{@code wanyue-n-key-ui} 的 {@code LegacyWanYueConfigScreen}），
+ * 不再自己发挥：
+ * <ul>
+ *   <li>面板：{@code 0xF4FBFBFC}（几乎不透明的冷白）+ {@code 1px 0xD9FFFFFF} 亮边 + 圆角 {@code max(12, panelH/17)}；</li>
+ *   <li>文字：主 {@code 0xFFF5F6F8}、次 {@code 0xFFD8DCE3}、更淡 {@code 0xFFAEB5BF}，但<b>参照物的文字是给深色底挑的</b>，
+ *       见 {@link #tone(String)} —— 这里把颜色码整体映射成深色系，语义不变；</li>
+ *   <li>页签：选中 {@code 0x1434383F} 淡底 + {@code 0.7px 0x24323840} 细边；悬停 {@code 0x0D34383F}；圆角 9；</li>
+ *   <li>开关：轨道关 {@code 0xFFD7DADF}、开 = 半透明深色 {@code alpha<<24 | 0x00272A30}；白圆钮 15px；</li>
+ *   <li>滑条：1px 细轨 {@code 0x70373C43} + 深色进度 + 7~8px 白圆钮；</li>
+ *   <li>搜索框：{@code 0xFFE9ECEF} 胶囊（悬停 {@code 0xFFEFF1F3}、聚焦 {@code 0xFFF2F4F6}）。</li>
+ * </ul>
+ * </p>
+ *
+ * <p><b>为什么不铺深色卡片/深色选中块</b>：那是修647（第一版）我自己的发挥，与参照物不符。
+ * 参照物整张面板是**浅灰白**的，控件都是“白底上的一点淡灰 + 细边”，没有一块实心黑。
+ * 唯一例外是它的“主按钮（dirty 时）”和开关开态，用的是**半透明深色叠加**，不是实色黑。</p>
  *
  * <p><b>生效顺序</b>：{@link #active()}（= {@code BaneConfig.wanyueUi}）<b>优先于</b>
- * {@code BaneConfig.vanillaUi}。新皮肤开着时原版皮肤分支不会被走到；关掉新皮肤才回到
- * 原版/终端皮肤。这个优先级是刻意的：装上新版本应当立刻看到新界面，而不是被上一轮的
- * {@code vanillaUi=true} 悄悄挡掉（那种“开关写了却看不出效果”的事故在本仓库发生过多次）。</p>
- *
- * <p><b>为什么要 {@link #tone(String)}</b>：页面里 600 多处文案带 {@code §f/§7/§a} 这类原版颜色码，
- * 它们是按<b>深色底</b>挑的；直接铺到白面板上会变成“白底白字”。这里把颜色码整体映射到
- * 深色系等价物（白→黑、灰→深灰、亮绿→深绿…），语义不变、可读性保住，且不必改那 600 处文案。</p>
+ * {@code BaneConfig.vanillaUi}。这是上一轮 L-29 的教训：旧开关默认 true 会把新皮肤整段挡掉。</p>
  */
 public final class WanyueSkin {
 
     // ------------------------------------------------------------------ 配色（对齐参照物）
 
-    /** 面板底（近白，略带冷调，和纯白卡片分层）。 */
-    public static final int PANEL = 0xFFF7F9FB;
-    /** 面板描边（比底色更白一点，做出“亮边”）。 */
-    public static final int PANEL_BORDER = 0xFFFFFFFF;
-    /** 正文（近黑）。 */
+    /** 面板底（参照物 0xF4FBFBFC）。 */
+    public static final int PANEL = 0xF4FBFBFC;
+    public static final int PANEL_BORDER = 0xD9FFFFFF;
+    /** 主文字（深色系：白底上要用深字，见 tone 的注释）。 */
     public static final int TEXT = 0xFF2B3037;
-    /** 次要文字。 */
     public static final int TEXT_DIM = 0xFF5A6068;
-    /** 更淡的文字（页脚、占位）。 */
     public static final int TEXT_MUTED = 0xFF8A9098;
-    /** 卡片底（普通）。 */
-    public static final int CARD = 0xFFF8F9FA;
-    /** 卡片底（悬停）。 */
-    public static final int CARD_HOVER = 0xFFFFFFFF;
-    /** 细分隔线。 */
+    /** 页签选中底 / 悬停底（参照物 0x1434383F / 0x0D34383F）。 */
+    public static final int TAB_SELECTED = 0x1434383F;
+    public static final int TAB_HOVER = 0x0D34383F;
+    /** 页签/控件细边（参照物 0x24323840）。 */
     public static final int HAIRLINE = 0x24323840;
-    /** 未选中胶囊底。 */
-    public static final int PILL = 0xFFE9ECEF;
-    /** 未选中胶囊底（悬停）。 */
-    public static final int PILL_HOVER = 0xFFDDE2E6;
-    /** 选中/主色（近黑）。 */
-    public static final int SELECTED = 0xFF272A30;
+    /** 行分隔线（参照物 0x1234383F）。 */
+    public static final int ROW_DIVIDER = 0x1234383F;
     /** 开关轨道（关）。 */
     public static final int TRACK_OFF = 0xFFD7DADF;
-    /** 开关/滑条滑钮。 */
-    public static final int KNOB = 0xFFFFFFFF;
-    /** 搜索框底。 */
-    public static final int FIELD = 0xFFE9ECEF;
+    /** 开关/滑条滑钮（参照物 KNOB=0xFFF8F8FA）。 */
+    public static final int KNOB = 0xFFF8F8FA;
+    /** 滑条细轨（参照物 0x70373C43）。 */
+    public static final int TRACK_LINE = 0x70373C43;
+    /** 搜索框底（关/悬停/聚焦）。 */
+    public static final int SEARCH = 0xFFE9ECEF;
+    public static final int SEARCH_HOVER = 0xFFEFF1F3;
+    public static final int SEARCH_FOCUS = 0xFFF2F4F6;
+    /** 主操作（保存/开关开）的叠加色（参照物 activeAccent：半透明深色，不是实色黑）。 */
+    public static final int ACCENT_RGB = 0x00272A30;
 
     private WanyueSkin() {
     }
@@ -63,25 +68,59 @@ public final class WanyueSkin {
         return BaneConfig.wanyueUi;
     }
 
-    // ------------------------------------------------------------------ 面板与背景
-
-    /** 全屏背景：压暗世界，让白面板浮起来（比纯白纱更稳：亮色世界里白底面板边缘会糊掉）。 */
-    public static void backdrop(GuiGraphics g, int width, int height) {
-        g.fill(0, 0, width, height, 0x66000000);
+    /** 半透明叠加色：{@code opacity} 0..1 → ARGB（对齐参照物 activeAccent）。 */
+    public static int accent(float opacity) {
+        int a = Mth.clamp(Math.round(opacity * 255.0F), 0, 255);
+        return (a << 24) | ACCENT_RGB;
     }
 
-    /** 圆角白面板 + 三层投影。 */
+    // ------------------------------------------------------------------ 面板与背景
+
+    /** 背景：参照物只铺一层极淡白纱 {@code 0x18FFFFFF}（不是压黑）。 */
+    public static void backdrop(GuiGraphics g, int width, int height) {
+        g.fill(0, 0, width, height, 0x18FFFFFF);
+    }
+
+    /** 面板：圆角 {@code max(12, panelH/17)} + 冷白底 + 1px 亮边。 */
     public static void panel(GuiGraphics g, float x, float y, float w, float h, float radius) {
-        RoundedRectRenderer.fillRounded(g, x - 4.0F, y - 2.0F, w + 8.0F, h + 8.0F, radius + 4.0F, null, 0x12000000);
-        RoundedRectRenderer.fillRounded(g, x - 2.0F, y - 1.0F, w + 4.0F, h + 4.0F, radius + 2.0F, null, 0x1C000000);
         RoundedRectRenderer.fillRounded(g, x, y, w, h, radius, null, PANEL);
         RoundedRectRenderer.borderRounded(g, x, y, w, h, radius, null, PANEL_BORDER, 1);
     }
 
-    /** 行卡片：白底 + 发丝描边；悬停时纯白 + 更明显的边。 */
-    public static void card(GuiGraphics g, float x, float y, float w, float h, float radius, boolean hover) {
-        RoundedRectRenderer.fillRounded(g, x, y, w, h, radius, null, hover ? CARD_HOVER : CARD);
-        RoundedRectRenderer.borderRounded(g, x, y, w, h, radius, null, hover ? 0x40323840 : HAIRLINE, 1);
+    /** 页签/页片：选中=淡底+细边、悬停=更淡的底、未选中=不铺底。 */
+    public static void tab(GuiGraphics g, float x, float y, float w, float h, boolean selected, boolean hover) {
+        float r = Math.min(9.0F, h / 2.0F);
+        if (selected) {
+            RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, TAB_SELECTED);
+            RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, HAIRLINE, 1);
+        } else if (hover) {
+            RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, TAB_HOVER);
+        }
+    }
+
+    /** 顶栏胶囊按钮（重置/保存）：底为半透明叠加，边为更淡的叠加。 */
+    public static void headerButton(GuiGraphics g, float x, float y, float w, float h,
+                                    boolean hover, boolean strong) {
+        float r = h / 2.0F;
+        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, accent(strong ? (hover ? 1.0F : 0.90F) : (hover ? 0.15F : 0.08F)));
+        RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, 0x22FFFFFF, 1);
+    }
+
+    /** 普通按钮（滚动/翻页等）：与顶栏按钮同一套，只是没有“强”态。 */
+    public static void button(GuiGraphics g, float x, float y, float w, float h,
+                              boolean hover, boolean pressed, boolean enabled) {
+        float r = Math.min(8.0F, h / 2.0F);
+        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null,
+                enabled ? accent(pressed ? 0.20F : (hover ? 0.15F : 0.07F)) : 0x08000000);
+        RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, 0x22FFFFFF, 1);
+    }
+
+    /** 搜索胶囊。 */
+    public static void search(GuiGraphics g, float x, float y, float w, float h, boolean focused, boolean hover) {
+        float r = h / 2.0F;
+        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null,
+                focused ? SEARCH_FOCUS : (hover ? SEARCH_HOVER : SEARCH));
+        RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, focused ? 0x55323840 : HAIRLINE, 1);
     }
 
     /** 一条细分隔线。 */
@@ -89,88 +128,58 @@ public final class WanyueSkin {
         g.fill((int) x, (int) y, (int) (x + w), (int) y + 1, HAIRLINE);
     }
 
+    /** 行分隔线（比带分隔线更淡）。 */
+    public static void rowDivider(GuiGraphics g, float x, float y, float w) {
+        g.fill((int) x, (int) y, (int) (x + w), (int) y + 1, ROW_DIVIDER);
+    }
+
     // ------------------------------------------------------------------ 控件
 
-    /** 胶囊（页签 / 页片 / 徽标）。选中 = 近黑底（文字由调用方画白）。 */
-    public static void pill(GuiGraphics g, float x, float y, float w, float h, boolean selected, boolean hover) {
-        float r = h / 2.0F;
-        int fill = selected ? SELECTED : (hover ? PILL_HOVER : PILL);
-        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, fill);
-    }
-
-    /** 拨动开关：轨道 + 圆钮。 */
+    /** 拨动开关：轨道 + 圆钮（参照物：轨道 40×20 圆角 10，钮 15px）。 */
     public static void switchTrack(GuiGraphics g, float x, float y, float w, float h, boolean on, boolean hover) {
         float r = h / 2.0F;
-        int fill;
+        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, TRACK_OFF);
         if (on) {
-            fill = hover ? 0xFF34383F : SELECTED;
+            RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, accent(hover ? 1.0F : 0.94F));
         } else {
-            fill = hover ? 0xFFC7CCD2 : TRACK_OFF;
+            RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, HAIRLINE, 1);
         }
-        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, fill);
-        float knob = Math.max(6.0F, h - 4.0F);
-        float kx = on ? x + w - knob - 2.0F : x + 2.0F;
-        RoundedRectRenderer.fillRounded(g, kx, y + 2.0F, knob, knob, knob / 2.0F, null, KNOB);
+        float knob = 15.0F;
+        float kx = Mth.lerp(on ? 1.0F : 0.0F, x + 2.5F, x + w - knob - 2.5F);
+        RoundedRectRenderer.fillRounded(g, kx, y + (h - knob) / 2.0F, knob, knob, knob / 2.0F, null, KNOB);
+        RoundedRectRenderer.borderRounded(g, kx, y + (h - knob) / 2.0F, knob, knob, knob / 2.0F, null, 0x28FFFFFF, 1);
     }
 
-    /** 滑条：细轨道 + 深色进度 + 圆钮。 */
+    /** 滑条：1px 细轨 + 深色进度 + 白圆钮（参照物 drawNumeric/drawAttackStrengthSlider）。 */
     public static void slider(GuiGraphics g, float x, float y, float w, float h, float fraction, boolean hover) {
-        float track = Math.max(4.0F, h * 0.30F);
-        float ty = y + (h - track) / 2.0F;
+        float cy = y + h / 2.0F;
         float f = Mth.clamp(fraction, 0.0F, 1.0F);
-        RoundedRectRenderer.fillRounded(g, x, ty, w, track, track / 2.0F, null, 0xFFE2E2E6);
-        float filled = Math.max(track, w * f);
-        RoundedRectRenderer.fillRounded(g, x, ty, Math.min(w, filled), track, track / 2.0F, null,
-                hover ? 0xFF3A3F46 : SELECTED);
-        float knob = Math.max(10.0F, h * 0.72F);
-        float kx = x + (w - knob) * f;
-        float ky = y + (h - knob) / 2.0F;
-        RoundedRectRenderer.fillRounded(g, kx, ky, knob, knob, knob / 2.0F, null, KNOB);
-        RoundedRectRenderer.borderRounded(g, kx, ky, knob, knob, knob / 2.0F, null, 0x55323840, 1);
-    }
-
-    /** 按钮：普通 = 浅灰；主按钮（保存）= 近黑。 */
-    public static void button(GuiGraphics g, float x, float y, float w, float h,
-                              boolean hover, boolean pressed, boolean enabled, boolean primary) {
-        float r = Math.min(9.0F, h / 2.0F);
-        int fill;
-        if (!enabled) {
-            fill = 0xFFEDEFF1;
-        } else if (primary) {
-            fill = pressed ? 0xFF111317 : (hover ? 0xFF3A3F46 : SELECTED);
-        } else {
-            fill = pressed ? 0xFFDCE1E5 : (hover ? 0xFFE6EAEE : 0xFFEFF2F4);
+        float knobX = x + w * f;
+        // 细轨
+        g.fill((int) x, (int) cy, (int) (x + w), (int) cy + 1, TRACK_LINE);
+        // 进度（半透明深色）
+        if (knobX > x) {
+            g.fill((int) x, (int) cy, (int) knobX, (int) cy + 1, accent(0.98F));
         }
-        RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, fill);
-        if (!primary) {
-            RoundedRectRenderer.borderRounded(g, x, y, w, h, r, null, enabled ? 0x30323840 : 0x18323840, 1);
-        }
-    }
-
-    /** 分段控件（枚举）：未选中 = 浅灰胶囊；选中 = 近黑胶囊。 */
-    public static void segment(GuiGraphics g, float x, float y, float w, float h, boolean selected, boolean hover) {
-        float r = Math.min(7.0F, h / 2.0F);
-        if (selected) {
-            RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, hover ? 0xFF34383F : SELECTED);
-        } else {
-            RoundedRectRenderer.fillRounded(g, x, y, w, h, r, null, hover ? PILL_HOVER : PILL);
-        }
+        // 圆钮
+        float r = hover ? 8.0F : 7.0F;
+        RoundedRectRenderer.fillRounded(g, knobX - r, cy - r + 0.5F, r * 2.0F, r * 2.0F, r, null, KNOB);
+        RoundedRectRenderer.borderRounded(g, knobX - r, cy - r + 0.5F, r * 2.0F, r * 2.0F, r, null, 0x24FFFFFF, 1);
     }
 
     // ------------------------------------------------------------------ 文字
 
-    /** 画一行主题文字：先把 {@code §} 颜色码映射到深色系，再按给定颜色画。 */
+    /** 画一行主题文字（先把 {@code §} 颜色码映射成深色系，再按给定颜色画）。 */
     public static void text(GuiGraphics g, Font font, String raw, int x, int y, int color, boolean bold) {
         g.drawString(font, component(raw, bold), x, y, color, false);
     }
 
-    /** 同上，居中。 */
+    /** 同上，按宽度居中。 */
     public static void centered(GuiGraphics g, Font font, String raw, int cx, int y, int color, boolean bold) {
-        String toned = tone(raw);
-        g.drawString(font, component(toned, bold), cx - font.width(plain(toned)) / 2, y, color, false);
+        g.drawString(font, component(raw, bold), cx - font.width(plain(tone(raw))) / 2, y, color, false);
     }
 
-    /** 主题化 Component（供需要 Component 的旧调用点复用）。 */
+    /** 主题化 Component（给需要 Component 的旧调用点用）。 */
     public static Component component(String raw, boolean bold) {
         return Component.literal(tone(raw)).withStyle(style -> style.withBold(bold));
     }
@@ -178,7 +187,8 @@ public final class WanyueSkin {
     /**
      * 把“给深色底挑的”原版颜色码映射成白底可读的等价物。
      *
-     * <p>只改颜色码（§0-§f），样式码（§l/§o/§n/§m/§k/§r）原样保留。</p>
+     * <p>为什么必须有：页面里 600 多处文案带 {@code §f/§7/§a}，全是按深色底挑的；
+     * 直接铺到浅色面板上会变成“白底白字”。这里只改颜色码（§0-§f），样式码原样保留。</p>
      */
     public static String tone(String raw) {
         if (raw == null || raw.isEmpty()) {
@@ -206,11 +216,11 @@ public final class WanyueSkin {
             case 'c': return '4';   // 亮红 → 深红
             case 'd': return '5';   // 亮紫 → 深紫
             case 'e': return '6';   // 亮黄 → 金
-            default: return code;   // §0-§6/§8/§9 与样式码原样
+            default: return code;
         }
     }
 
-    /** 去掉颜色码后的纯文本（量宽用；宽度必须按“画出来的字”算，颜色码不占宽）。 */
+    /** 去掉颜色码后的纯文本（量宽用）。 */
     public static String plain(String raw) {
         if (raw == null || raw.isEmpty()) {
             return "";
@@ -227,7 +237,7 @@ public final class WanyueSkin {
         return out.toString();
     }
 
-    /** 主题文字颜色：把旧皮肤的浅色字压到深色系（按亮度判定，不认识的颜色原样返回）。 */
+    /** 把旧皮肤的浅色字压到深色系（按亮度判定，不认识的颜色原样返回）。 */
     public static int toneColor(int color) {
         int a = (color >>> 24) & 0xFF;
         int r = (color >> 16) & 0xFF;
@@ -235,7 +245,7 @@ public final class WanyueSkin {
         int b = color & 0xFF;
         int luma = (r * 299 + g * 587 + b * 114) / 1000;
         if (luma < 150) {
-            return color;               // 本来就够暗，原样
+            return color;
         }
         int mapped = luma >= 230 ? TEXT : (luma >= 190 ? TEXT_DIM : TEXT_MUTED);
         return (a << 24) | (mapped & 0x00FFFFFF);

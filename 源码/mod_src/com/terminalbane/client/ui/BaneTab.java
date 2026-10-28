@@ -27,10 +27,11 @@ public class BaneTab extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // 【修647】婉月皮肤优先：胶囊（选中=近黑底白字；未选中=浅灰底深字），超宽自动缩字号
+        // 【修648】婉月皮肤优先：**参照物的页签**（选中 = 淡灰底 0x1434383F + 细边；未选中不铺底，只有文字），
+        //   不是修647 那种实心近黑块 —— 那种在浅色面板上太重，和参照物差得远。
         if (WanyueSkin.active()) {
             boolean hovered = this.isHoveredOrFocused();
-            WanyueSkin.pill(graphics, getX(), getY(), getWidth(), getHeight(), this.selected, hovered);
+            WanyueSkin.tab(graphics, getX(), getY(), getWidth(), getHeight(), this.selected, hovered);
             Font font = Minecraft.getInstance().font;
             String label = getMessage().getString();
             float tw = font.width(WanyueSkin.plain(WanyueSkin.tone(label)));
@@ -40,7 +41,7 @@ public class BaneTab extends Button {
             pose.pushPose();
             pose.translate(getX() + getWidth() / 2.0F, getY() + (getHeight() - 8 * scale) / 2.0F, 0.0F);
             pose.scale(scale, scale, 1.0F);
-            int color = this.selected ? 0xFFFFFFFF : (hovered ? WanyueSkin.TEXT : WanyueSkin.TEXT_DIM);
+            int color = this.selected ? WanyueSkin.TEXT : (hovered ? WanyueSkin.TEXT : WanyueSkin.TEXT_DIM);
             graphics.drawString(font, WanyueSkin.component(label, false), -Math.round(tw / 2.0F), 0, color, false);
             pose.popPose();
             return;
