@@ -338,12 +338,17 @@ final class BanePipeline {
                     && !"com/terminalbane/agent/Heartbeat".equals(className)) {
                 try {
                     String dotA = className.replace('/', '.');
-                    if (!Integrity.sameAsJar(dotA, classfileBuffer)) {
+                    // 【修632】★这里原来用 sameAsJar（字节逐字比对），是修629 漏改的 agent 侧★
+                    //   修629 只把 mod 侧 selfBaseline 换成语义等价，agent 侧仍是字节比对
+                    //   ⇒ agent 自己的类每局仍被误判 1~2 次（实测 selfBaselineFixes 从 3 降到 2 就卡住了）。
+                    //   现在两边统一用语义等价：比类结构，不比常量池顺序/调试信息。
+                    byte[] baseAgent = Integrity.agentBaseline(dotA);
+                    if (baseAgent != null && !Integrity.semanticallySame(baseAgent, classfileBuffer)) {
                         if (Integrity.warnOnce("integrity:" + className)) {
                             AgentLog.warn("[完整性] " + dotA + " 与 agent jar 字节不一致（疑被加载期改写）");
                         }
                         if (BaneTransformer.R_SELF_BASELINE.test(owner.cfg.selfBaseline)) {
-                            byte[] baseA = Integrity.agentBaseline(dotA);
+                            byte[] baseA = baseAgent;   // 【修632】复用上面已取到的基线，不再多读一次 jar
                             if (baseA != null) {
                                 BaneTransformer.selfBaselineFixes++;
                                 // 【第32轮修243 e5】我方类被反复改写 ≥3 次 ⇒ 熔断（attach 二次 agent 的典型痕迹）

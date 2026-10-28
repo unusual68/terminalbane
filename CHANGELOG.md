@@ -1,5 +1,73 @@
 # Changelog
 
+## 修632 — 2026-10-28（修629 漏改的 agent 侧：自我基线仍用字节比对）
+
+> 起因：实机验证修631 时确认它**完全生效**（`我方1/共1｜掉线0次`，之前 `我方0/共1｜掉线70次`），
+> 但顺手看 `selfBaselineFixes=2` 仍在 —— 说明修629 只修了一半。
+> 口径：未启动游戏；selfcheck 全阶段通过；新增离线回归 `TestAgentSelfBaseline`；已装机。
+
+### 0. 本局验证结果
+
+| 项 | 修前 | 本局实测 | 结论 |
+|---|---|---|---|
+| 修630 transformer 名单 | `未定（名单读不到）` | `我方1/共1` | ✅ 生效 |
+| 修631 归属误报 | `我方0` + 掉线 70 次 | `我方1` + 掉线 **0** 次 | ✅ 生效 |
+| 修629 自我基线 | 3 次 | **2 次** | ⚠️ 只成功一半 |
+
+### 1. 修629 漏了 agent 侧
+
+修629 只改了 `BanePipeline:566`（**mod 侧**，`com/terminalbane/` 前缀）的判据。
+但同一文件 `:341` 还有一段**agent 侧**（`com/terminalbane/agent/` 前缀）的自我基线，
+仍在用 `Integrity.sameAsJar()` —— 那是**字节逐字比对**：
+
+```java
+if (!Integrity.sameAsJar(dotA, classfileBuffer)) {   // ← 字节比对，会误判
+```
+
+所以 agent 自己的类（如 `HookBridge` 这类跨两侧共享的类）每局仍被误判 1~2 次，
+`selfBaselineFixes` 从 3 降到 2 就卡住不动了。
+
+> 教训：**同一文件里有两处同类判据，只改一处**。修629 时我搜的是
+> `selfBaseline && classBeingRedefined == null`，正好漏掉了 agent 侧那个不同的条件。
+
+### 2. 改法
+
+agent 侧也换成语义等价，并复用已取到的基线（原来 `agentBaseline()` 被调了两次，
+每次都读一遍 jar）：
+
+```java
+byte[] baseAgent = Integrity.agentBaseline(dotA);
+if (baseAgent != null && !Integrity.semanticallySame(baseAgent, classfileBuffer)) {
+    …
+    byte[] baseA = baseAgent;   // 复用，不再多读一次 jar
+```
+
+### 3. 验收
+
+| 项 | 结果 |
+|---|---|
+| `TestAgentSelfBaseline` | ✅ PASS（**agent jar 268 个类**语义自洽 + 真差异可判出） |
+| selfcheck 全阶段 | ✅ 通过（含新增 ④p6），0 失败 |
+| 装机 md5 | ✅ `22183fde…`(agent) 本地/设备双验一致 |
+
+测试特意加了两条**反向断言**，防止"为了不误报而永远返回 true"：
+- 268 个类必须全部能解析出结构指纹（null 会让判据永远放行）；
+- 两个不同的类必须判**不等价**（否则真攻击会漏过）。
+
+### 4. 未完成：dump 取证还没拿到
+
+上一轮我准备了 dump 配置，但**只复制到了 Download 没真正写入设备配置**
+（`terminalbane-agent.properties` 里 `dumpClasses=` 一直是空）。
+本车已修正并写入：
+
+```
+dumpClasses=BusGuard,ForceSpawnClient
+dumpDir=/storage/emulated/0/FCL/tb_dump631
+```
+
+**下一局**会抓到这两个类的真实加载字节，才能做结构 diff 确定它们到底被谁改了什么。
+如果修632 生效，这两个类可能根本不再被判定为"被改写"，dump 也就不需要了。
+
 ## 修631 — 2026-10-28（我方 transformer 是动态代理 ⇒ 类名判不出 ⇒ 每局误报「被摘除」70 次）
 
 > 起因：实机验证修630 是否生效时，看到 `transformer=我方0/共1（最低 0｜查 70 次｜掉线 70 次）`
