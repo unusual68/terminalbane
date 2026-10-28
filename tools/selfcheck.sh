@@ -136,6 +136,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.T
 echo "════ ④p2 A1 补口 实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityStoreGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityStoreGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestEntityStoreGuard | tail -1 || { echo "❌ A1 实体存储写拦截回归失败（清单/框架豁免/owner双判 有问题）"; exit 1; }
+echo "════ ④q4 渲染回调判据（治「命中 237 > 阈值 48 ⇒ 整条防线放弃」：修636）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestRenderCriteria.java 2>/dev/null || { echo "❌ javac 编译失败：TestRenderCriteria"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestRenderCriteria | tail -1 || { echo "❌ 渲染回调判据回归失败（lambda 宿主还原 / 注册类护栏 / 正常渲染实现 / 事件回调反面对照）"; exit 1; }
 echo "════ ④q2 A1 自伤回归（我方 mixin handler 的读点不得被改成默认值：修635）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldReadSelfHarm.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldReadSelfHarm"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldReadSelfHarm | tail -1 || { echo "❌ A1 打到了我方 handler（守卫会把自己关掉）⇒ 看 docs/61 §2.4"; exit 1; }

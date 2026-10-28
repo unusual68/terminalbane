@@ -21,6 +21,17 @@
       "note": "2026-10-28 修634：SealShield 里 5 个 SRG 名有 4 个写错（m_8099_ 实为 registerGoals，真正的 defineSynchedData 是 m_8097_ 从没进名单）。实证：10-28 10:46 局 StarlightDeathEntity 的 m_8097_ 被整类封印 ⇒ 构造器 setHealth NPE ⇒ 服务端 tick 崩。4 局 crash-capture 全部命中此栈。新增门禁 ①q + ④q3 防回退。"
     },
     {
+      "id": "修636-RENDER-NARROW",
+      "claim": "渲染回调判据收窄后命中数降到阈值以内 ⇒ 从「只记账不改写」变成真的哑火",
+      "evidence": "agent.log",
+      "pattern": "渲染回调哑火\\] 命中 (\\d+) 个",
+      "expect": {
+        "max": 48
+      },
+      "status": "pending",
+      "note": "2026-10-28 修636：修前实机 237（10-28 11:12 局）、411（10-27 18:49 局），全部超阈值 48 ⇒ 只记账不改写，防线等于没开。收窄两处根因（lambda 合成类简单名是 0x 地址哈希导致 init/registry 护栏失效；正常渲染器 RenderLayer/armor/Model 被误判）后，用实机那 237 条回放 ⇒ 39 条。判据：下一局命中数应 ≤48；且应出现「已哑火 N 个」而不是「只记账不改写」。若仍 >48，把新的命中列表存下来再分类（很可能又是新一类形状）。"
+    },
+    {
       "id": "修634-SHAPE-VETO",
       "claim": "按返回类型挡注册入口的结构判据确实在动手（不是写了没接线）",
       "evidence": "agent.log",

@@ -461,6 +461,27 @@
         ],
         "createdAt": 1793164007175,
         "updatedAt": 1793164007175
+      },
+      "3678611d-852a-49f9-ae6c-913b67c7b539": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc 测试铁律：给「判据函数」写回归时，**必须断言判据真的接在主路径上**，不能只测辅助方法本身。2026-10-28 实证：给 RenderSilence 渲染回调判据写 TestRenderCriteria，第一版只断言 isNormalRenderImplementation(...) 这个辅助方法对不对；变异测试（把 renderCallbackReason 里的调用点删掉）竟然全绿——假绿。两个必须同时满足的条件：①替身类要**形状真实**（形参类型名要带 Render 字样，否则会在更早的分支 return null，新判据根本不执行）；②必须有一条走主入口的端到端断言（renderCallbackReason(...) == null / != null），且带**反面对照**（该被拦的仍要被拦，证明不是把防线关了）。做法：每次修完判据都跑一次变异测试，删掉修复后测试必须判红。",
+        "keywords": [
+          "变异测试",
+          "假绿",
+          "回归测试",
+          "判据",
+          "端到端断言",
+          "rendersilence",
+          "dshamc",
+          "selfcheck",
+          "反面对照",
+          "测试替身"
+        ],
+        "createdAt": 1793166318307,
+        "updatedAt": 1793166318307
       }
     }
   }

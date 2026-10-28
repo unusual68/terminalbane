@@ -1,99 +1,101 @@
 # Changelog
 
-## 修634/635 — 2026-10-28（两处「铁律静默失效」：禁封名单 SRG 名写错 + A1 打到自己的守卫）
+## 修636 — 2026-10-28（渲染回调判据收窄：237 → 39，防线从"放弃"变成"真的动手"）
 
-> 起因：从设备取证里捞到一个**反复出现**的服务端崩溃（4 局 crash-capture 里 4 局都有）：
-> `NPE: "dataitem" is null` @ `SynchedEntityData.set ← LivingEntity.setHealth ← <init>`。
-> 顺着它查下去，挖出两处**同一形态**的缺陷：**判据写错了不会报错，只会让防线静默失效**。
-> 口径：未启动游戏；selfcheck 全阶段通过（新增门禁 `①u` + 两条回归）；已装机。
+> 起因：上一轮修634/635 时在实机日志里看到
+> `[修302 渲染回调哑火] 命中 237 个 > 阈值 48 ⇒ 判据可能过宽，本轮只记账不改写`。
+> docs/61 §5 记的 77 已经涨到 237 —— 也就是说这条防线**一直在"记账"而从不"动手"**。
+> 口径：未启动游戏；selfcheck 全阶段通过（新增 ④q4 + 变异测试）；已装机。
 
-### 1. 崩溃本身：铁律"禁封名单"里 5 个 SRG 名有 4 个是错的
+### 1. 237 条到底是什么
 
-`SealShield.FORBIDDEN` 是「实体的初始化/注册方法绝不允许封印」这条铁律的唯一载体。
-里面同时写了 mojmap 名（`defineSynchedData`）和 SRG 名（`m_8097_`）。
-SRG 名是**按「名字+描述符」分配的常量，写错了不会报错**，只会让那一项静默失效。
+把实机那行日志的命中列表拉下来逐条分类：
 
-用 `build-mod/build/createMcpToSrg/output.tsrg` 逐个核对后：
+| 类别 | 条数 | 是不是该拦 |
+|---|---:|---|
+| `EntityRendererProvider.create` 注册 lambda（SRG `m_174009_`） | 136 | ❌ 封了 = 实体渲染器注册不上 = 怪隐形 |
+| `*Layer#render` / `*armor#render` / `*Model#render` | ~100 | ❌ 封了 = 画面消失 |
+| `flashfur/omnimobs/...` 真实渲染回调 | 21 | ✅ 这才是要拦的 |
 
-| 名单里的写法 | 它**实际**是什么 | 后果 |
-|---|---|---|
-| `defineSynchedData` → `m_8099_` | `m_8099_` = **registerGoals** | 真正的 defineSynchedData（`m_8097_`）**从没被挡住** |
-| `defineId` → `m_135381_` | `m_135381_` = set | defineId 真名是 `m_135353_`，没挡住 |
-| `getItem` → `m_276349_` | `m_276349_` = set | getItem 真名 `m_135379_`，没挡住 |
-| `createAttributes` → `m_142109_` | `m_142109_` = **root**（模型部件） | 与属性注册毫无关系 |
+**结论：判据宽到把"正常渲染器"和"对手画假模型"混成一堆**，超阈值后整条防线放弃。
 
-**实证（10-28 10:46 局，StarlightDeathEntity）**：
+### 2. 两处根因（都不是"判据太严"，是**判据错位**）
 
-```
-[10-28 10:46:18.207] prefixSeal|...StarlightDeathEntity ⇒ [整类: m_8097_, ...]   ← defineSynchedData 被整类封印
-[10-28 10:46:18.182] sealShield|...StarlightDeathEntity#m_7380_  ← 同一类上只挡住了 m_7378_/m_7380_/createAttributes
-```
+**根因①：lambda 合成类的"简单名"是地址哈希。**
 
-⇒ 同步数据没注册 ⇒ 构造器里 `setHealth` → `SynchedEntityData.defineId` 拿不到 dataitem
-⇒ NPE ⇒ **服务端 tick 崩**（`crash-2026-10-28_10.50.01-server.txt`，与 10-27 22:06 那份同栈）。
-
-**修法**：
-
-1. 4 个错名逐个按映射表改正；
-2. `registerGoals` **显式保留**在名单里 —— 它封了不会崩（不产生 NPE），但会让生物失去 AI 目标，
-   那是**战术效果**不是铁律；历史上它一直在名单里（只是挂错了名字），本轮不顺手改行为。
-3. `createAttributes` 在 1.20.1 有 **62 个不同 SRG 名**（id 随描述符变）⇒ 穷举必漏 ⇒
-   新增 `SealShield.forbiddenByShape(desc)`：**按返回类型**挡注册面
-   （`AttributeSupplier` / `AttributeSupplier$Builder` / `EntityDataAccessor`），名字无关、62 个变体全覆盖。
-   接在 `sealMethod` 这个**唯一写入点**上，与既有的两道铁律兜底并列。
-
-### 2. 顺手挖出的第二处：A1 字段读闸打到了我方自己的 mixin handler
-
-`docs/61 §2.4` 2026-10-25 就给了修法，一直没落地。实测仍在发生：
-10-27 18:47 局 `actions.log` 有 **39 条** `fieldRead`，全部是 `← net.minecraft.*` 宿主类。
-
-根因：A1 只判「**被改写的类**是不是 `com/terminalbane/*`」，而我方 mixin 注入原版类之后，
-handler 住在 `net.minecraft.` 宿主里 ⇒ 被当成第三方 ⇒ 读 `BaneConfig.xxx` 的指令被改成 `iconst_0=false`
-⇒ **守卫把自己关了**：
+JVM 给隐藏类起的名字形如：
 
 ```
-PacketGuardMixin(packetGuard) / ClientDirectGateMixin(hudRescue)
-LivingEntityHealthGateMixin(dataWriteGuard, hmbAttackCompat)
-LivingWardMixin(voidDescent, wardDeathGuard)
-TeleportGuardMixin / KickGuardMixin / InventoryGuardMixin
-ParticleGuardMixin / SynchedEntityDataGuardMixin …
+committee/nova/mods/avaritia/init/registry/ModEntities$$Lambda$7488/0x00000008011ab050
 ```
 
-**修法**：判据加一条 —— 方法名含 `$terminalbane$`（Mixin 生成名里 modid 段固定）⇒ 跳过 A1。
-A2 字段写闸同一风险，一并跳过（守卫自愈后回写开关是正常逻辑）。
+`simpleName()` 取最后一段 ⇒ 得到 `0x00000008011ab050`（**地址**，不是类名）。后果是连锁的：
+`registrationGlue()`（init/registry/config 保护）在这个字符串上**永远为假**
+⇒ 「注册/初始化类绝不封印」这道护栏对所有 lambda **完全失效**。
+而它们的宿主 `ModEntities` 明明就在 `init/registry` 包里。
 
-### 3. 两道新门禁（这才是重点）
+修法：新增 `simpleNameForJudgement()` —— 名字含 `$$Lambda$` 且简单名以 `0x` 开头时，
+回退到 `$$` 之前的宿主简单名。这是 JVM 隐藏类的命名规则，**结构性判据，不点名任何 mod**。
 
-两处缺陷的共同点：**常量写错了，编译通过、测试全绿、日志照常，只是防线不生效**。
+**根因②：光看简单名不够，还要看包路径。**
 
-| 门禁 | 位置 | 治什么 |
-|---|---|---|
-| `tools/seal-shield-audit.py --gate`（`①u`） | selfcheck | 禁封名单里每个 SRG 名必须在映射表里存在，且与相邻 mojmap 名**真是一对** |
-| `tests/TestSealShieldSrg.java`（`④q3`） | selfcheck | 正确 SRG 被挡 / 结构判据挡住任意变体 / **行为方法不被误挡** |
-| `tests/TestFieldReadSelfHarm.java`（`④q2`） | selfcheck | 同一个类里：我方 handler 读真实值、第三方读点仍被改默认值 |
+宿主的简单名是 `ModEntities` / `ModTileEntities` / `SSModEntityRenderers` ——
+一个 `init`/`registry` 都没有，**只有包路径里有**。
+新增 `registrationGluePath()`：按**路径段**判（`/init/`、`/registry/`），
+不用子串（避免 `myinitpack` 误伤）。
 
-三条都做过**变异测试**（把修复改回去，必须判红）：
+### 3. 补一条结构判据：正常渲染实现不哑火
 
-- `defineSynchedData → m_8099_` ⇒ `①u` 红：`SRG 名与 mojmap 名不配对：defineSynchedData → m_8099_ ｜ 真实 SRG：['m_8097_']`；
-- `ourHandler635 = false` ⇒ `④q2` 红：`A1 自伤未修：我方 handler 读 AgentConfig.fieldReadGuard 仍被改成 false`。
+`isRegisteredRendererShape()` 只沿**父类链**看名字，对三类完全无效：
+注册 lambda（父类 Object）、`RenderLayer` 实现、mcreator 生成的 armor/Layer 模型。
 
-### 4. 落地状态
+新增 `isNormalRenderImplementation(c, m)`，三条同时成立才算"正常渲染实现"：
+
+1. 形参里**没有** `*Event`（事件回调必然有）；
+2. 方法名是渲染器**标准入口**（render / renderRecursively / renderForBone / addLayer /
+   getTextureLocation / create / renderItem / register*）；
+3. 类名（含 lambda 宿主）落在渲染形状里（render/layer/model/armor/baked/provider）。
+
+对手真正用来画假模型的**事件回调**不满足 ①，照旧被处理。
+
+### 4. 效果（用实机那 237 条回放）
+
+| | 条数 |
+|---|---:|
+| 修前命中 | **237**（> 阈值 48 ⇒ 只记账，防线等于没开） |
+| 收窄后 | **39**（< 阈值 ⇒ **真的开始哑火**） |
+| 其中被排除：注册/胶水类 | 125 |
+| 其中被排除：正常渲染实现 | 73 |
+| 剩余里 omnimobs 占 | 21（正是要打的目标） |
+
+### 5. 本轮的第二个教训：**我的第一版测试是假绿**
+
+写 `TestRenderCriteria` 时第一版只断言"辅助方法本身对不对"。
+跑变异测试（把 `renderCallbackReason` 里的调用点删掉）—— **竟然全绿**。
+
+两个原因，都记下来了：
+
+1. **替身类形状不真实**：参数用的是 `Object`，不含 `Render` 字样
+   ⇒ 在更早的"形参含 Render"那道闸就 `return null` 了，新判据根本没执行；
+2. **只测辅助方法 = 没测接线**：必须有一条走**主入口**的端到端断言。
+
+修好测试后重跑变异测试：
+
+```
+变异1（lambda 宿主还原退化为原 simpleName）⇒ ✗ lambda 名还原到宿主 ModEntities
+变异2（删掉正常渲染实现豁免）            ⇒ ✗ 端到端：EntityRenderer.render 不被判为命中
+                                            ✗ 端到端：armor#render 不被判为命中
+```
+
+### 6. 落地状态
 
 | 项 | 结果 |
 |---|---|
-| `selfcheck` | ✅ 全部阶段通过（0 失败），含新增 `①u` / `④q2` / `④q3` |
-| `seal-shield-audit --gate` | ✅ 32 条目 / 14 个 SRG 名全部配对正确 |
-| 装机 | ✅ agent `3b87faba3f78f9fd95359da589ae7448` / mod `8617cb9cb66a231a0bc9586024fb1e16`（双验一致） |
-| 回滚点 | `preCR634-20261028-045830` |
-| 运行期验收 | ⏳ **未做**（未启动游戏）。下一局要看的：`actions.log` 里 `fieldRead|… ← net.minecraft.` = 0；`dataitem` NPE = 0；`[铁律告警] 拒绝封印注册入口` 出现即说明结构判据在动手 |
-
-### 5. 留给下一轮的两条判断
-
-1. **`m_8097_` 为什么会漏**：名单是"手写常量 + 注释解释"，而 SRG 名必须由映射表验证。
-   同类风险还有：`EntityStoreFields` 的字段名、各 mixin 的 `@Inject(method=…)`。
-   前者已由 `⑥ mixin 注入点审计` 覆盖，后者**没有**——建议下一轮加 `field-srg-audit`。
-2. **`[修302 渲染回调哑火]` 本局命中 237 个 > 阈值 48**，仍然只记账不改写。
-   判据偏宽的问题（docs/61 §5 记的 77 → 现在 237）在变大，值得单独一轮收窄。
+| `selfcheck` | ✅ 全阶段通过（0 失败），含新增 `④q4` |
+| 变异测试 | ✅ 两处修复各自可被抓出 |
+| 装机 | ✅ agent `e1a9a5eacefdbf79ecf543dca3ee4d82` / mod `8617cb9cb66a231a0bc9586024fb1e16` |
+| 回滚点 | `preCR636-20261028-055249` |
+| 运行期验收 | ⏳ 未做。下一局要看的：`[修302]` 命中数应 ≤ 48（预计 ~40）且**出现"已哑火 N 个"而不是"只记账"**；omnimobs 的 `MetaBeamRender` 仍应在命中列表里 |
 
 ��越糟。**
 

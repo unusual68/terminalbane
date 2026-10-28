@@ -111,11 +111,73 @@ public final class RenderSilence {
         }
     }
 
+    /**
+     * 【修636 · 2026-10-28】简单类名，但**对 lambda / 隐藏类回退到宿主名**。
+     *
+     * <p>定因（10-28 11:12 局，237 命中）：{@link #simpleName} 对合成 lambda 类返回的是
+     * {@code 0x00000008012121c8} —— 因为 JVM 给它们起的名字形如
+     * <pre>
+     *   committee/nova/mods/avaritia/init/registry/ModEntities$$Lambda$7488/0x00000008011ab050
+     * </pre>
+     * 最后一段是**地址哈希**，不是类名。后果是连锁的：
+     * <ol>
+     *   <li>{@link #registrationGlue} 在 {@code 0x…} 上永远为假 ⇒ 「注册/初始化类绝不封印」
+     *       这道护栏对**所有 lambda 完全失效**；</li>
+     *   <li>而真正的宿主 {@code ModEntities} 明明在 {@code init/registry} 里。</li>
+     * </ol>
+     * 实机代价：136 条命中是 {@code EntityRendererProvider.create}（SRG {@code m_174009_}）
+     * 的注册 lambda —— 封掉它们等于**实体渲染器注册不上**，怪直接被画成隐形。
+     *
+     * <p>做法：名字里含 {@code $$Lambda$} / {@code $/0x} 时，取 {@code $$} 之前的**宿主简单名**。
+     * 这是结构性判据（JVM 的隐藏类命名规则），不点名任何 mod。
+     */
+    static String simpleNameForJudgement(String slashName) {
+        String sn = simpleName(slashName);
+        try {
+            if (sn.indexOf("0x") == 0) {
+                // 形如 <宿主>$$Lambda$NNN/0xADDR ⇒ 回到 $$Lambda$ 之前的宿主名
+                int lam = slashName.indexOf("$$Lambda$");
+                if (lam > 0) {
+                    return simpleName(slashName.substring(0, lam));
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：解析失败就用原简单名（与改名前行为一致，不额外放宽） */
+        }
+        return sn;
+    }
+
     /** 【修369】「注册 / 初始化 / 配置 / 胶水」形状词：这些类一旦整类封印，会把**注册动作**一起封掉
      *  ⇒ 注册进注册表的是 null ⇒ `Can't add null-object to the registry` ⇒ 启动崩（本车实机铁证）。 */
     static final String[] GLUE_WORDS = {
             "init", "config", "regist", "setup", "loader", "factory", "provider", "renderers"
     };
+
+    /**
+     * 【修636】**包路径**里是否含注册/初始化形状的**路径段**（{@code /init/}、{@code /registry/}、
+     * {@code /init}、{@code /registry}）。
+     *
+     * <p>为什么必须单独看路径：实机 136 条注册 lambda 的**类简单名**是
+     * {@code ModEntities} / {@code ModTileEntities} / {@code SSModEntityRenderers} ——
+     * 名字里一个 init/registry 都没有，但它们的**包**正是
+     * {@code committee/nova/mods/avaritia/init/registry/}。
+     * 只看简单名 ⇒ 这道护栏对这些类完全失效（它们正是"注册渲染器"的那批）。
+     *
+     * <p>判据用**路径段**而不是子串：避免 {@code myinitpack} 这类误伤，
+     * 也避免 {@code initialize()} 这种方法名混进来。
+     */
+    static boolean registrationGluePath(String lowerSlash) {
+        try {
+            if (lowerSlash == null) {
+                return false;
+            }
+            return lowerSlash.contains("/init/") || lowerSlash.contains("/registry/")
+                    || lowerSlash.endsWith("/init") || lowerSlash.endsWith("/registry")
+                    || lowerSlash.startsWith("init/") || lowerSlash.startsWith("registry/");
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     /** 【修369】简单类名是否是「注册 / 初始化 / 配置 / 胶水」形状。 */
     static boolean registrationGlue(String lowerSimple) {
@@ -287,7 +349,21 @@ public final class RenderSilence {
             }
             // 【修369】「注册 / 初始化 / 配置 / 胶水」形状的第三方类 ⇒ **整类跳过（方法级也不碰）**：
             //   封掉「注册渲染器 / 注册粒子 / commonSetup」这类方法 ⇒ 注册进去的是 null ⇒ 启动崩（本车实机铁证）。
-            if (registrationGlue(simpleName(c.getName().replace('.', '/')).toLowerCase(java.util.Locale.ROOT))) {
+            // 【修636】两处都要修：
+            //   ① lambda 合成类的简单名是 0x 哈希 ⇒ 用 simpleNameForJudgement 还原宿主；
+            //   ② 光看**简单名**不够：实机 136 条注册 lambda 的宿主叫 ModEntities / ModTileEntities /
+            //      SSModEntityRenderers —— 名字里没有 init/registry，但**包路径**里有
+            //      （committee/nova/mods/avaritia/init/registry/…）⇒ 必须连包路径一起看。
+            //      这正是「注册/初始化类绝不封印」那道护栏原本要保护的东西。
+            String full636 = c.getName().replace('.', '/').toLowerCase(java.util.Locale.ROOT);
+            if (registrationGlue(simpleNameForJudgement(full636))
+                    || registrationGluePath(full636)) {
+                return null;
+            }
+            // 【修636】正常渲染实现（Renderer/Layer/Model 的标准入口、形参无 *Event）⇒ 不哑火。
+            //   这一条治的是「237 命中里 ~100 条是正常渲染器」——判据宽到超阈值后整条防线放弃，
+            //   等于既没保护画面、也没拦住对手。
+            if (isNormalRenderImplementation(c, m)) {
                 return null;
             }
             boolean sub = false;
@@ -303,7 +379,7 @@ public final class RenderSilence {
             }
             if (!cfg.renderSilenceAll) {
                 // 【修369】形状词只看**简单类名**：包名常自带渲染词（对手包名 flashfur 含 flash ⇒ 整包中招）
-                String cn = simpleName(c.getName().replace('.', '/')).toLowerCase(java.util.Locale.ROOT);
+                String cn = simpleNameForJudgement(c.getName().replace('.', '/')).toLowerCase(java.util.Locale.ROOT);
                 StringBuilder sig = new StringBuilder();
                 for (int i = 0; ps != null && i < ps.length; i++) {
                     if (ps[i] != null) {
@@ -359,6 +435,61 @@ public final class RenderSilence {
             }
         } catch (Throwable ignored) {
             /* 允许：判据失败时按「不是注册渲染器」处理 ⇒ 落到旧行为，不会误放过 */
+        }
+        return false;
+    }
+
+    /**
+     * 【修636 · 2026-10-28】按**方法形状**认「这是正常的渲染器实现，不是对手的渲染回调」。
+     *
+     * <p>为什么 {@link #isRegisteredRendererShape} 不够：它只沿**父类链**看名字，
+     * 对下面三类完全无效（10-28 11:12 局 237 命中里约 100 条属于它们）：
+     * <ul>
+     *   <li>{@code EntityRendererProvider.create} 的注册 lambda（父类是 Object，名字是 0x 哈希）；</li>
+     *   <li>{@code RenderLayer.render}（不是 EntityRenderer 子类，是 {@code RenderLayer} 抽象基类的实现）；</li>
+     *   <li>{@code *armor#render} / {@code *Layer#render}（mcreator 生成的正常盔甲/图层模型）。</li>
+     * </ul>
+     *
+     * <p>判据（三条，全部客观、不点名任何 mod）：
+     * <ol>
+     *   <li>方法签名里**没有** {@code Render*Event} 之外的「事件回调」特征 ——
+     *       正常的 render 方法形参是 {@code PoseStack/VertexConsumer/MultiBufferSource/…}，
+     *       而事件回调的形参里必有 {@code *Event}；</li>
+     *   <li>方法名是渲染器**标准入口**（render / renderRecursively / renderForBone / addLayer /
+     *       getTextureLocation / create / register*）—— 这些是「被框架调用去画东西」，
+     *       哑火它们 = 画面消失，而不是「对手偷偷画假模型」；</li>
+     *   <li>类名（含 lambda 宿主）落在渲染形状里（Renderer / Layer / Model / armor）。</li>
+     * </ol>
+     *
+     * <p>只要 ①②③ 同时成立 ⇒ 这是正常渲染实现 ⇒ 不哑火。
+     * 对手真正用来画假模型的事件回调（形参是 {@code *Event}）不满足 ①，照旧被处理。
+     */
+    static boolean isNormalRenderImplementation(Class<?> c, Method m) {
+        try {
+            // ① 形参里有 *Event ⇒ 这是事件回调，不是正常渲染入口
+            Class<?>[] ps = m.getParameterTypes();
+            for (int i = 0; ps != null && i < ps.length; i++) {
+                if (ps[i] != null && ps[i].getName().endsWith("Event")) {
+                    return false;
+                }
+            }
+            // ② 方法名必须是渲染器标准入口
+            String mn = m.getName();
+            boolean standardEntry = "render".equals(mn) || "renderRecursively".equals(mn)
+                    || "renderForBone".equals(mn) || "addLayer".equals(mn)
+                    || "getTextureLocation".equals(mn) || "create".equals(mn)
+                    || "renderItem".equals(mn) || "renderModel".equals(mn)
+                    || mn.startsWith("register");
+            if (!standardEntry) {
+                return false;
+            }
+            // ③ 类名（含 lambda 宿主）落在渲染形状里
+            String host = simpleNameForJudgement(c.getName().replace('.', '/'))
+                    .toLowerCase(java.util.Locale.ROOT);
+            return host.contains("render") || host.contains("layer") || host.contains("model")
+                    || host.contains("armor") || host.contains("baked") || host.contains("provider");
+        } catch (Throwable ignored) {
+            /* 允许：判据失败按「不是正常渲染实现」处理 ⇒ 落到旧行为，不额外放宽拦截 */
         }
         return false;
     }
