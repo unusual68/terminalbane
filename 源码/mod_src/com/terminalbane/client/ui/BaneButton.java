@@ -19,6 +19,8 @@ import com.terminalbane.core.BaneConfig;
 public class BaneButton extends Button {
 
     private final boolean accentHover;
+    /** 【修647】主按钮（婉月皮肤下画成近黑实心；保存/主操作用它）。 */
+    private boolean primary;
 
     public BaneButton(int x, int y, int width, int height, Component message, OnPress onPress) {
         this(x, y, width, height, message, onPress, true);
@@ -33,8 +35,28 @@ public class BaneButton extends Button {
         return new BaneButton(x, y, width, height, message, onPress);
     }
 
+    /** 【修647】标记成主按钮（婉月皮肤下 = 近黑实心 + 白字）。 */
+    public BaneButton primary(boolean value) {
+        this.primary = value;
+        return this;
+    }
+
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 【修647】婉月皮肤优先：浅灰胶囊（主按钮=近黑，由 accentHover 之外的口径决定，见下）
+        if (WanyueSkin.active()) {
+            boolean hovered = this.isHoveredOrFocused() && this.active;
+            boolean pressed = hovered && Minecraft.getInstance().mouseHandler.isLeftPressed();
+            boolean primary = this.primary;
+            WanyueSkin.button(graphics, getX(), getY(), getWidth(), getHeight(),
+                    hovered, pressed, this.active, primary);
+            String label = getMessage().getString();
+            Font font = Minecraft.getInstance().font;
+            int color = !this.active ? WanyueSkin.TEXT_MUTED : (primary ? 0xFFFFFFFF : WanyueSkin.TEXT);
+            WanyueSkin.centered(graphics, font, label, getX() + getWidth() / 2,
+                    getY() + (getHeight() - 8) / 2, color, false);
+            return;
+        }
         // 【第32轮修93】MC 原版风格：直接回退到原版按钮绘制（扁平灰按钮 + 原版悬停高亮）
         if (BaneConfig.vanillaUi) {
             super.renderWidget(graphics, mouseX, mouseY, partialTick);

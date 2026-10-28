@@ -482,6 +482,193 @@
         ],
         "createdAt": 1793166318307,
         "updatedAt": 1793166318307
+      },
+      "e1c7ae0a-306b-4e4d-ad0f-34d5965bf33b": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**验证必须读构建产物 jar，不能读源码目录**。\n\n原因（2026-10-28 修641 实测）：构建脚本 `构建/build-mod.sh` 先 `cp -r 源码/mod_res/.` 再 `cp -r 源码/mod_tex/.`，后写覆盖先写。`bane_sword_2d_mask.png` 两个目录都有 ⇒ 新图写进 mod_res 被 mod_tex 的旧图覆盖，修640 的星空一次都没显示过，而当时的\"验证\"数的是 mod_res 里那张没进 jar 的图 ⇒ 假绿。\n\n做法：\n- 二进制资源只留一份（放 `源码/mod_tex/`），mod_res 里不留同名副本；\n- 验收一律 `python3 - <<PY` 解 `build-mod/build/reobfJar/output.jar`（或装机路径）再看内容；\n- 门禁：`tools/asset-conflict-audit.py`（同名不同内容即判红，selfcheck ①b2）、`tools/shader-protocol-audit.py`（从 jar 验着色器协议，selfcheck ⑧c）。\n\n出处：修641，经验账本 L-16。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "构建产物",
+          "jar",
+          "验证",
+          "假绿",
+          "mod_res",
+          "mod_tex",
+          "覆盖",
+          "l-16",
+          "修641",
+          "mask",
+          "着色器"
+        ],
+        "createdAt": 1793182450494,
+        "updatedAt": 1793182450494
+      },
+      "939ed2d2-c705-4466-b2af-57c05ecd2708": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：跑 selfcheck 或任何读 `build-mod/build/reobfJar/output.jar` 的门禁时，**不要同时跑 `构建/build-mod.sh`**。\n\n原因：build-mod.sh 开头就 `rm -rf $PROJ`，会清空 build-mod 工程目录；此时并发的 selfcheck 会在 ⑧b/⑧c 阶段读到不存在的 jar，报出假失败（本轮实测：⑧b 报 \"class not found: SetPosTraceMixin\"，⑧c 报 \"找不到产物\"）。\n\n做法：构建与 selfcheck 串行跑；看到 ⑧b/⑧c 报\"找不到产物/类\"先确认是不是并发构建，再判断真假。",
+        "keywords": [
+          "dshamc",
+          "selfcheck",
+          "构建",
+          "build-mod",
+          "并发",
+          "假失败",
+          "reobfjar",
+          "output.jar"
+        ],
+        "createdAt": 1793182450534,
+        "updatedAt": 1793182450534
+      },
+      "bc49048a-89d1-4ed6-890d-0676f24e114c": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**给封印判据加护栏时，必须放在所有路径的汇合点，不要在单个判据里补**。\n\n事故（2026-10-28 修642，L-11 第二次复发）：修639 发现「修330 清实体链」把实体类整类封印导致生物隐形，修法是给那一条路加 isEntityClassBytes。下一轮用户报一模一样的症状——因为把类送进封印的入口有 9 处（指纹追封/渲染形状/重建链/表哑火/清实体/动态调用点/补丁器/冒名者/行为追封），主凶是没被覆盖的「修626-AM 指纹追封」（114 条/52 个实体类）。\n\n正确做法：9 处 seal = true 全部汇合到 BytecodeEditor 里 decideMethod 之前那一处，在那里加一次判据（见 agent/EntityGuard.java）。\n\n护栏必须放行的两种情况：①用户显式点名（NameMatch.isNamedClass）；②对手注入的方法（handler$… / yukari$…）——拦的是「整类封掉实体」，不是「不许封注入代码」。\n\n出处：经验账本 L-21。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "封印",
+          "护栏",
+          "汇合点",
+          "l-11",
+          "l-21",
+          "修642",
+          "entityguard",
+          "实体",
+          "bytecodeeditor"
+        ],
+        "createdAt": 1793187504055,
+        "updatedAt": 1793187504055
+      },
+      "9c347db3-ea68-4660-84ca-c1c13b29a29a": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**判断「这个类是不是实体」必须沿父类链向上走，不能只看直接父类**。\n\n原因（2026-10-28 修642 实测）：真实继承链是 BallEntity → Titangodentity → AnimatedEntity → net.minecraft.world.entity.PathfinderMob——直接父类 Titangodentity 里一个 entity 形状词都没有。按名字形状判直接父类的判据，对设备上真实 jar 里的 141 个实体一个都拦不住，而用 ASM 造的「直接继承 LivingEntity」的替身却全绿。\n\n做法：用 loader 逐层 getResourceAsStream(slash + .class) 读 superName，最多 16 层；取不到上层再用名字形状兜底。测试替身必须造三级链且中间层名字无形状词。\n\n出处：经验账本 L-22。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "父类链",
+          "实体判断",
+          "l-22",
+          "修642",
+          "entityguard",
+          "superclass",
+          "替身"
+        ],
+        "createdAt": 1793187504264,
+        "updatedAt": 1793187504264
+      },
+      "48a8b08a-1656-4319-b970-ce61e2a51fc5": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**类名形状判据必须 toLowerCase 后比较**——大小写敏感会静默漏掉整个子类家族。\n\n事故（2026-10-28 修643，L-24）：修642 的实体护栏上线后用户报同样症状。日志里护栏 0 条，实体照旧被封 141 个。\n根因：运行时取不到 mod 类上层字节（getResourceAsStream 对 mod jar 常返回 null），判据退化成只看直接父类名形状。\n真实链 BallEntity → Titangodentity → AnimatedEntity → PathfinderMob，而 Titangodentity 结尾是**小写** entity，\n判据写的 endsWith(\"Entity\")（大写 E）⇒ 漏掉它 ⇒ 所有子类被判成非实体。\n更隐蔽：Titangodentity 自己命中 contains(\"LivingEntity\")，所以它被封时护栏工作正常，只有子类漏了。\n\n修法：类名判据一律 toLowerCase；另加「已确认实体基类」缓存让子类命中。\n验证：拿设备真实 jar 跑（不要只用自己的 ASM 替身），BallEntity/WardentitanEntity 由 false 变 true。\n\n出处：经验账本 L-24。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "大小写",
+          "类名判据",
+          "l-24",
+          "修643",
+          "实体",
+          "entityguard",
+          "tolowercase"
+        ],
+        "createdAt": 1793194074899,
+        "updatedAt": 1793194074899
+      },
+      "8f0f677b-435f-4125-9275-789bea73e91f": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**抄参照物的逐像素资源要逐行打印成 ASCII 图对照，别凭直觉推广规则**。\n\n事故（2026-10-28 修643，L-25）：mask 改了三版才对。\n  ① 全铺+alpha纯255 ⇒ 硬边框\n  ② 「两侧各留1px」⇒ 宽度3的装饰段只剩中间1格被画成星空 ⇒ 用户报「边框有一格被星空占据」\n  ③ 逐行对照才得到真规则：每帧只铺上10行、只铺该行最宽段、整段铺满，边缘靠 alpha 渐变（185→70）不是留白\n\n参照物 infinity_sword_mask 实测规则：y0..7 整段铺 / y8..9 只铺右半 / y10..15 不铺 / 宽度≤2 的段不铺。\n门禁：tools/shader-protocol-audit.py T1b（覆盖率35~70% / alpha不许全255 / 边缘留白>0 / 细段被铺必须为0）。\n\n出处：经验账本 L-25。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "mask",
+          "参照物",
+          "逐行对照",
+          "l-25",
+          "修643",
+          "品红",
+          "alpha渐变"
+        ],
+        "createdAt": 1793194074963,
+        "updatedAt": 1793194074963
+      },
+      "203c59fa-209c-488f-97f0-dbc86b01c8d5": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）取证铁律：**日志混了多个 session，按时间戳切分会拿到假数据**。\n\n事故（2026-10-28 修644，L-26）：我按 `awk '/21:43:45/,0'` 切分 terminalbane-agent.log，\n统计出「本局仍有 52 个实体类被封 ⇒ 护栏没生效」，差点又去改护栏。结论是假的。\n\n原因：该日志是多进程共用，混了 20+ 个 session 标签（«3926» «a253» «bb4b» «83de» «7158»…），\n而且**时间戳会倒退**（21:50 的行后面跟着 14:13 的行，不同进程时钟/时区不同）。\n\n正确切法：①先 `grep -o '«[0-9a-f]\\{4\\}»' | sort | uniq -c` 列出所有 session 与行数；\n②找有 `[完整性] agent md5=…` 且 md5==装机版 的那个；③只统计该标签的行。\n注意同一进程里也可能有多个标签（JVMTI 轮次 5→6→7 跨标签连续），这时按行号连续块合并。\n\n出处：经验账本 L-26。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "取证",
+          "日志",
+          "session",
+          "时间戳",
+          "l-26",
+          "修644",
+          "切分"
+        ],
+        "createdAt": 1793198268762,
+        "updatedAt": 1793198268762
+      },
+      "f603feeb-1902-49c8-a224-9be816565d3f": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）：**任何「用户批准过就永久生效」的开关，都必须能撤销**——只增不减的批准列表 = 没人看得见的永久授权。\n\n事故（2026-10-28 修645，L-27）：用户连续三局报「模组生物看不见」。实体护栏判据本身是对的（本机验证 BallEntity 不被封），\n但实机照旧。诊断日志显示：sealClasses 运行时 193 条（配置只写 1 条），护栏判定 namedByUser=true ⇒ 放行。\n\n根因：Proposals.poll 里 now2（当前批准列表）被收集却**从未使用**：\n  if (APPROVED_LAST.add(dot)) { cfg.sealClasses.add(dot); cfg.sealClasses.add(slash); }\n⇒ 从 terminalbane-approved.txt 删条目不会撤销；APPROVED_LAST 只 add 不 remove；点号+斜杠各一条导致条数翻倍。\n历史点过的批准按钮让实体类永久留在名单里，而护栏「尊重用户意图」就一路放行。.old 日志里有 465 条「已按你的批准纳入封印」。\n\n修法：文件是唯一真相源——每轮 poll 后把本次没读到的条目从 APPROVED_LAST 与 sealClasses（点号+斜杠）撤掉。\n测试 tests/TestApprovalRevoke.java（selfcheck ④q8），变异测试把撤销循环换成空集合 ⇒ 判红 3 条。\n\n出处：经验账本 L-27。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "批准",
+          "撤销",
+          "sealclasses",
+          "proposals",
+          "l-27",
+          "修645",
+          "生物看不见",
+          "namedbyuser"
+        ],
+        "createdAt": 1793200764279,
+        "updatedAt": 1793200764279
+      },
+      "00f8a4ca-74cf-4f69-b997-8eec26562c1d": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc（TerminalBane）渲染铁律：**半透明效果的 rgb 必须跟着 alpha 一起衰减**，否则低 alpha 处会叠成灰白块。\n\n事故（2026-10-28 修646，L-28）：用户截图里剑上出现大片规律灰白方块。\nshader 原本写 `vec4 outColor = vec4(cosmic, maskAlpha * ...)` —— rgb 是完整星空色，只有 a 变小。\n半透明混合（srcalpha/1-srcalpha）下等于「用很小权重叠一层完整亮度的颜色」，\n剑身多层 quad + 多帧动画叠加 ⇒ 低 alpha 处亮色不断累积 ⇒ 灰白。\n而且 alpha 越低 rgb 相对越亮，所以「把边缘 alpha 压更低」会让问题更显眼。\n\n修法：`vec3 cosmicFaded = cosmic * maskA; vec4 outColor = vec4(cosmicFaded, maskA * ...)`。\n三个星空 shader 都要改（item / entity / armor），只改一个另外两个照样出灰白。\n\n门禁：tools/shader-protocol-audit.py 的 T1a（必须存在 `vec3 ...Faded = cosmic * ...maskA`），\n**必须逐文件判定并逐文件报结论**——用全局布尔会让变异测试同时出现「✗失败」和「✓通过」两条矛盾行。\n\n出处：经验账本 L-28。",
+        "keywords": [
+          "dshamc",
+          "terminalbane",
+          "shader",
+          "半透明",
+          "灰白块",
+          "l-28",
+          "修646",
+          "alpha",
+          "cosmicfaded",
+          "mask"
+        ],
+        "createdAt": 1793203098102,
+        "updatedAt": 1793203098102
       }
     }
   }

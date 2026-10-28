@@ -492,6 +492,14 @@ public final class BaneConfig {
      */
     public static boolean vanillaUi = true;
     /**
+     * 【2026-10-29 · 修647】**婉月皮肤**（默认 **true**）：整张控制台换成参照物那套
+     * 「纯白圆角面板 + 深色文字 + 胶囊页签 + 圆角开关/滑条」，并**优先于** {@code vanillaUi}
+     * （理由见 {@link com.terminalbane.client.ui.WanyueSkin} 类注释：新版本装上去就该看见新界面，
+     * 不能被上一轮留下的 {@code vanillaUi=true} 悄悄挡掉）。
+     * <p>关掉它 = 回到原版控件皮肤（{@code vanillaUi}）或终端·全息皮肤。
+     */
+    public static boolean wanyueUi = true;
+    /**
      * 【第32轮修86】**流畅模式**（默认 **true**）：界面/提示卡保留静态外观，砍掉"每帧都在烧 GPU"的部分——
      * <ul>
      *   <li>提示卡：旋转背景三份 → **1 张静态小图**；双环采样 72 步/半环 → **28 步**；描边渐变换成纯色；分隔线 32 段 → 12 段；</li>

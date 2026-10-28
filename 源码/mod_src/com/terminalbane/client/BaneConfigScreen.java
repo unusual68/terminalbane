@@ -11,11 +11,14 @@ import com.terminalbane.client.ModernOptions.ModernOption;
 import com.terminalbane.client.ui.BaneButton;
 import com.terminalbane.client.ui.BaneTab;
 import com.terminalbane.client.ui.BaneTheme;
+import com.terminalbane.client.ui.WanyueLayout;
+import com.terminalbane.client.ui.WanyueSkin;
 import com.terminalbane.core.BaneConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -238,6 +241,9 @@ public class BaneConfigScreen extends Screen {
     /** 第31轮修18：顶栏徽标文本（本页固定，init 时算一次即可，不再每帧拼字符串）。 */
     private String badgeText = "";
 
+    /** 【修647】婉月皮肤的几何（init 时按屏宽算一次；滚动只改正文偏移，不重算面板）。 */
+    private WanyueLayout wl;
+
     public BaneConfigScreen() {
         this(0);
     }
@@ -295,8 +301,10 @@ public class BaneConfigScreen extends Screen {
     /** 【修407】滚动工具（供滚轮/拖动/▲▼ 按钮共用）。 */
     private void scrollBy(int d) {
         try {
-            int avail = Math.max(120, (this.height - CONTENT_BOTTOM_OFF) - CONTENT_TOP);
-            int span = contentSpan(ModernOptions.ROW_HEIGHT + 2, LABEL_STEP);
+            int avail = bandAvail();
+            int span = WanyueSkin.active() && this.wl != null
+                    ? spanWanyue(this.wl.rowWidth)
+                    : contentSpan(ModernOptions.ROW_HEIGHT + 2, LABEL_STEP);
             int max = Math.max(0, span - avail);
             int v = this.scrollY + d;
             if (v < 0) {
@@ -312,6 +320,40 @@ public class BaneConfigScreen extends Screen {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 【修647】正文带的上边界（婉月皮肤 = 页片下方；旧皮肤 = 固定 CONTENT_TOP）。 */
+    private int bandTop() {
+        return WanyueSkin.active() && this.wl != null ? this.wl.bodyTop : CONTENT_TOP;
+    }
+
+    /** 【修647】正文带的下边界（不含）。 */
+    private int bandBottom() {
+        return WanyueSkin.active() && this.wl != null ? this.wl.bodyBottom
+                : (this.contentBottom > 0 ? this.contentBottom
+                : this.height - (this.overflow ? CONTENT_BOTTOM_OFF + 26 : CONTENT_BOTTOM_OFF));
+    }
+
+    /** 【修647】正文带回剩余高度（不低于 120：极端小屏也别滚不动）。 */
+    private int bandAvail() {
+        return Math.max(120, bandBottom() - bandTop());
+    }
+
+    /** 【修647】婉月皮肤下行高（说明类文字按折行数算，其余固定行高）。 */
+    private int rowHeightOf(ModernOption option, int width) {
+        if (!WanyueSkin.active()) {
+            return option instanceof LabelOption ? 20 : ModernOptions.ROW_HEIGHT;
+        }
+        return option.heightFor(width);
+    }
+
+    /** 【修647】按当前皮肤算正文总高（婉月皮肤下每行高度不同，不能用「行数×行高」）。 */
+    private int spanWanyue(int width) {
+        int y = 0;
+        for (ModernOption option : options) {
+            y += rowHeightOf(option, width) + 2;
+        }
+        return Math.max(0, y - 2);
     }
 
     /** 【修410】注册正文控件（记录引用，供滚动时局部清除重建）。 */
@@ -332,23 +374,25 @@ public class BaneConfigScreen extends Screen {
                 removeWidget(w);
             }
             this.contentWidgets.clear();
-            int bottom = this.contentBottom > 0 ? this.contentBottom
-                    : this.height - (this.overflow ? CONTENT_BOTTOM_OFF + 26 : CONTENT_BOTTOM_OFF);
-            int y = CONTENT_TOP - this.scrollY;
+            final boolean wy = WanyueSkin.active() && this.wl != null;
+            int top = bandTop();
+            int bottom = bandBottom();
+            int y = top - this.scrollY;
             for (ModernOption option : this.options) {
-                option.place(this.centerX, y);
+                int rowH = wy ? option.heightFor(this.wl.rowWidth) : ModernOptions.ROW_HEIGHT;
+                option.place(this.centerX, y, wy ? this.wl.rowWidth : ModernOptions.ROW_WIDTH);
                 // 【车45BI ·修553】★滚动卡的主因★ 原来每次重排都为**每一行** buildWidget：
                 // 补全页 200+ 行 ⇒ 每个滚动步长新建 200 个控件对象（30 次/秒 = 6000 对象/秒）。
                 // 现在只给“与正文带相交”的行建控件（一屏 ≈10 个）⇒ 滚动成本降一个数量级。
-                if (y + ModernOptions.ROW_HEIGHT > CONTENT_TOP - 2 && y < bottom + 2) {
+                if (y + rowH > top - 2 && y < bottom + 2) {
                     AbstractWidget widget = option.buildWidget(this.centerX, y);
                     if (widget != null) {
                         addContentWidget(widget);
                     }
                 }
-                y += (option instanceof LabelOption) ? this.labelStep : this.rowStep;
+                y += wy ? rowH + 2 : ((option instanceof LabelOption) ? this.labelStep : this.rowStep);
             }
-            this.cursorY = CONTENT_TOP - this.scrollY;
+            this.cursorY = top - this.scrollY;
         } catch (Throwable ignored) {
         }
     }
@@ -379,7 +423,12 @@ public class BaneConfigScreen extends Screen {
             AgentBridge.refresh();
         } catch (Throwable ignored) {
         }
-        this.centerX = (this.width - ModernOptions.ROW_WIDTH) / 2;
+        // 【修647】婉月皮肤：几何与行宽都由 WanyueLayout 统一切带，不再用固定的 ROW_WIDTH 居中
+        this.wl = new WanyueLayout(this.width, this.height,
+                CAT_PAGES[categoryOf(this.page)].length);
+        this.centerX = WanyueSkin.active()
+                ? this.wl.contentX
+                : (this.width - ModernOptions.ROW_WIDTH) / 2;
         this.options.clear();
         this.contentWidgets.clear(); // 【修410】clearWidgets 已把它一并移除，这里只清引用
         // 第31轮修18：徽标文本只算一次（本页固定），render 里不再拼字符串
@@ -390,6 +439,13 @@ public class BaneConfigScreen extends Screen {
 
         // 【修379】页表分发（唯一真源）：原来这里是一段 38 分支的 switch，与短名/分组三处各写一份。
         buildCurrentPage();
+
+        // 【修647】婉月皮肤：走独立的一套排版（左侧竖排大类 + 顶部页片 + 白色行卡片）。
+        //   两条路径**共用** options 列表与页表，只换“怎么摆”；旧路径原样保留，关掉 wanyueUi 即回退。
+        if (WanyueSkin.active()) {
+            layoutWanyue();
+            return;
+        }
 
         // 排版 + 注册控件（行距 44 / Label 26）；第31轮修13：正文从 CONTENT_TOP 开始（上面两行是导航）
         // 【车45BH ·修552】先按“底部只有一行按钮”的底界压行距；若仍溢出 ⇒ 判定 overflow，
@@ -636,15 +692,220 @@ public class BaneConfigScreen extends Screen {
     private static boolean inBand(ModernOption option, int bandTop, int bandBot) {
         try {
             int y = option.y;
-            return y + ModernOptions.ROW_HEIGHT > bandTop && y < bandBot;
+            // 【修647】婉月皮肤下说明行会折行 ⇒ 判定要用该行自己的高度，否则最后一行会被判成不可见
+            int h = WanyueSkin.active() ? Math.max(ModernOptions.ROW_HEIGHT, option.heightFor(option.rowWidth))
+                    : ModernOptions.ROW_HEIGHT;
+            return y + h > bandTop && y < bandBot;
         } catch (Throwable t) {
             return true; // 读不到就当可见（宁可多画一行，不要整页空白）
         }
     }
 
+
+    // ================================================================== 婉月皮肤（修647）
+    //
+    // 为什么整块单列：旧皮肤的坐标散在 init / render / mouseClicked 三处各自算，
+    // 历史上正是这样才反复出现"按钮压字 / 点不中 / 滚出屏幕"。婉月皮肤把几何收进
+    // WanyueLayout，下面四个方法只做"按 layout 取位 + 画/命中"，不再自己算 y。
+
+    /** 婉月皮肤：构建控件（左侧竖排大类 + 顶部页片 + 正文卡片 + 底栏）。 */
+    private void layoutWanyue() {
+        this.rowStep = ModernOptions.ROW_HEIGHT + 2;
+        this.labelStep = LABEL_STEP;
+        this.contentBottom = this.wl.bodyBottom;
+
+        int span = spanWanyue(this.wl.rowWidth);
+        int avail = bandAvail();
+        this.overflow = span > avail;
+        int maxScroll = Math.max(0, span - avail);
+        this.scrollY = Mth.clamp(this.scrollY, 0, maxScroll);
+
+        int y = this.wl.bodyTop - this.scrollY;
+        for (ModernOption option : this.options) {
+            int rowH = option.heightFor(this.wl.rowWidth);
+            option.place(this.centerX, y, this.wl.rowWidth);
+            if (y + rowH > this.wl.bodyTop - 2 && y < this.wl.bodyBottom + 2) {
+                AbstractWidget widget = option.buildWidget(this.centerX, y);
+                if (widget != null) {
+                    addContentWidget(widget);
+                }
+            }
+            y += rowH + 2;
+        }
+        this.cursorY = this.wl.bodyTop - this.scrollY;
+
+        // 左侧竖排大类（点击跳到该大类第一页）；页签高/间距由可用高度反算（见 WanyueLayout.tabH）
+        int tabN = CAT_NAMES.length;
+        for (int i = 0; i < tabN; i++) {
+            final int target = CAT_PAGES[i][0];
+            addRenderableWidget(new BaneTab(this.wl.tabX(), this.wl.tabY(i, tabN), this.wl.tabW(),
+                    this.wl.tabH(tabN), Component.literal(CAT_NAMES[i]), i == categoryOf(this.page),
+                    b -> jumpTo(target)));
+        }
+        // 顶部页片：**永远一行**，放不下就左右翻页（窗口跟着当前页走）。
+        //   为什么不做多行：多行页片会把正文带挤没（修647 的几何测试实测过，见 WanyueLayout 注释）。
+        int[] pages = CAT_PAGES[categoryOf(this.page)];
+        int start = this.wl.chipWindowStart(indexInCategory(this.page));
+        int slots = Math.min(pages.length - start, this.wl.chipPerRow);
+        for (int slot = 0; slot < slots; slot++) {
+            final int target = pages[start + slot];
+            addRenderableWidget(new BaneTab(this.wl.chipXAt(slot), this.wl.chipTop, this.wl.chipW(),
+                    WanyueLayout.CHIP_H, Component.literal(PAGE_SHORT[target]), target == this.page,
+                    b -> jumpTo(target)));
+        }
+        if (this.wl.chipArrows) {
+            final int shift = Math.max(1, this.wl.chipPerRow);
+            addRenderableWidget(new BaneTab(this.wl.arrowLeftX(), this.wl.chipTop, this.wl.arrowW(),
+                    WanyueLayout.CHIP_H, Component.literal("‹"), false,
+                    b -> jumpChipWindow(start - shift)));
+            addRenderableWidget(new BaneTab(this.wl.arrowRightX(), this.wl.chipTop, this.wl.arrowW(),
+                    WanyueLayout.CHIP_H, Component.literal("›"), false,
+                    b -> jumpChipWindow(start + shift)));
+        }
+        // 底栏：溢出时给一排滚动按钮（手机没有滚轮），右侧固定「保存并关闭」
+        if (this.overflow) {
+            int by = this.wl.footerButtonY();
+            int bx = this.wl.panelX + 12;
+            addRenderableWidget(new BaneButton(bx, by, 48, 20, Component.literal("▲ 上"), b -> scrollBy(-stepPx())));
+            addRenderableWidget(new BaneButton(bx + 52, by, 48, 20, Component.literal("▼ 下"), b -> scrollBy(stepPx())));
+            addRenderableWidget(new BaneButton(bx + 104, by, 44, 20, Component.literal("⤒"), b -> scrollTop()));
+        }
+        addRenderableWidget(new BaneButton(this.wl.saveX(), this.wl.saveY(), this.wl.saveW(), this.wl.saveH(),
+                Component.literal("保存并关闭"), b -> {
+                    BaneConfig.save();
+                    AgentBridge.flush();
+                    this.onClose();
+                }).primary(true));
+    }
+
+    /**
+     * 页片窗口翻页：跳到本大类里“窗口移动 {@code shift} 格”后最左那一页。
+     * <p>为什么跳的是“那一页”而不是只改窗口偏移：本界面的页是**每次跳转都重建 Screen**的结构
+     * （{@code jumpTo}），窗口偏移没有单独的持久状态；而“当前页居中”的窗口算法本身
+     * （{@link WanyueLayout#chipWindowStart}）保证翻过去之后这一格仍在窗口里，不会翻丢。</p>
+     */
+    private void jumpChipWindow(int index) {
+        int[] pages = CAT_PAGES[categoryOf(this.page)];
+        if (pages.length == 0) {
+            return;
+        }
+        int clamped = Mth.clamp(index, 0, pages.length - 1);
+        jumpTo(pages[clamped]);
+    }
+
+    /** 一格滚动的像素（约半屏）。 */
+    private int stepPx() {
+        return Math.max(80, bandAvail() / 2);
+    }
+
+    /** 婉月皮肤：整屏绘制。 */
+    private void renderWanyue(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        WanyueSkin.backdrop(graphics, this.width, this.height);
+        WanyueSkin.panel(graphics, this.wl.panelX, this.wl.panelY, this.wl.panelW, this.wl.panelH, 16.0F);
+
+        drawWanyueHeader(graphics, mouseX, mouseY);
+        // 侧栏分隔线（页签本身由 BaneTab 画，见 super.render 之前/之后的顺序说明）
+        graphics.fill(this.wl.sidebarDividerX(), this.wl.panelY + WanyueLayout.HEADER_H + 6,
+                this.wl.sidebarDividerX() + 1, this.wl.panelY + this.wl.panelH - WanyueLayout.FOOTER_H - 4,
+                WanyueSkin.HAIRLINE);
+        // 页片底纹（一行）：给“页片只占一行”这件事一个可见的边界，滑动区不会和正文混在一起
+        WanyueSkin.divider(graphics, this.wl.contentX, this.wl.chipTop + WanyueLayout.CHIP_H + 2,
+                this.wl.rowWidth);
+
+        drawWanyueInfo(graphics);
+        drawWanyueBody(graphics, mouseX, mouseY);
+
+        // 控件（页签/页片/开关/滑条/按钮）统一由 Screen 画在正文之上
+        super.render(graphics, mouseX, mouseY, partialTick);
+
+        for (ModernOption option : options) {
+            if (inBand(option, bandTop() - 2, bandBottom())) {
+                option.renderTooltipIfHovered(graphics, mouseX, mouseY);
+            }
+        }
+        if (this.overflow) {
+            String sctx = this.scrollY <= 0 ? "▼ 还有更多（点 ▼ 下 / 拖动）"
+                    : "▲▼ 偏移 " + this.scrollY + "（点 ⤒ 回顶 / 拖动）";
+            WanyueSkin.text(graphics, this.font, sctx, this.wl.panelX + 156, this.wl.footerButtonY() + 6,
+                    WanyueSkin.TEXT_MUTED, false);
+        }
+    }
+
+    /** 顶栏：左侧短竖条 + 标题；右侧关闭圆钮。 */
+    private void drawWanyueHeader(GuiGraphics graphics, int mouseX, int mouseY) {
+        int bx = this.wl.titleBarX();
+        int by = this.wl.panelY + 12;
+        graphics.fill(bx, by, bx + 3, by + 14, WanyueSkin.SELECTED);
+        WanyueSkin.text(graphics, this.font, "元设定权柄 · 根源中枢", this.wl.titleX(), this.wl.titleY(),
+                WanyueSkin.TEXT, true);
+
+        int d = this.wl.closeD();
+        int cx = this.wl.closeCx();
+        int cy = this.wl.closeCy();
+        boolean hover = inside(mouseX, mouseY, cx - d / 2, cy - d / 2, d, d);
+        WanyueSkin.pill(graphics, cx - d / 2, cy - d / 2, d, d, false, hover);
+        WanyueSkin.centered(graphics, this.font, "×", cx, cy - 4, hover ? WanyueSkin.TEXT : WanyueSkin.TEXT_DIM, true);
+    }
+
+    /** 内容区顶部的说明条：当前大类 / 第几页 / 全名（替代旧皮肤的徽标）。 */
+    private void drawWanyueInfo(GuiGraphics graphics) {
+        int cat = categoryOf(this.page);
+        String info = CAT_NAMES[cat] + " · " + (indexInCategory(this.page) + 1) + "/" + CAT_PAGES[cat].length
+                + "  " + PAGE_FULL[this.page];
+        WanyueSkin.text(graphics, this.font, ellipsize(info, this.wl.rowWidth - 8, false),
+                this.wl.contentX, this.wl.infoTop + 6, WanyueSkin.TEXT_DIM, false);
+    }
+
+    /** 正文：只在正文带内裁剪绘制行卡片（裁剪必须 try/finally 配对，见修555）。 */
+    private void drawWanyueBody(GuiGraphics graphics, int mouseX, int mouseY) {
+        int top = bandTop();
+        int bottom = bandBottom();
+        graphics.enableScissor(this.wl.contentX - 4, Math.max(0, top - 2),
+                this.wl.contentRight + 4, Math.min(this.height, bottom + 2));
+        try {
+            for (ModernOption option : options) {
+                if (inBand(option, top - 2, bottom)) {
+                    option.renderRow(graphics, mouseX, mouseY);
+                }
+            }
+        } finally {
+            graphics.disableScissor();
+        }
+    }
+
+    /** 【修647】矩形命中（婉月块用；旧皮肤仍用各自的内联判定，不改动）。 */
+    private static boolean inside(double mx, double my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    /** 【修647】按像素宽度把文字裁成「…」结尾（白底面板上不许文字冲出卡片）。 */
+    private String ellipsize(String text, int maxWidth, boolean bold) {
+        if (text == null || text.isEmpty() || maxWidth <= 0) {
+            return "";
+        }
+        if (this.font.width(text) <= maxWidth) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            if (this.font.width(out.toString() + text.charAt(i) + "…") > maxWidth) {
+                break;
+            }
+            out.append(text.charAt(i));
+        }
+        return out + "…";
+    }
+
+
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         flushScroll(false); // 【修410】拖动中的待滚量按帧推进（松手会 force 收尾）
         this.renderBackground(graphics);
+        // 【修647】婉月皮肤：压暗背景 + 白色圆角面板 + 顶栏/侧栏/说明条/页片/正文/底栏。
+        //   这条分支**先于** vanillaUi 判定 —— 否则上一轮留下的 vanillaUi=true 会把新皮肤整段跳过。
+        if (WanyueSkin.active() && this.wl != null) {
+            renderWanyue(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
         // 【第32轮修93】MC 原版风格：不铺玻璃面板 / 不画彩虹标题；像原版那样：左上白标题 + 右侧灰徽标
         if (BaneConfig.vanillaUi) {
             graphics.drawString(this.font, this.title, 12, 10, 0xFFFFFFFF, false);
@@ -678,9 +939,8 @@ public class BaneConfigScreen extends Screen {
         }
         // 【车45BG ·修551】滚动重叠修复：行**只在正文带内绘制**（原来整页所有行都画 ⇒
         // 往上滚的行会盖到顶部页签、往下滚的行盖到底部按钮/提示上，就是“上下滑动会重叠”）
-        int bandTop = CONTENT_TOP - 2;
-        int bandBot = this.contentBottom > 0 ? this.contentBottom
-                : this.height - (this.overflow ? CONTENT_BOTTOM_OFF + 26 : CONTENT_BOTTOM_OFF);
+        int bandTop = bandTop() - 2;
+        int bandBot = bandBottom();
         if (this.overflow) {
             graphics.enableScissor(0, Math.max(0, bandTop), this.width, Math.min(this.height, bandBot));
         }

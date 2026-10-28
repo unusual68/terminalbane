@@ -26,6 +26,16 @@ public abstract class BaneSlider extends AbstractSliderButton {
 
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 【修647】婉月皮肤优先：细轨道 + 深色进度 + 圆钮；数值画在**上一行右端**（与名称同一行）
+        if (WanyueSkin.active()) {
+            boolean hover = this.isHovered() || this.isFocused();
+            WanyueSkin.slider(graphics, getX(), getY(), getWidth(), getHeight(), (float) this.value, hover);
+            String text = getMessage().getString();
+            int tw = Minecraft.getInstance().font.width(text);
+            WanyueSkin.text(graphics, Minecraft.getInstance().font, text,
+                    getX() + getWidth() - tw, getY() - 13, WanyueSkin.TEXT_DIM, false);
+            return;
+        }
         // 【第32轮修93】MC 原版风格：回退到原版滑条绘制（原版滑块条 + 数值文案）
         if (BaneConfig.vanillaUi) {
             super.renderWidget(graphics, mouseX, mouseY, partialTick);

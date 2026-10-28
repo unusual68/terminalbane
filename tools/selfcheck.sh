@@ -242,6 +242,17 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④l 点名判据真值表（五处判据必须共用 NameMatch）════"
 javac --release 8 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestNameMatch.java 2>/dev/null || { echo "❌ javac 编译失败：TestNameMatch"; exit 1; }
 java -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestNameMatch | tail -1 || { echo "❌ 点名判据不一致（五处判据必须共用 NameMatch）"; exit 1; }
+echo "════ ④w 婉月皮肤几何（版面不许重叠 / 正文带必须有高度 / 页片只占一行：修647）════"
+# 【修647】为什么放在"编译 mod"之后：这个几何类刻意不 import net.minecraft（见 L-29/L-30），
+#   所以可以脱离客户端单测 —— 但它编的是**源码**，不是 jar；必须确认源码本身没问题。
+#   判据带反面对照（手工造"页片折行"的坏值，判据必须能判出有害），并在 CHANGELOG 里记录了变异测试。
+rm -rf /tmp/wytest && mkdir -p /tmp/wytest/src/com/terminalbane/client/ui /tmp/wytest/out
+cp 源码/mod_src/com/terminalbane/client/ui/WanyueLayout.java /tmp/wytest/src/com/terminalbane/client/ui/
+cp tests/TestWanyueLayout.java /tmp/wytest/src/com/terminalbane/client/ui/
+(cd /tmp/wytest && javac -encoding UTF-8 -d out src/com/terminalbane/client/ui/WanyueLayout.java src/com/terminalbane/client/ui/TestWanyueLayout.java) \
+  || { echo "❌ javac 编译失败：WanyueLayout/TestWanyueLayout"; exit 1; }
+java -Dfile.encoding=UTF-8 -cp /tmp/wytest/out com.terminalbane.client.ui.TestWanyueLayout | tail -2 \
+  || { echo "❌ 婉月皮肤几何回归失败（版面重叠 / 正文带被挤没 / 页片折行回退）"; exit 1; }
 echo "════ ⑤ mod 侧冒烟（离线静态断言，治"界面拨了不生效/静默失效"）════"
 python3 tools/smoke-mod.py | tail -3 || { echo "❌ mod 冒烟失败 ⇒ 看上面指出的断言"; exit 1; }
 echo "════ ⑥ mixin 注入点审计（治 SRG 写错导致的功能静默失效）════"

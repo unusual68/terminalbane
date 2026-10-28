@@ -27,6 +27,24 @@ public class BaneTab extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 【修647】婉月皮肤优先：胶囊（选中=近黑底白字；未选中=浅灰底深字），超宽自动缩字号
+        if (WanyueSkin.active()) {
+            boolean hovered = this.isHoveredOrFocused();
+            WanyueSkin.pill(graphics, getX(), getY(), getWidth(), getHeight(), this.selected, hovered);
+            Font font = Minecraft.getInstance().font;
+            String label = getMessage().getString();
+            float tw = font.width(WanyueSkin.plain(WanyueSkin.tone(label)));
+            float avail = getWidth() - 6.0F;
+            float scale = tw > avail && tw > 0.0F ? Math.max(0.62F, avail / tw) : 1.0F;
+            var pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(getX() + getWidth() / 2.0F, getY() + (getHeight() - 8 * scale) / 2.0F, 0.0F);
+            pose.scale(scale, scale, 1.0F);
+            int color = this.selected ? 0xFFFFFFFF : (hovered ? WanyueSkin.TEXT : WanyueSkin.TEXT_DIM);
+            graphics.drawString(font, WanyueSkin.component(label, false), -Math.round(tw / 2.0F), 0, color, false);
+            pose.popPose();
+            return;
+        }
         // 【第32轮修93】MC 原版风格：回退到原版按钮绘制（页签 = 小号灰按钮）
         if (BaneConfig.vanillaUi) {
             super.renderWidget(graphics, mouseX, mouseY, partialTick);

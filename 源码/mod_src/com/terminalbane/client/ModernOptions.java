@@ -5,6 +5,7 @@ import com.terminalbane.client.ui.BaneSlider;
 import com.terminalbane.client.ui.BaneSwitch;
 import com.terminalbane.client.ui.BaneTheme;
 import com.terminalbane.client.ui.RoundedRectRenderer;
+import com.terminalbane.client.ui.WanyueSkin;
 import com.terminalbane.core.BaneConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -67,11 +68,38 @@ public final class ModernOptions {
         /** 构建控件（返回 null = 这一行没有独立控件，比如分类标题）。 */
         public abstract AbstractWidget buildWidget(int x, int y);
 
+        /** 【修647】婉月皮肤下这一行需要多高（说明类文字要折行，固定 24 会把字压到下一行）。 */
+        public int heightFor(int width) {
+            return ROW_HEIGHT;
+        }
+
+        /**
+         * 【修647】婉月皮肤下控件是否与名称<b>同一行</b>（开关/枚举/按钮 = 是，放右侧；滑条/文本框 = 否，放下一行）。
+         * <p>这是参照物那套“左边名字、右边控件”的排版依据；名称的垂直位置也由它决定。</p>
+         */
+        public boolean inlineControl() {
+            return false;
+        }
+
+        /** 【修647】名称右侧还要留多少像素（滑条行给数值、开关行给轨道）。 */
+        protected int nameReserve() {
+            return inlineControl() ? 168 : 24;
+        }
+
         /** 画行背景 + 名称（在 widgets 之下）。第30轮修1：换风格——纯色深底 + 青蓝细描边 + 左强调条（无彩虹/无扫光）。 */
         public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
             boolean hovered = isHovered(mouseX, mouseY);
             // 【第32轮修93】MC 原版风格：不画行底/描边/强调条（与原版选项屏一样，只有文字 + 右侧控件）
             // 【第32轮修94】修「按钮压字」：行名画在**上半格**（y+5），控件条从 y+20 开始，互不遮挡
+            if (WanyueSkin.active()) {
+                // 【修647】婉月皮肤：白色圆角卡片 + 发丝边 + 深色名称；控件由各控件类画在右侧/下一行
+                WanyueSkin.card(graphics, x, y, rowWidth, ROW_HEIGHT, 10.0F, hovered);
+                int nameY = inlineControl() ? y + (ROW_HEIGHT - 8) / 2 : y + 6;
+                WanyueSkin.text(graphics, Minecraft.getInstance().font,
+                        ellipsize(tbPlain(name).getString(), rowWidth - nameReserve()), x + 12, nameY,
+                        WanyueSkin.TEXT, false);
+                return;
+            }
             if (BaneConfig.vanillaUi) {
                 graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 5,
                         hovered ? 0xFFFFA0 : 0xE0E0E0, false);
@@ -84,6 +112,23 @@ public final class ModernOptions {
             RoundedRectRenderer.fillRounded(graphics, x + 2.0F, y + 4.0F, 2.0F, ROW_HEIGHT - 8.0F, 1.0F,
                     null, hovered ? BaneTheme.ACCENT : 0x5538E1FF);
             graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 9, y + 4, BaneTheme.TEXT, false);
+        }
+
+        /** 【修647】超宽文字裁成「…」结尾（白底面板上不许文字冲出卡片）。 */
+        protected static String ellipsize(String text, int maxWidth) {
+            net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
+            if (text == null || maxWidth <= 0 || font.width(text) <= maxWidth) {
+                return text == null ? "" : text;
+            }
+            String suffix = "…";
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < text.length(); i++) {
+                if (font.width(out.toString() + text.charAt(i) + suffix) > maxWidth) {
+                    break;
+                }
+                out.append(text.charAt(i));
+            }
+            return out + suffix;
         }
 
         public boolean isHovered(int mouseX, int mouseY) {
@@ -117,6 +162,13 @@ public final class ModernOptions {
 
         @Override
         public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            // 【修647】婉月皮肤：分类标题 = 一条浅灰胶囊 + 深色粗字
+            if (WanyueSkin.active()) {
+                WanyueSkin.pill(graphics, x, y + 1.0F, rowWidth, 22.0F, false, false);
+                WanyueSkin.text(graphics, Minecraft.getInstance().font, tbPlain(name).getString(), x + 12, y + 8,
+                        WanyueSkin.TEXT, true);
+                return;
+            }
             // 【第32轮修93】MC 原版风格：分类标题 = 纯白文字行
             if (BaneConfig.vanillaUi) {
                 graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 8, 0xFFFFFFFF, false);
@@ -143,8 +195,30 @@ public final class ModernOptions {
             return null;
         }
 
+        /** 【修647】婉月皮肤下按折行数给高度（白底折行后固定 24 会把下一行压掉）。 */
+        @Override
+        public int heightFor(int width) {
+            if (!WanyueSkin.active()) {
+                return 24;
+            }
+            int lines = Minecraft.getInstance().font
+                    .split(WanyueSkin.component(tbPlain(name).getString(), false), Math.max(40, width - 12)).size();
+            return Math.max(20, lines * 10 + 6);
+        }
+
         @Override
         public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
+            // 【修647】婉月皮肤：纯文字行（深灰、可折行；说明文案不再压在白底上看不清）
+            if (WanyueSkin.active()) {
+                java.util.List<net.minecraft.util.FormattedCharSequence> lines =
+                        Minecraft.getInstance().font.split(WanyueSkin.component(tbPlain(name).getString(), false), rowWidth - 12);
+                int ly = y + 4;
+                for (net.minecraft.util.FormattedCharSequence line : lines) {
+                    graphics.drawString(Minecraft.getInstance().font, line, x + 8, ly, WanyueSkin.TEXT_DIM, false);
+                    ly += 10;
+                }
+                return;
+            }
             // 【第32轮修93】MC 原版风格：纯文字行（原版灰字）
             if (BaneConfig.vanillaUi) {
                 graphics.drawString(Minecraft.getInstance().font, tbPlain(name), x + 5, y + 8, 0xA0A0A0, false);
@@ -172,12 +246,39 @@ public final class ModernOptions {
             return null;
         }
 
+        /** 【修647】同 LabelOption：按当前状态文本的折行数给高度。 */
+        @Override
+        public int heightFor(int width) {
+            if (!WanyueSkin.active()) {
+                return 24;
+            }
+            String s = "";
+            try {
+                s = textSupplier == null ? "" : String.valueOf(textSupplier.get());
+            } catch (Throwable ignored) {
+                /* 允许：状态取不到就按一行算，不能让界面量高崩掉 */
+            }
+            int lines = Minecraft.getInstance().font
+                    .split(WanyueSkin.component(s, false), Math.max(40, width - 12)).size();
+            return Math.max(20, lines * 10 + 6);
+        }
+
         @Override
         public void renderRow(GuiGraphics graphics, int mouseX, int mouseY) {
             String s = "";
             try {
                 s = textSupplier == null ? "" : String.valueOf(textSupplier.get());
             } catch (Throwable ignored) {
+            }
+            if (WanyueSkin.active()) {
+                java.util.List<net.minecraft.util.FormattedCharSequence> lines =
+                        Minecraft.getInstance().font.split(WanyueSkin.component(s, false), rowWidth - 12);
+                int ly = y + 4;
+                for (net.minecraft.util.FormattedCharSequence line : lines) {
+                    graphics.drawString(Minecraft.getInstance().font, line, x + 8, ly, WanyueSkin.TEXT_DIM, false);
+                    ly += 10;
+                }
+                return;
             }
             if (BaneConfig.vanillaUi) {
                 graphics.drawString(Minecraft.getInstance().font, s, x + 5, y + 8, 0xA0A0A0, false);
@@ -202,8 +303,23 @@ public final class ModernOptions {
             return Component.literal(value ? "§a✓ 开启" : "§c✗ 关闭");
         }
 
+        /** 【修647】婉月皮肤下开关与名称同一行。 */
+        @Override
+        public boolean inlineControl() {
+            return WanyueSkin.active();
+        }
+
         @Override
         public AbstractWidget buildWidget(int x, int y) {
+            if (WanyueSkin.active()) {
+                int trackW = 38;
+                int trackH = 20;
+                return new BaneSwitch(x + rowWidth - trackW - 12, y + (ROW_HEIGHT - trackH) / 2,
+                        trackW, trackH, name, getter, next -> {
+                            setter.accept(next);
+                            BaneConfig.save();
+                        });
+            }
             // 第30轮修1：布尔项 = 全宽可点的行条 + 右侧拨动开关（内部只画一个「开/关」字，不再与标签重叠）
             return new BaneSwitch(x + 8, y + 15, rowWidth - 16, 20, name, getter, next -> {
                 setter.accept(next);
@@ -234,10 +350,22 @@ public final class ModernOptions {
             this.integer = integer;
         }
 
+        /** 【修647】婉月皮肤下数值画在名称行右端 ⇒ 名称要给它让出 56px。 */
+        @Override
+        protected int nameReserve() {
+            return WanyueSkin.active() ? 56 : super.nameReserve();
+        }
+
         @Override
         public AbstractWidget buildWidget(int x, int y) {
+            // 【修647】婉月皮肤：名称在卡片上半行，滑条贴底边（数值由 BaneSlider 画在名称右侧）
+            final boolean wanyue = WanyueSkin.active();
+            final int sx = x + (wanyue ? 12 : 8);
+            final int sy = wanyue ? y + ROW_HEIGHT - 16 : y + 15;
+            final int sw = rowWidth - (wanyue ? 24 : 16);
+            final int sh = wanyue ? 14 : 20;
             // 第29轮修2：圆角滑块（渐变进度 + 圆形滑钮）
-            return new BaneSlider(x + 8, y + 15, rowWidth - 16, 20, Component.empty(),
+            return new BaneSlider(sx, sy, sw, sh, Component.empty(),
                     toRatio(getter.get(), min, max)) {
                 {
                     updateMessage();
@@ -302,8 +430,31 @@ public final class ModernOptions {
             this.values = type.getEnumConstants();
         }
 
+        /** 【修647】婉月皮肤下枚举控件放在名称右侧（同一行）。 */
+        @Override
+        public boolean inlineControl() {
+            return WanyueSkin.active();
+        }
+
         @Override
         public AbstractWidget buildWidget(int x, int y) {
+            if (WanyueSkin.active()) {
+                BaneButton chip = new BaneButton(x + rowWidth - 132, y + (ROW_HEIGHT - 20) / 2, 120, 20,
+                        Component.literal(enumText(false)), button -> {
+                            T cur = getter.get();
+                            int idx = 0;
+                            for (int i = 0; i < values.length; i++) {
+                                if (values[i] == cur) {
+                                    idx = i;
+                                    break;
+                                }
+                            }
+                            setter.accept(values[(idx + 1) % values.length]);
+                            button.setMessage(Component.literal(enumText(false)));
+                            BaneConfig.save();
+                        });
+                return chip;
+            }
             return new BaneButton(x + 8, y + 15, rowWidth - 16, 20, text(), button -> {
                 T current = getter.get();
                 int index = 0;
@@ -340,9 +491,14 @@ public final class ModernOptions {
         }
 
         private Component text() {
+            return Component.literal(enumText(true));
+        }
+
+        /** 【修647】枚举文案：{@code hint=false} 时去掉「(点击切换)」尾巴（胶囊本身就是按钮，不需要提示）。 */
+        private String enumText(boolean hint) {
             String raw = String.valueOf(getter.get());
             String cn = ENUM_CN.getOrDefault(raw, raw);
-            return Component.literal("§e" + cn + " §7(点击切换)");
+            return hint ? "§e" + cn + " §7(点击切换)" : "§e" + cn;
         }
     }
 
@@ -362,8 +518,17 @@ public final class ModernOptions {
 
         @Override
         public AbstractWidget buildWidget(int x, int y) {
-            EditBox box = new EditBox(Minecraft.getInstance().font, x + 8, y + 16, rowWidth - 16, 18,
+            final boolean wanyue = WanyueSkin.active();
+            EditBox box = new EditBox(Minecraft.getInstance().font,
+                    x + (wanyue ? 12 : 8), y + (wanyue ? 18 : 16), rowWidth - (wanyue ? 24 : 16), wanyue ? 16 : 18,
                     Component.literal(""));
+            if (wanyue) {
+                // 【修647】原版 EditBox 自带深色边框和浅色字 ⇒ 白面板上会画成一块深色方块。
+                //   关掉边框、把正文与提示都改成深色，外观才对得上参照物。
+                box.setBordered(false);
+                box.setTextColor(WanyueSkin.TEXT);
+                box.setTextColorUneditable(WanyueSkin.TEXT_MUTED);
+            }
             // 【接手轮 · 复核 P2-9】★上限从 512 提到 64K★：这里编辑的是 callFixes / sealMethods /
             //   drillTargets 这类**名单**键，超长会被 EditBox 在 setValue/输入时**静默截断**并落盘
             //   ⇒ 用户"改完保存了"其实丢了一半（javap 实证：EditBox.setValue 超长先 substring 再回调 responder）。
@@ -389,8 +554,18 @@ public final class ModernOptions {
             this.action = action;
         }
 
+        /** 【修647】婉月皮肤下按钮放在名称右侧（同一行）。 */
+        @Override
+        public boolean inlineControl() {
+            return WanyueSkin.active();
+        }
+
         @Override
         public AbstractWidget buildWidget(int x, int y) {
+            if (WanyueSkin.active()) {
+                return new BaneButton(x + rowWidth - 92, y + (ROW_HEIGHT - 20) / 2, 80, 20,
+                        Component.literal(buttonText), b -> action.accept(b));
+            }
             return new BaneButton(x + 8, y + 15, rowWidth - 16, 20, Component.literal(buttonText), b -> action.accept(b));
         }
     }

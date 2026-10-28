@@ -187,6 +187,7 @@ public static void load() {
         BaneConfig.buffAura = readBool(properties, "buffAura", BaneConfig.buffAura);
         BaneConfig.fancyUi = readBool(properties, "fancyUi", BaneConfig.fancyUi);
         BaneConfig.vanillaUi = readBool(properties, "vanillaUi", BaneConfig.vanillaUi); // 【第32轮修93】
+        BaneConfig.wanyueUi = readBool(properties, "wanyueUi", BaneConfig.wanyueUi); // 【修647】婉月皮肤
         BaneConfig.uiSmooth = readBool(properties, "uiSmooth", BaneConfig.uiSmooth); // 【第32轮修86】
         BaneConfig.fancySword = readBool(properties, "fancySword", BaneConfig.fancySword);
         BaneConfig.starSwordSkin = readBool(properties, "starSwordSkin", BaneConfig.starSwordSkin);
@@ -597,6 +598,7 @@ public static void save() {
         properties.setProperty("buffAura", Boolean.toString(BaneConfig.buffAura));
         properties.setProperty("fancyUi", Boolean.toString(BaneConfig.fancyUi));
         properties.setProperty("vanillaUi", Boolean.toString(BaneConfig.vanillaUi)); // 【第32轮修93】
+        properties.setProperty("wanyueUi", Boolean.toString(BaneConfig.wanyueUi)); // 【修647】婉月皮肤
         properties.setProperty("uiSmooth", Boolean.toString(BaneConfig.uiSmooth)); // 【第32轮修86】
         properties.setProperty("fancySword", Boolean.toString(BaneConfig.fancySword));
         properties.setProperty("starSwordSkin", Boolean.toString(BaneConfig.starSwordSkin));

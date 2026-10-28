@@ -563,6 +563,72 @@ _scr = code_only(src(os.path.join(mod, 'client/BaneConfigScreen.java')))
 check('S41e 页签已注册（保命组）',
       'GateSwitchPage::build' in _scr, '没在 BaneConfigScreen 注册')
 
+# ================= 修647：婉月皮肤（换皮肤时最容易出的"静默无效"）=================
+# 编号用 S115+ 这一段（S42x 已被"反幻想境界"与"总攻链"占用过，撞号会让报告失真）
+# S115：**新皮肤的判定必须先于 vanillaUi**。
+#   事故面（本轮真实遇到，账本 L-29）：上一轮把 vanillaUi 的默认值改成了 true 并写进用户配置，
+#   于是"新皮肤"那条分支永远走不到 —— 开关 wanyueUi=true，界面却完全是旧皮肤。
+#   判据用**位置**比较（只看 render 方法体内），不用"文件里出现过 if"：出现过但排在后面 = 仍然无效。
+_wy_scr = code_only(src(os.path.join(mod, 'client/BaneConfigScreen.java')))
+_wy_render = _scr[_scr.find('public void render('):] if 'public void render(' in _scr else ''
+_wy_render = _wy_render[:_wy_render.find('public void tick(')] if 'public void tick(' in _wy_render else _wy_render
+_wy_first = _wy_render.find('WanyueSkin.active()')
+_wy_vanilla = _wy_render.find('BaneConfig.vanillaUi')
+check('S115 婉月皮肤判定先于 vanillaUi（否则新皮肤永远不出现）',
+      _wy_first >= 0 and (_wy_vanilla < 0 or _wy_first < _wy_vanilla),
+      'render 里 i_wanyue=%s i_vanilla=%s' % (_wy_first, _wy_vanilla))
+
+# S116：每个控件类都必须**先**问婉月皮肤、再问 vanillaUi（顺序反了 = 该控件还是旧样子）
+#   注意只看 **renderWidget 方法体**：构造函数里也有 vanillaUi（那是在设按钮文案，不算渲染分支）。
+def _render_body(path):
+    t = code_only(src(path))
+    i = t.find('void renderWidget(')
+    if i < 0:
+        return ''
+    j = t.find('\n    }', i)
+    return t[i:(j + 6 if j > 0 else len(t))]
+
+_wy_bad = []
+for _f in ('BaneButton', 'BaneSlider', 'BaneSwitch', 'BaneTab'):
+    _body = _render_body(os.path.join(mod, 'client/ui/%s.java' % _f))
+    _i_w = _body.find('WanyueSkin.active()')
+    _i_v = _body.find('BaneConfig.vanillaUi')
+    if _i_w < 0 or (_i_v >= 0 and _i_w > _i_v):
+        _wy_bad.append('%s(wanyue=%s vanilla=%s)' % (_f, _i_w, _i_v))
+check('S116 每个控件类都先问婉月皮肤、再问原版皮肤', not _wy_bad,
+      '顺序反了：%s' % _wy_bad if _wy_bad else '4 个控件类顺序正确')
+
+# S117：ModernOptions 的四类行（普通行/分类/说明/状态）也都要走婉月皮肤
+_wy_opts = code_only(src(os.path.join(mod, 'client/ModernOptions.java')))
+_wy_rows = _wy_opts.count('WanyueSkin.active()')
+check('S117 ModernOptions 的每类行都接了婉月皮肤（≥4 处）', _wy_rows >= 4,
+      '只接了 %d 处（普通行/分类/说明/状态各需 1 处）' % _wy_rows)
+
+# S118：皮肤开关必须真在配置里（字段 + 读 + 写 + 人话名 + 界面入口），否则改不了
+_wy_cfg = cfg_all()
+_wy_names = code_only(src(os.path.join(mod, 'client/KeyNames.java')))
+_wy_pages2 = pages_all()
+check('S118 wanyueUi 有字段/读/写/人话名/界面入口',
+      'public static boolean wanyueUi = true;' in _wy_cfg
+      and 'readBool(properties, "wanyueUi"' in _wy_cfg
+      and 'setProperty("wanyueUi"' in _wy_cfg
+      and 'EXACT.put("wanyueUi"' in _wy_names
+      and _wy_pages2.count('BaneConfig.wanyueUi') >= 2,
+      '少一项就会"改了不生效"')
+
+# S119：几何类不许 import net.minecraft（否则它没法脱离客户端单测 —— 见 tests/TestWanyueLayout）
+_wy_lay = src(os.path.join(mod, 'client/ui/WanyueLayout.java'))
+check('S119 WanyueLayout 不依赖 net.minecraft（保证可离线单测）',
+      'import net.minecraft' not in _wy_lay and 'public WanyueLayout(' in _wy_lay,
+      '引入了 MC 类 ⇒ tests/TestWanyueLayout 将无法脱离客户端运行')
+
+# S120：婉月皮肤下**不许**再走"多行页片"（那会把正文带挤没，账本 L-30）
+_wy_screen2 = code_only(src(os.path.join(mod, 'client/BaneConfigScreen.java')))
+check('S120 婉月皮肤的页片固定一行（用 chipWindowStart，不用折行）',
+      'chipWindowStart(' in _wy_screen2 and 'chipXAt(' in _wy_screen2,
+      '页片又按行摆 ⇒ 正文带会被挤没（见 L-30）')
+
+
 # S42：反幻想境界两条破法（缺了它们「八云紫」打不死）+ 线程名误报修复
 _bn = code_only(src(os.path.join(mod, 'core/BoundaryNames.java')))
 check('S42a 代理容器判据只认对手包（宽判会把整世界换掉）',

@@ -1054,6 +1054,11 @@ public final class BanePages {
 
     public static void buildVisualPage(BaneConfigScreen host) {
         host.add(new CategoryOption("界面"));
+        // 【修647】婉月皮肤开关放在最前面：它是当前实际生效的那套外观，关掉才轮到这里下面两项
+        host.add(new BooleanOption("婉月皮肤（纯白圆角）",
+                "整张控制台换成纯白圆角面板 + 深色文字 + 胶囊页签 + 圆角开关/滑条。"
+                        + "§7它优先于「原版风格界面」；关掉它才回到原版控件皮肤或下面的终端·全息皮肤。§8【修647】",
+                () -> BaneConfig.wanyueUi, v -> BaneConfig.wanyueUi = v));
         host.add(new BooleanOption("华丽界面", "深色终端风：纯色面板 + 青蓝描边 + 拨动开关 + 剑的自定义提示卡",
                 () -> BaneConfig.fancyUi, v -> BaneConfig.fancyUi = v));
         host.add(new CategoryOption("剑与画面表现"));

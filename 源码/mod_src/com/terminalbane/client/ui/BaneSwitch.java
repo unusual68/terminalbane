@@ -56,6 +56,13 @@ public class BaneSwitch extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // 【修647】婉月皮肤优先：只画一条圆角轨道 + 圆钮（行卡片与名称由 ModernOptions 画）
+        if (WanyueSkin.active()) {
+            boolean on = Boolean.TRUE.equals(state.get());
+            WanyueSkin.switchTrack(graphics, getX(), getY(), getWidth(), getHeight(), on,
+                    this.isHoveredOrFocused() && this.active);
+            return;
+        }
         // 【第32轮修93】MC 原版风格：回退到原版按钮绘制（开关 = 原版灰按钮，文案「开/关」）
         if (BaneConfig.vanillaUi) {
             super.renderWidget(graphics, mouseX, mouseY, partialTick);
