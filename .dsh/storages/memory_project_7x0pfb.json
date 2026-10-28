@@ -669,6 +669,30 @@
         ],
         "createdAt": 1793203098102,
         "updatedAt": 1793203098102
+      },
+      "55bf37e0-395d-47ae-94a8-d4385564cf99": {
+        "namespace": "project",
+        "status": "approved",
+        "injected": false,
+        "source": "agent",
+        "content": "dshamc 的 mod 侧界面皮肤有三层并存：婉月纯白皮肤（wanyueUi，默认开，判定必须放最前）> 原版皮肤（vanillaUi，上一轮默认改成了 true）> 终端·全息皮肤（fancyUi）。换皮肤时先看 BaneConfigScreen.render 与 client/ui 四个控件类的早退分支顺序——只改默认值不会让新皮肤出现（账本 L-29）。几何在 client/ui/WanyueLayout.java，纯几何不 import net.minecraft，所以 tests/TestWanyueLayout.java 能脱离客户端单测（selfcheck ④w）。",
+        "keywords": [
+          "婉月皮肤",
+          "wanyueui",
+          "vanillaui",
+          "fancyui",
+          "baneconfigscreen",
+          "wanyuelayout",
+          "wanyueskin",
+          "皮肤",
+          "界面",
+          "ui",
+          "selfcheck ④w",
+          "l-29",
+          "l-30"
+        ],
+        "createdAt": 1793206817841,
+        "updatedAt": 1793206817841
       }
     }
   }

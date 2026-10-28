@@ -59,6 +59,7 @@ render 里原本是 if (vanillaUi) {...} else if (fancyUi) {...}，而上一轮�
 | 几何变异 | ✅ 把页片改回折行 ⇒ 立刻 21 条判红（含 240×180 / 300×200） |
 | 接线门禁 | ✅ S115~S120 六条（判据顺序 / 每控件 / 每行类 / 配置五件套 / 几何类不依赖 MC / 页片不许折行） |
 | 门禁变异 | ✅ 删掉婉月前置分支 ⇒ S115 判红；BaneTab 顺序改反 ⇒ S116 判红 |
+| 交互自查（静态） | ✅ 补了右上角关闭钮的点击接管；行悬停矩形改用“该行自己的高度”（折行行的下半截不再失效） |
 | selfcheck | ✅ 全阶段通过 |
 | 装机 | ✅ 见 §5（md5 双验） |
 
@@ -67,9 +68,9 @@ render 里原本是 if (vanillaUi) {...} else if (fancyUi) {...}，而上一轮�
 | 项 | 结果 |
 |---|---|
 | selfcheck | ✅ 全阶段通过 |
-| 构建 | ✅ mod `34c5ca49dc68c3f92c7e406db625426c`（2926182 B） |
-| 装机 | ✅ `STRICT_MD5_CHECK` 通过（本机 34c5ca49… == 设备 34c5ca49…） |
-| 回滚点 | `preCR647-20261028-165908`（两个 jar 都有；另：配置里 `wanyueUi=false` 立即回旧皮肤，不必回滚 jar） |
+| 构建 | ✅ mod `fedd64ad712e8cdaf676db402ae25cc9`（2926375 B） |
+| 装机 | ✅ `STRICT_MD5_CHECK` 通过（本机 fedd64ad… == 设备 fedd64ad…） |
+| 回滚点 | `preCR647b-20261028-172233`（另：配置里 `wanyueUi=false` 立即回旧皮肤，不必回滚 jar） |
 | 经验账本 | ✅ 新增 L-29 / L-30 |
 
 > 回退开关：terminalbane.properties 里 wanyueUi=false ⇒ 立刻回到原版/终端皮肤。

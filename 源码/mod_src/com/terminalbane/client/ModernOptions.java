@@ -132,7 +132,10 @@ public final class ModernOptions {
         }
 
         public boolean isHovered(int mouseX, int mouseY) {
-            return mouseX >= x && mouseX <= x + rowWidth && mouseY >= y && mouseY <= y + ROW_HEIGHT;
+            // 【修647】婉月皮肤下说明行会折行（高度不是 ROW_HEIGHT）⇒ 悬停判定要用**该行自己的高度**，
+            //   否则折行的下半截不算悬停：行高亮闪一下、tooltip 消失，看起来像“界面在跳”。
+            int h = WanyueSkin.active() ? Math.max(ROW_HEIGHT, heightFor(this.rowWidth)) : ROW_HEIGHT;
+            return mouseX >= x && mouseX <= x + rowWidth && mouseY >= y && mouseY <= y + h;
         }
 
         public void renderTooltipIfHovered(GuiGraphics graphics, int mouseX, int mouseY) {

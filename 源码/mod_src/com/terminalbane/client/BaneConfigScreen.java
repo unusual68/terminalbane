@@ -873,6 +873,25 @@ public class BaneConfigScreen extends Screen {
         }
     }
 
+    /**
+     * 【修647】点击：婉月皮肤下**只**接管右上角关闭钮，其余一律交给控件与拖动逻辑。
+     *
+     * <p>为什么必须补这一处：旧皮肤的关闭钮是在顶栏里单独判的，婉月皮肤的关闭钮换了位置
+     * （右上角 22px 圆），不在这里接管就**点不中** —— 界面上画着一个 × 却关不掉，
+     * 比没有这个按钮更糟。</p>
+     */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (WanyueSkin.active() && this.wl != null && button == 0) {
+            int d = this.wl.closeD();
+            if (inside(mouseX, mouseY, this.wl.closeCx() - d / 2, this.wl.closeCy() - d / 2, d, d)) {
+                this.onClose();
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
     /** 【修647】矩形命中（婉月块用；旧皮肤仍用各自的内联判定，不改动）。 */
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
