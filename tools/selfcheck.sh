@@ -50,6 +50,8 @@ python3 tools/doc-key-audit.py | tail -1 || { echo "❌ 文档点名了源码里
 echo "════ ①p 声称核查（CHANGELOG 里"已修"的话，拿最新一局实机日志对账）════"
 python3 tools/verify-claims.py --selftest | tail -1 || { echo "❌ verify-claims 自身解析口径坏了"; exit 1; }
 python3 tools/verify-claims.py | tail -12
+echo "════ ①v 经验账本体检（治「教训写了没人看 / 写着写着散了」：修637）════"
+python3 tools/lessons-audit.py --gate | tail -1 || { echo "❌ 经验与教训.md 结构坏了（编号重复 / 索引与正文不一致 / 某条没有出处）⇒ 跑 python3 tools/lessons-audit.py 看明细"; exit 1; }
 echo "════ ①u 禁封名单 SRG 体检（治「铁律常量写错 ⇒ 静默失效」：修634）════"
 python3 tools/seal-shield-audit.py --gate | tail -1 || { echo "❌ SealShield 禁封名单里的 SRG 名与映射表不符 ⇒ 那一项的铁律当前是失效的（跑 python3 tools/seal-shield-audit.py 看明细）"; exit 1; }
 echo "════ ①o Mixin 清单一致性（docs/50 / docs/60 由 gen-mixin-*.py 生成）════"
