@@ -68,8 +68,17 @@ void main()
         vec3 cosmic = clamp(cosmicSample(dir, t, ctype, CosmicScale) * CosmicBrightness, 0.0, 1.0);
         float star = cosmicStar(cosmic, ctype, t, CosmicBrightness);
 
-        vec4 outColor = vec4(cosmic,
-        cosmicMaskAlpha(color.a, star) * vertexColor.a * ColorModulator.a);
+        float maskA = cosmicMaskAlpha(color.a, star);
+        // 【修646】**低 alpha 必须真的淡掉颜色，不能只降混合权重**。
+        //   事故（用户截图）：剑上出现大片灰白方块。
+        //   根因：原来写的是 vec4(cosmic, a) —— rgb 是**完整星空色**，只有 a 变小。
+        //        半透明混合下这等于"用很小的权重叠一层完整亮色"，
+        //        而剑身有多层 quad + 多帧动画叠加 ⇒ 累积成灰白。
+        //   修法：rgb 也按 maskA 衰减（乘法而非纯 alpha），低 alpha 处自然消失。
+        vec3 cosmicFaded = cosmic * maskA;
+
+        vec4 outColor = vec4(cosmicFaded,
+        maskA * vertexColor.a * ColorModulator.a);
 
         fragColor = linear_fog(outColor, vertexDistance, FogStart, FogEnd, FogColor);
         return;

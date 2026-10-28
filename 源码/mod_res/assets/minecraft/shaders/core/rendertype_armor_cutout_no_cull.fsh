@@ -68,8 +68,12 @@ void main()
         vec3 cosmic = clamp(cosmicSample(dir, t, ctype, CosmicScale) * CosmicBrightness, 0.0, 1.0);
         float star = cosmicStar(cosmic, ctype, t, CosmicBrightness);
 
-        vec4 outColor = vec4(cosmic,
-        cosmicMaskAlpha(color.a, star) * vertexColor.a * ColorModulator.a);
+        // 【修646】低 alpha 必须真的淡掉颜色（详见 rendertype_item_entity_translucent_cull.fsh 的注释）：
+        //   原来 rgb 是完整星空色、只有 a 变小 ⇒ 半透明混合下"小权重叠完整亮色" ⇒ 多帧累积成灰白。
+        float maskA = cosmicMaskAlpha(color.a, star);
+        vec3 cosmicFaded = cosmic * maskA;
+        vec4 outColor = vec4(cosmicFaded,
+        maskA * vertexColor.a * ColorModulator.a);
 
         fragColor = linear_fog(outColor, vertexDistance, FogStart, FogEnd, FogColor);
         return;

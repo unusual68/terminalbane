@@ -23,6 +23,7 @@
     python3 tools/shader-protocol-audit.py --jar <路径>
 """
 import json
+import re
 import struct
 import sys
 import zipfile
@@ -144,6 +145,40 @@ def main():
                     total_opaque += 1
                     if px[0] > 240 and px[2] > 240 and px[1] < 10:
                         magenta += 1
+        # ---- T1a：星空颜色的 rgb 必须按 mask alpha 衰减 ----
+        #   事故（用户截图）：剑上出现大片灰白方块。
+        #   根因：shader 写的是 vec4(cosmic, maskA) —— rgb 是**完整星空色**，只有 a 变小。
+        #        半透明混合下 = "用很小权重叠一层完整亮色"，剑身多层 quad + 多帧动画叠加 ⇒ 累积成灰白。
+        #   判据：fsh 的标记分支里，写进 fragColor 的 rgb 必须是 cosmic * maskA（含衰减），
+        #        不能是裸 cosmic。
+        #   ★逐文件判定、逐文件报结论★
+        #   上一版用全局 faded_ok：只要有一个文件通过，整体就标"通过"，
+        #   于是变异测试里同时出现"✗ 失败"和"✓ 通过"两条自相矛盾的行（记录说谎）。
+        checked_any = False
+        all_faded = True
+        for nm in names:
+            if not nm.endswith(".fsh") or "rendertype_" not in nm:
+                continue
+            try:
+                txt = z.read(nm).decode("utf-8", "replace")
+            except Exception:
+                continue
+            if "cosmicMarkerType" not in txt:
+                continue
+            checked_any = True
+            stripped = strip_comments(txt)
+            short = nm.split("/")[-1]
+            if re.search(r"vec3\s+\w*[Ff]aded\s*=\s*cosmic\s*\*\s*\w*[Mm]askA", stripped):
+                print(f"   ✓ T1a {short}：星空 rgb 按 mask alpha 衰减")
+            else:
+                all_faded = False
+                bad += 1
+                print(f"   ✗ T1a {short}：星空 rgb 未按 alpha 衰减（会出灰白块）")
+                print("        ⇒ 低 alpha 处仍以完整亮度叠色，多层 quad + 多帧累积 = 灰白块。")
+                print("          正确写法：vec3 cosmicFaded = cosmic * maskA;")
+        if checked_any and all_faded:
+            print("   ✓ T1a 全部星空 shader 都按 alpha 衰减（低 alpha 处自然消失）")
+
         ok = total_opaque > 0 and magenta == total_opaque
         print(f"   {'✓' if ok else '✗'} T1 mask 品红标记协议：非透明 {total_opaque}，品红 {magenta}（{w}x{h}）")
         if not ok:
@@ -198,8 +233,10 @@ def main():
                 if len(seg) <= 2:
                     thin_hits += len(seg)
             no_thin = thin_hits == 0
-            ok1b = (35.0 <= cover <= 70.0) and no_255 and edge_kept and no_thin
-            print(f"   {'✓' if ok1b else '✗'} T1b mask 覆盖与渐变：覆盖率 {cover:.0f}%（参照物 51%）"
+            # 【修646】用户要求"护手也要有星空" ⇒ 覆盖率上限放开到 95%。
+            #   下限保持 35%（太少 = 星空看不见）；细段与 alpha 判据不变。
+            ok1b = (35.0 <= cover <= 95.0) and no_255 and edge_kept and no_thin
+            print(f"   {'✓' if ok1b else '✗'} T1b mask 覆盖与渐变：覆盖率 {cover:.0f}%（35~95%）"
                   f"｜alpha 种类 {len(alphas)}（不许全是255）｜边缘留白 {len(blade - mask_on)} px"
                   f"｜细段被铺 {thin_hits} px（必须 0）")
             if not ok1b:
