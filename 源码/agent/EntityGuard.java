@@ -43,6 +43,28 @@ public final class EntityGuard {
     /** 已警告过的类（每个类只刷一条，防日志刷屏）。 */
     private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /**
+     * 【修643】**已确认是实体基类**的类名（斜杠形式）。
+     *
+     * <p>为什么需要这个缓存（本轮实机 10-28 19:43 局定因）：
+     * 运行时**取不到** mod 类的上层字节（`loader.getResourceAsStream` 对 mod jar 常返回 null，
+     * 日志里 `[修633 保活] 运行期字节读不到` 已累计 40 条），于是判据退化成"只看直接父类名"。
+     * 而真实继承链是：
+     * <pre>
+     *   BallEntity → Titangodentity → AnimatedEntity → net.minecraft.world.entity.PathfinderMob
+     * </pre>
+     * 直接父类 `Titangodentity` 的名字**不含** entity 形状词（它只是恰好以 Entity 结尾），
+     * 于是子类全被判成"不是实体" ⇒ 护栏形同虚设 ⇒ 本局仍然封了 141 个实体类。
+     *
+     * <p>修法：**见过一次就记住**。父类先被加载时（`Titangodentity` 以 Entity 结尾 ⇒ 判为实体），
+     * 把它的名字记进这个集合；子类再来看直接父类名时，先查这个集合 ⇒ 命中。
+     * 这样即使拿不到上层字节，也能沿"已见过的父类"传递实体性。
+     */
+    private static final java.util.Set<String> ENTITY_BASES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** 缓存上限（防病态场景无限增长；超出就整体清空重来，宁可少拦不要吃内存）。 */
+    private static final int ENTITY_BASES_MAX = 4096;
+
     private EntityGuard() {
     }
 
@@ -82,13 +104,22 @@ public final class EntityGuard {
                     return false;
                 }
                 if (isEntitySuper(sup)) {
+                    rememberEntityBase(sup);
+                    return true;
+                }
+                // 【修643】先查"已见过的实体基类"缓存 —— 运行时取不到上层字节时，这是唯一能传递实体性的途径
+                if (ENTITY_BASES.contains(sup)) {
                     return true;
                 }
                 // 名字不像实体 ⇒ 再往上取一层（能取到就继续，取不到就停）
                 String next = loader == null ? null : superNameOfLoad(loader, sup);
                 if (next == null) {
-                    // 取不到上层：用**名字形状**做最后判断（中间基类常叫 *Entity / *Animated* / *Mob）
-                    return looksLikeEntityName(sup);
+                    // 取不到上层：用**名字形状**做最后判断（中间基类常叫 *Entity* / *Animated* / *Mob）
+                    boolean looks = looksLikeEntityName(sup);
+                    if (looks) {
+                        rememberEntityBase(sup);   // 记下来，让它的子类以后能命中
+                    }
+                    return looks;
                 }
                 sup = next;
             }
@@ -125,16 +156,61 @@ public final class EntityGuard {
         }
     }
 
-    /** 中间基类的名字形状（取不到上层字节时的兜底判据）。 */
+    /** 【修643】记住一个"已确认是实体基类"的类名（供它的子类查询）。 */
+    private static void rememberEntityBase(String sup) {
+        try {
+            if (sup == null || sup.length() == 0) {
+                return;
+            }
+            if (ENTITY_BASES.size() >= ENTITY_BASES_MAX) {
+                ENTITY_BASES.clear();
+            }
+            ENTITY_BASES.add(sup);
+        } catch (Throwable ignored) {
+            /* 允许：缓存是纯优化，写不进去只影响"子类能不能命中"，不影响正确性 */
+        }
+    }
+
+    /** 【修643】自检/测试用：清空缓存。 */
+    static void resetEntityBaseCache() {
+        ENTITY_BASES.clear();
+        WARNED.clear();
+    }
+
+    /**
+     * 中间基类的名字形状（取不到上层字节时的兜底判据）。
+     *
+     * <p>★必须大小写不敏感（修643 的真根因）★：实测 `net.mcreator.ultimateskeletons.Titangodentity`
+     * 的类名结尾是**小写** `entity`（`Titangodentity`，不是 `TitangodEntity`）。
+     * 第一版写 `endsWith("Entity")`（大写 E、大小写敏感）⇒ 漏掉它 ⇒ 它的所有子类
+     * （`BallEntity` / `WardentitanEntity` / `StarshockEntity` …）全部被判成"不是实体"
+     * ⇒ 护栏形同虚设 ⇒ 本局仍然封了 141 个实体类。
+     *
+     * <p>这与账本 L-01 同源：**手写的名字常量/判据看起来对，实际差一个字母大小写就静默失效**。
+     */
     static boolean looksLikeEntityName(String s) {
-        if (s == null) {
+        try {
+            if (s == null || s.length() == 0) {
+                return false;
+            }
+            String simple = s.substring(s.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+            if (simple.length() < 4) {
+                return false;
+            }
+            // 以 entity 结尾（大小写不敏感）：Entity / entity / EntityBase / MobEntity / AnimatedEntity …
+            if (simple.endsWith("entity") || simple.endsWith("entitybase")) {
+                return true;
+            }
+            if (simple.startsWith("entity")) {
+                return true;
+            }
+            // 常见中间层基类的形状词（同样大小写不敏感）
+            return simple.contains("mobentity") || simple.contains("creatureentity")
+                    || simple.contains("bossentity") || simple.contains("animatedentity")
+                    || simple.endsWith("mob") || simple.contains("pathfindermob");
+        } catch (Throwable t) {
             return false;
         }
-        String simple = s.substring(s.lastIndexOf('/') + 1);
-        return simple.endsWith("Entity") || simple.endsWith("EntityBase")
-                || simple.startsWith("Entity") || simple.contains("AnimatedEntity")
-                || simple.contains("MobEntity") || simple.contains("CreatureEntity")
-                || simple.contains("BossEntity");
     }
 
     /** 读一个类字节的直接父类名。 */

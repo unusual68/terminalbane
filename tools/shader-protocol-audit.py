@@ -179,9 +179,29 @@ def main():
             alphas = {rows[yy][xx * bpp + 3] for (xx, yy) in mask_on}
             no_255 = not (len(alphas) == 1 and 255 in alphas)
             edge_kept = len(blade - mask_on) > 0
-            ok1b = (35.0 <= cover <= 70.0) and no_255 and edge_kept
+            # ③ 细装饰块不得被星空占据（用户实测："剑的边框有一格被星空占据"）
+            #   判据：mask 的每个连通段，其宽度必须 >=3 —— 宽度 1~2 的孤立块被铺星空 =
+            #   看起来就是"边框里嵌了一块星空"。参照物同样不铺这些细段。
+            thin_hits = 0
+            for yy in range(h):
+                row = [(xx, yy) for xx in range(w) if rows[yy][xx * bpp + 3] > 0]
+                if not row:
+                    continue
+                seg = [row[0][0]]
+                for (xx, _y) in row[1:]:
+                    if xx == seg[-1] + 1:
+                        seg.append(xx)
+                    else:
+                        if len(seg) <= 2:
+                            thin_hits += len(seg)
+                        seg = [xx]
+                if len(seg) <= 2:
+                    thin_hits += len(seg)
+            no_thin = thin_hits == 0
+            ok1b = (35.0 <= cover <= 70.0) and no_255 and edge_kept and no_thin
             print(f"   {'✓' if ok1b else '✗'} T1b mask 覆盖与渐变：覆盖率 {cover:.0f}%（参照物 51%）"
-                  f"｜alpha 种类 {len(alphas)}（不许全是255）｜边缘留白 {len(blade - mask_on)} px")
+                  f"｜alpha 种类 {len(alphas)}（不许全是255）｜边缘留白 {len(blade - mask_on)} px"
+                  f"｜细段被铺 {thin_hits} px（必须 0）")
             if not ok1b:
                 bad += 1
                 print("        ⇒ 铺满/纯255/不留边缘 = 剑身糊成一片 + 硬边框（用户实测报过「剑的边框有问题」）。")

@@ -76,6 +76,58 @@ public final class TestEntityGuard {
         byte[] outHelper = BytecodeEditor.process(helper, cfg, "some/pkg/EntityCleaner", false);
         check("★反面对照：非实体 helper 仍被整类封印（否则护栏把防线关掉了）", isNeutralized(outHelper, "clean"));
 
+        // ---------- ★用**设备上真实 jar** 验（L-13/L-22：替身必须复现事故） ----------
+        //   本轮（修643）的真根因是**大小写**：`Titangodentity` 结尾是**小写** entity，
+        //   而第一版判据写 `endsWith("Entity")`（大写、大小写敏感）⇒ 漏掉它 ⇒ 它的所有子类
+        //   全被判成"不是实体" ⇒ 护栏形同虚设 ⇒ 本局仍然封了 141 个实体类。
+        //   这类错误**只有拿真实类跑才能抓到**，自己造的替身很容易"恰好"用大写。
+        String realJar = "/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/mods/Ultimate_skeletons_and_titans-1.4.2.jar";
+        if (new java.io.File(realJar).isFile()) {
+            EntityGuard.resetEntityBaseCache();
+            java.util.zip.ZipFile zf = new java.util.zip.ZipFile(realJar);
+            // 本局实测被整类封印的 4 个代表类（含抽象基类 + 它的子类）
+            String[] real = {
+                    "net/mcreator/ultimateskeletons/Titangodentity",
+                    "net/mcreator/ultimateskeletons/AnimatedEntity",
+                    "net/mcreator/ultimateskeletons/entity/BallEntity",
+                    "net/mcreator/ultimateskeletons/entity/WardentitanEntity",
+                    "net/mcreator/ultimateskeletons/entity/StarshockEntity",
+            };
+            for (String rn : real) {
+                java.util.zip.ZipEntry ze = zf.getEntry(rn + ".class");
+                if (ze == null) {
+                    continue;
+                }
+                byte[] rb;
+                try (java.io.InputStream in = zf.getInputStream(ze)) {
+                    rb = readAll(in);
+                }
+                check("★真实 jar：判为实体类 " + rn.substring(rn.lastIndexOf('/') + 1),
+                        EntityGuard.isEntityBytes(rb));
+            }
+            // 反面对照：真实 jar 里的**非实体**类不得被误判
+            String[] notReal = {
+                    "net/mcreator/ultimateskeletons/BlockUtil",
+                    "net/mcreator/ultimateskeletons/Aadamantiumgolemtitanarmor",
+            };
+            for (String rn : notReal) {
+                java.util.zip.ZipEntry ze = zf.getEntry(rn + ".class");
+                if (ze == null) {
+                    continue;
+                }
+                byte[] rb;
+                try (java.io.InputStream in = zf.getInputStream(ze)) {
+                    rb = readAll(in);
+                }
+                check("★真实 jar 反面对照：非实体类不误判 " + rn.substring(rn.lastIndexOf('/') + 1),
+                        !EntityGuard.isEntityBytes(rb));
+            }
+            zf.close();
+        } else {
+            System.out.println("  · 跳过真实 jar 校验（设备路径不可用）");
+        }
+        EntityGuard.resetEntityBaseCache();
+
         // ---------- ★按**真实事故形态**造替身（L-13）：三级父类链，中间层不带 entity 形状词 ----------
         //   实测（设备上的 Ultimate_skeletons_and_titans-1.4.2.jar）：
         //     BallEntity → Titangodentity → AnimatedEntity → net.minecraft.world.entity.PathfinderMob
@@ -266,6 +318,17 @@ public final class TestEntityGuard {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** 读全一个流（测试内用）。 */
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(8192);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     /** 假加载器：从内存里的 map 提供 class 字节（用来复现"父类链在 jar 里"的真实形态）。 */
