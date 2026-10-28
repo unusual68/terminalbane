@@ -943,6 +943,16 @@ public final class BytecodeEditor {
         // 【CR88c · A1】字段读闸：同样只对第三方类生效。
         final boolean fieldReadOn = cfg != null && cfg.fieldReadGuard
                 && classSlash != null && !classSlash.startsWith("com/terminalbane/");
+        // 【修635 · 2026-10-28】★A1 自伤：跳过**我方自己的 mixin handler**★
+        //   我方 mixin 注入进原版类后，handler 名形如 handler$<hash>$terminalbane$xxx；
+        //   它读 BaneConfig.xxx 是在判「这个功能开没开」，被 A1 改成 iconst_0 等于**把守卫自己关掉**。
+        //   实证（10-27 18:47 局 actions.log 39 条 fieldRead，全部命中 ← net.minecraft.* 宿主类）：
+        //     PacketGuardMixin(packetGuard) / ClientDirectGateMixin(hudRescue) /
+        //     LivingEntityHealthGateMixin(dataWriteGuard,hmbAttackCompat) /
+        //     LivingWardMixin(voidDescent,wardDeathGuard) / TeleportGuardMixin / KickGuardMixin /
+        //     InventoryGuardMixin / ParticleGuardMixin / SynchedEntityDataGuardMixin …
+        //   判据只认 Mixin 生成名的 modid 段（$terminalbane$），不认任何类名白名单。
+        final boolean ourHandler635 = name != null && name.contains("$terminalbane$");
         // 【修628 · A1 补口】实体存储写闸：第三方类里"换实体存储引用"的 PUTFIELD 就地丢弃。
         //   与上面两个闸的差别：判据是 **字段 owner+名字**（原版字段），不是"写我方配置"。
         //   仍然只对第三方类生效 —— 原版/Forge/JDK 自己要写这些字段是正常的。
@@ -1279,7 +1289,9 @@ public final class BytecodeEditor {
                     AgentLog.count("silent:BytecodeEditor");
                 }
             }
-            if (fieldWriteOn && (op == 0xB3 || op == 0xB5)) {
+            // 【修635】与 A1 同一条纪律：我方自己的 mixin handler 写我方配置字段是**正常逻辑**
+            //   （例如守卫自己记账/自愈后回写开关），不能被当成第三方写入丢弃。
+            if (fieldWriteOn && !ourHandler635 && (op == 0xB3 || op == 0xB5)) {
                 try {
                     int fidx = u2(b, i + 1);
                     int[] fref = cpMeta.get(fidx);
@@ -1315,7 +1327,7 @@ public final class BytecodeEditor {
             // 【CR88c · 底层手段 A1】字段读重定向：第三方类直接读我方配置字段（GETSTATIC/GETFIELD）
             // ⇒ 返回类型默认值（false/0/null），不让对手拿我方开关做决策。
             // 栈等价：GETSTATIC 原本压 1/2 槽，默认值指令压同样槽；GETFIELD 原本弹 obj 再压值，POP 后同。
-            if (fieldReadOn && (op == 0xB2 || op == 0xB4)) {
+            if (fieldReadOn && !ourHandler635 && (op == 0xB2 || op == 0xB4)) {
                 try {
                     int fidx = u2(b, i + 1);
                     int[] fref = cpMeta.get(fidx);
@@ -1634,6 +1646,22 @@ public final class BytecodeEditor {
                 AgentLog.warn("[铁律告警] 拒绝封印禁封方法（初始化/注册/同步数据）："
                         + classSlash.replace('/', '.') + "#" + name + desc);
             }
+            return;
+        }
+        // 【修634 · 2026-10-28】★铁律兜底①b：按**返回类型**挡注册入口（名字无关）★
+        //   为什么必须有这一道：createAttributes 在 1.20.1 里有 **62 个不同 SRG 名**
+        //   （SRG id 按「名字+描述符」分配，返回类型一变就是另一个 id）⇒ 名单里写死几个必然漏，
+        //   漏掉的直接后果就是「实体属性/同步数据没注册 ⇒ 一召唤就崩」。
+        //   实证：10-28 10:46 局 StarlightDeathEntity 的 defineSynchedData(m_8097_) 被整类封印
+        //   ⇒ 构造器 setHealth 读不到 dataitem ⇒ NPE ⇒ 服务端 tick 崩（crash-10.50.01-server.txt）。
+        //   判据是结构性的（返回 AttributeSupplier / Builder / EntityDataAccessor），不认任何 mod 名。
+        if (SealShield.forbiddenByShape(desc)) {
+            String key1 = classSlash + "#" + name + desc;
+            if (CONTAINER_VETO_LOGGED.add(key1)) {
+                AgentLog.warn("[铁律告警] 拒绝封印注册入口（按返回类型判定，名字无关）："
+                        + classSlash.replace('/', '.') + "#" + name + desc);
+            }
+            SealShield.KEPT_BY_SHAPE.incrementAndGet();
             return;
         }
         // 【修 · 2026-10-20】★铁律兜底②：任何路径走到写入点，容器协议方法一律拒绝改写★

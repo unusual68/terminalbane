@@ -10,6 +10,28 @@
   },
   "claims": [
     {
+      "id": "修634-DATAITEM-NPE",
+      "claim": "禁封名单 SRG 名改正后，整类封印不再封掉 defineSynchedData ⇒ 不再有 dataitem NPE",
+      "evidence": "game.log",
+      "pattern": "because \"dataitem\" is null",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending",
+      "note": "2026-10-28 修634：SealShield 里 5 个 SRG 名有 4 个写错（m_8099_ 实为 registerGoals，真正的 defineSynchedData 是 m_8097_ 从没进名单）。实证：10-28 10:46 局 StarlightDeathEntity 的 m_8097_ 被整类封印 ⇒ 构造器 setHealth NPE ⇒ 服务端 tick 崩。4 局 crash-capture 全部命中此栈。新增门禁 ①q + ④q3 防回退。"
+    },
+    {
+      "id": "修634-SHAPE-VETO",
+      "claim": "按返回类型挡注册入口的结构判据确实在动手（不是写了没接线）",
+      "evidence": "agent.log",
+      "pattern": "拒绝封印注册入口（按返回类型判定",
+      "expect": {
+        "min": 1
+      },
+      "status": "pending",
+      "note": "min=1：只要这一局里有一次整类/前缀封印试图封 AttributeSupplier/Builder/EntityDataAccessor 返回的方法，就该出现。若为 0，要么本局没触发（正常，不算失败），要么 forbiddenByShape 没接到 sealMethod 上 —— 需人工区分。"
+    },
+    {
       "id": "CR85r",
       "claim": "retransform TCCL 用目标类加载器（消 28 条自伤 ERROR）",
       "evidence": "game.log",
@@ -116,8 +138,8 @@
       "expect": {
         "max": 0
       },
-      "status": "known-bad",
-      "note": "2026-10-25 21:00 局（agent 499fb200）：6 条命中，全部落在 ClientPacketListener / LivingEntity；字段与 PacketGuardMixin（packetGuard）、ClientDirectGateMixin（hudRescue）、LivingEntityHealthGateMixin（dataWriteGuard/hmbAttackCompat）、LivingWardMixin（voidDescent/wardDeathGuard）一一对应。A1 把布尔读改为 iconst_0=false ⇒ 我方数据包守护/写血守卫/守尸保护被静默关闭。修法见 docs/61 §2.4：patchCalls 里按方法名 `$terminalbane$` 跳过。"
+      "status": "pending",
+      "note": "历史：2026-10-25 21:00 局 6 条；2026-10-27 18:47 局 **39 条**（同一个病在扩大，docs/61 §2.4 给的修法一直没落地）。命中的字段与 PacketGuardMixin(packetGuard)、ClientDirectGateMixin(hudRescue)、LivingEntityHealthGateMixin(dataWriteGuard/hmbAttackCompat)、LivingWardMixin(voidDescent/wardDeathGuard)、TeleportGuard/KickGuard/InventoryGuard/ParticleGuard/SynchedEntityDataGuard 一一对应。**2026-10-28 修635 已修**：BytecodeEditor 跳过方法名含 `$terminalbane$` 的 handler（A1 读闸 + A2 写闸）；离线回归 TestFieldReadSelfHarm 已锁，并做过变异测试。下一局若仍 >0，说明判据没覆盖到（handler 名可能不是该形态）。"
     }
   ]
 }

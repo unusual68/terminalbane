@@ -50,6 +50,8 @@ python3 tools/doc-key-audit.py | tail -1 || { echo "❌ 文档点名了源码里
 echo "════ ①p 声称核查（CHANGELOG 里"已修"的话，拿最新一局实机日志对账）════"
 python3 tools/verify-claims.py --selftest | tail -1 || { echo "❌ verify-claims 自身解析口径坏了"; exit 1; }
 python3 tools/verify-claims.py | tail -12
+echo "════ ①u 禁封名单 SRG 体检（治「铁律常量写错 ⇒ 静默失效」：修634）════"
+python3 tools/seal-shield-audit.py --gate | tail -1 || { echo "❌ SealShield 禁封名单里的 SRG 名与映射表不符 ⇒ 那一项的铁律当前是失效的（跑 python3 tools/seal-shield-audit.py 看明细）"; exit 1; }
 echo "════ ①o Mixin 清单一致性（docs/50 / docs/60 由 gen-mixin-*.py 生成）════"
 python3 tools/gen-mixin-doc.py --check | tail -1 || { echo "❌ docs/50-Mixin 分类清单.md 与源码不一致（新加 mixin 忘了重生成）⇒ 跑 python3 tools/gen-mixin-doc.py"; exit 1; }
 python3 tools/gen-mixin-targets.py --check | tail -1 || { echo "❌ docs/60-Mixin 目标与配对表.md 与源码不一致 ⇒ 跑 python3 tools/gen-mixin-targets.py"; exit 1; }
@@ -134,6 +136,12 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.T
 echo "════ ④p2 A1 补口 实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityStoreGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityStoreGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestEntityStoreGuard | tail -1 || { echo "❌ A1 实体存储写拦截回归失败（清单/框架豁免/owner双判 有问题）"; exit 1; }
+echo "════ ④q2 A1 自伤回归（我方 mixin handler 的读点不得被改成默认值：修635）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldReadSelfHarm.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldReadSelfHarm"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldReadSelfHarm | tail -1 || { echo "❌ A1 打到了我方 handler（守卫会把自己关掉）⇒ 看 docs/61 §2.4"; exit 1; }
+echo "════ ④q3 禁封名单 SRG 回归（治「铁律常量写错 ⇒ 静默失效」：修634）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestSealShieldSrg.java 2>/dev/null || { echo "❌ javac 编译失败：TestSealShieldSrg"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestSealShieldSrg | tail -1 || { echo "❌ 禁封名单回归失败（同步数据/属性注册面可能又漏挡了）"; exit 1; }
 echo "════ ④q A1 字段读重定向（永爱 FieldHandler 真实读 + 配置读默认值）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldReadGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldReadGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.wzz.forever_love_sword.core.hook.TestFieldReadGuard | tail -1 || { echo "❌ A1 字段读重定向回归失败（FieldHandler 伪装读/配置读仍生效）"; exit 1; }
