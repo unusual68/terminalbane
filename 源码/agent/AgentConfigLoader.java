@@ -735,6 +735,12 @@ final class AgentConfigLoader {
                 cfg.fieldWriteGuard = readBool(p, "fieldWriteGuard", cfg.fieldWriteGuard);
                 // 【CR88c · A1】字段读重定向（永爱 FieldHandler.getField → 真实读；第三方读我方开关 → 默认值）
                 cfg.fieldReadGuard = readBool(p, "fieldReadGuard", cfg.fieldReadGuard);
+                // 【修628 · A3 补口】Unsafe 枚举式获取封锁（getDeclaredFields 按类型取 theUnsafe）
+                cfg.unsafeEnumGuard = readBool(p, "unsafeEnumGuard", cfg.unsafeEnumGuard);
+                // 【修628 · A1 补口】实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）
+                cfg.entityStoreWriteGuard = readBool(p, "entityStoreWriteGuard", cfg.entityStoreWriteGuard);
+                // 【修633】自证扫描总闸（原来只有 -Dtb.auditSweep 系统属性 ⇒ 用户改不了 ⇒ 四套扫描从未跑过）
+                cfg.auditSweep = readBool(p, "auditSweep", cfg.auditSweep);
                 String owe = AgentConfig.trim(p.getProperty("ownerWhitelistExtra", ""));
                 if (owe.length() > 0) {
                     cfg.ownerWhitelistExtra = owe;

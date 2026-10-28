@@ -231,6 +231,8 @@ final class AgentConfigTemplate {
             w.println("unsafeEnumGuard=true");
             // 【修628 · A1 补口】实体存储写闸：第三方类里换 byId/byUuid/entityMap/position… 引用 → 丢弃
             w.println("entityStoreWriteGuard=true");
+            // 【修633】自证扫描总闸（W45/W47/W55/W52；默认关=尊重修520 降载，需要取证时打开）
+            w.println("auditSweep=false");
             w.println("coremodRegistryLog=true");
             w.println("entityGuardBypass=true");
             w.println("heldNsExtra=");

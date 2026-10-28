@@ -2715,7 +2715,12 @@ public final class TBAgent {
                             //   默认【关】（45AJ 本局堆 97%＋设备仅剩 308MB ⇒ 这些纯观察型重活让路）。
                             //   需要时用 -Dtb.auditSweep=1 打开。
                             if (INST != null
-                                    && "1".equals(System.getProperty("tb.auditSweep", "0"))
+                                    // 【修633】从系统属性改成**配置键**：原来 tb.auditSweep 是 -D 启动参数，
+                                    //   FCL 里改不了、界面也看不到 ⇒ 这四套自证扫描从上线起一次没跑过，
+                                    //   stats 常年「未扫」。现在走 cfg.auditSweep（可见可配），
+                                    //   系统属性仍兼容（老启动脚本不受影响）。
+                                    && ((CFG != null && CFG.auditSweep)
+                                        || "1".equals(System.getProperty("tb.auditSweep", "0")))
                                     && TrustedClock.monoMillis() - start >= 90000L) {
                                 ByteSelfProof.sweep(INST, 12);
                                 NativeFormAudit.sweep(INST, 20);

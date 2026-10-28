@@ -230,6 +230,10 @@ public final class ClientSentry {
                     || s.contains("Finalizer") || s.contains("Signal") || s.contains("Common-Cleaner")
                     || s.contains("DestroyJavaVM") || s.contains("Timer") || s.contains("JNA");
         } catch (Throwable t) {
+            /* 【修633】方向正确（返回 true = 当受保护线程 = **不打断**，宁严勿松），
+               但原来**没有任何痕迹** ⇒ 判据坏掉时没人知道它一直在走这个分支。
+               （2026-10-28 全量排查的三处之一。）现在补记账。 */
+            SilentWatch.note("ClientSentry.protectedThread", t);
             return true;
         }
     }

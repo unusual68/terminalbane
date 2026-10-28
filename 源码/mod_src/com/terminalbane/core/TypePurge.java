@@ -303,7 +303,15 @@ public final class TypePurge {
             String n = Suppressor.normType(className);
             return n != null && !n.equals(className) && typeBanned(n);
         } catch (Throwable t) {
-            return false;
+            /* 【修633】★这里原来直接 return false（= 放行）★
+               本方法是「该类型是否在清场名单里」的**宽松判据**，被 mixin 用来拒绝实体加入世界。
+               判据自身异常时返回 false = 让目标进世界 = **防线静默失效**，且不留任何痕迹
+               （正是 2026-10-28 全量排查找出的三处之一）。
+               现在：记账 + 保守方向（**按在案处理**，宁严勿松 —— 与 KillService.isProtectedPlayer 同口径）。
+               代价：判据自身坏掉时可能误拒一个正常类型；但这只会在判据真的抛异常时发生，
+               而那时游戏本身已经不正常了，宁可多拒也不要放行。 */
+            SilentWatch.note("TypePurge.typeBannedLoose", t);
+            return true;
         }
     }
 

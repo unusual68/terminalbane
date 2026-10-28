@@ -117,6 +117,8 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④p A2 字段写重定向（第三方直写丢弃 + 点名对手反射写拒绝）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldWriteGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldWriteGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldWriteGuard | tail -1 || { echo "❌ A2 字段写重定向回归失败（直写/反射写仍能改我方开关）"; exit 1; }
+echo "════ ①n 读不到就放行（治「判据拿不到信息⇒沉默放行」：修630/631/632 的共性）════"
+python3 tools/silent-pass-audit.py --gate || { echo "❌ 新增了「读不到就放行」的静默分支（防线失效会没人知道）"; exit 1; }
 echo "════ ④p6 agent 侧自我基线（治修629 漏改：agent 侧仍用字节比对⇒每局误判1~2次）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestAgentSelfBaseline.java 2>/dev/null || { echo "❌ javac 编译失败：TestAgentSelfBaseline"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestAgentSelfBaseline | tail -1 || { echo "❌ agent 侧自我基线回归失败（语义等价失效 / 真差异漏判）"; exit 1; }

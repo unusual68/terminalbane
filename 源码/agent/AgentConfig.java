@@ -832,6 +832,20 @@ public final class AgentConfig {
             "@third#java/lang/Class|getField|(Ljava/lang/String;)Ljava/lang/reflect/Field;=com/terminalbane/core/HookBridge|tbField|(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;"
     };
 
+    /**
+     * 【修633】自证扫描总闸（W45 字节自证 / W47 FFM 形态 / W55 隐藏类 / W52 jar 指纹）。
+     *
+     * <p><b>为什么加这个键</b>：这四套扫描原来由系统属性 {@code -Dtb.auditSweep=1} 控制，
+     * 而修520 为降载把默认值设为 {@code "0"} ⇒ **它们从上线起就一次没跑过**，
+     * stats 里常年显示「字节自证=未扫 / 自身自证=未扫 / 渲染链点名=未扫」。
+     * 系统属性对用户不可见、不可配（FCL 里改不了），等于**代码写了但永远不接线**。
+     *
+     * <p><b>默认值</b>：仍为 {@code false}（尊重修520 的降载结论：这四套是纯观察型重活，
+     * 45AJ 实测本局堆 97%、设备仅剩 308MB）。但现在它是**可见、可配**的开关，
+     * 需要取证时打开即可，不必再改启动参数。
+     */
+    public boolean auditSweep = false;
+
     /** 【修627】Unsafe 枚举封锁开关（默认开：这是自毁链的最后一环，关掉等于放开内存自毁）。 */
     public boolean unsafeEnumGuard = true;
 

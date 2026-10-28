@@ -94,12 +94,21 @@ public final class KeepAlive {
                 }
                 byte[] jar = resourceBytes(c);
                 if (jar == null) {
+                    // 【修633】「未定」必须带**原因**（与修630 transformer 同一教训）：
+                    //   原来只 increment，统计里只有一个数字，永远定不了因。
+                    //   现在记「哪个类、哪一源」——jar 源读不到 vs 运行期源读不到，修法完全不同。
                     UNSURE.incrementAndGet();
+                    AgentLog.throttled("ka-unsure-jar:" + c.getName(),
+                            "[修633 保活] 未定：" + c.getSimpleName() + " 的 **jar 原字节读不到**"
+                                    + "（资源被接管/类被隐藏？）⇒ 无法比对，不装懂");
                     continue;
                 }
                 byte[] rt = ByteSelfProof.runtimeBytesOf(c);
                 if (rt == null) {
                     UNSURE.incrementAndGet();
+                    AgentLog.throttled("ka-unsure-rt:" + c.getName(),
+                            "[修633 保活] 未定：" + c.getSimpleName() + " 的 **运行期字节读不到**"
+                                    + "（getResourceAsStream 被抹 / Instrumentation 不可用？）⇒ 不装懂");
                     continue;
                 }
                 if (ByteSelfProof.compare(rt, jar) == null) {
