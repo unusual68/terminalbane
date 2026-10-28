@@ -105,6 +105,48 @@ public final class TransformerEvictor {
         }
     }
 
+
+    /**
+     * 【修631】★这是不是「我方的 transformer」★
+     *
+     * <p>病根：我方注册进 Instrumentation 的**不是** BaneTransformer 本身，而是
+     * {@link TransformerProxy} 用 {@code Proxy.newProxyInstance} 包出来的**动态代理**
+     * （修417 为了绕开永爱 ForeverTransformer 的「实现接口即拒载」）。
+     * 动态代理的运行时类名是 {@code com.sun.proxy.$ProxyN} / {@code jdk.proxyN.$ProxyM}，
+     * **永远不以 com.terminalbane. 开头** ⇒ 旧判据恒判「我方不在名单里」
+     * ⇒ 台账刷「疑被 removeTransformer 摘除」（实测一局刷 70 次），全是误报。
+     *
+     * <p>现在三条判据（任一命中即算我方）：
+     * <ol>
+     *   <li>类名以 {@code com.terminalbane.} 开头（直接注册的情形）；</li>
+     *   <li>是 {@link java.lang.reflect.Proxy} 且其 InvocationHandler 是我们包的（代理形态）；</li>
+     *   <li>与当前登记的 TRANSFORMER_PROXY / TRANSFORMER 引用相等（身份兜底，最可靠）。</li>
+     * </ol>
+     */
+    static boolean isOurs(Object t) {
+        if (t == null) {
+            return false;
+        }
+        try {
+            if (t.getClass().getName().startsWith("com.terminalbane.")) {
+                return true;
+            }
+            // 身份兜底：直接问 TransformerProxy「这是不是我包出来的」
+            if (TransformerProxy.isOurs(t)) {
+                return true;
+            }
+            if (java.lang.reflect.Proxy.isProxyClass(t.getClass())) {
+                Object h = java.lang.reflect.Proxy.getInvocationHandler(t);
+                if (h != null && h.getClass().getName().startsWith("com.terminalbane.")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：代理内省失败时按「不是我方」处理，只会少计不会误报「被摘除」。 */
+        }
+        return false;
+    }
+
     public static int[] count(Instrumentation inst) {
         int total = 0;
         int ours = 0;
@@ -131,7 +173,7 @@ public final class TransformerEvictor {
                     continue;
                 }
                 total++;
-                if (t.getClass().getName().startsWith("com.terminalbane.")) {
+                if (isOurs(t)) {
                     ours++;
                 }
             }

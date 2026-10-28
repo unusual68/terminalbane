@@ -1,5 +1,87 @@
 # Changelog
 
+## 修631 — 2026-10-28（我方 transformer 是动态代理 ⇒ 类名判不出 ⇒ 每局误报「被摘除」70 次）
+
+> 起因：实机验证修630 是否生效时，看到 `transformer=我方0/共1（最低 0｜查 70 次｜掉线 70 次）`
+> —— 修630 **生效了**（终于读到名单），但读出来的数字是错的，而且错得很有价值。
+> 口径：未启动游戏；selfcheck 全阶段通过；新增离线回归 `TestTransformerOwnership`；已装机。
+
+### 0. 修630 生效了，但暴露了下一层问题
+
+修630 前：`transformer=未定（名单读不到）`
+修630 后：`transformer=我方0/共1（最低 0｜查 70 次｜掉线 70 次）`
+
+读到名单了 ✓。但 **`我方0` + `掉线70次`** —— 台账在刷：
+
+```
+[修428 台账] 我方 transformer 已不在 Instrumentation 名单里（第 1 次｜名单总数=1）⇒ 疑被 removeTransformer 摘除
+…（每 13 秒一次，一局 70 次）
+```
+
+### 1. 根因：我们注册的是**动态代理**，类名不是 `com.terminalbane.*`
+
+`TBAgent` 注册的不是 `BaneTransformer` 本身：
+
+```java
+// 修417 · 接口杀规避：注册的是动态代理（绕开永爱 ForeverTransformer 的"实现接口即拒载"）
+java.lang.instrument.ClassFileTransformer reg = TransformerProxy.wrap(transformer);
+inst.addTransformer(reg, true);
+```
+
+而 `TransformerProxy.wrap` 用的是 `Proxy.newProxyInstance` ⇒ 运行时类名是
+`jdk.proxy1.$Proxy0`（JDK 9+）/ `com.sun.proxy.$ProxyN`（JDK 8）。
+
+判据却写着：
+
+```java
+if (t.getClass().getName().startsWith("com.terminalbane.")) { ours++; }   // 永远不成立
+```
+
+**这是"修417 的规避手段"与"归属判定"之间的盲区**：修417 把类名藏起来了，
+但判定还按类名找 —— 于是我们自己永远认不出自己。
+
+### 2. 危害（为什么必须修）
+
+不是"多刷几条日志"：
+
+- **真正的摘除会被淹没**：`removeTransformer` 摘掉我方 transformer ⇒ 封印/哑火全线失效，
+  但游戏看起来一切正常。台账本该是唯一警报，现在**天天喊狼来了**（70 次/局），
+  真出事时没人会注意到；
+- **告警疲劳已经发生**：这个告警挂了多久没人查，就是因为每局都在刷。
+
+### 3. 改法
+
+`TransformerEvictor.isOurs()` 三条判据（任一命中即算我方）：
+
+1. 类名以 `com.terminalbane.` 开头（直接注册的情形）；
+2. 是 `java.lang.reflect.Proxy` 且其 InvocationHandler 是我们包的；
+3. **身份兜底**：`TransformerProxy.isOurs()` —— 注册时把代理记进弱引用集合，按引用认亲。
+
+第 3 条最可靠：不依赖任何命名约定。
+
+### 4. 验收
+
+| 项 | 结果 |
+|---|---|
+| `TestTransformerOwnership` | ✅ PASS（实测代理类名 `jdk.proxy1.$Proxy0`，**证伪旧判据**） |
+| selfcheck 全阶段 | ✅ 通过（含新增 ④p5），0 失败 |
+| 装机 md5 | ✅ `f02885f7…`(agent) 本地/设备双验一致 |
+
+### 5. 仍未闭环：修629 只把自我基线从 3 降到 2
+
+本局仍是 2 次：
+
+```
+10:46:17  BusGuard$TbProbeEvent  ← 第 1 次
+10:46:58  HookBridge             ← 第 2 次
+```
+
+`ForceSpawnClient` 已不再出现（3→2 说明语义比对**部分**生效）。
+剩下这 2 个说明它们的**结构确实变了**（不是常量池重排那种）。
+
+已准备好 dump 配置（`dumpClasses=BusGuard,ForceSpawnClient`），
+**需要再开一局**才能抓到真实加载字节做结构 diff —— 静态分析到此为止。
+
 ## 修630 — 2026-10-28（修「transformer 名单读不到」的根因：数组形态漏判）
 
 > 起因：查「我方还有什么能改进」时翻 stats，发现 `transformer=未定（名单读不到）` 已经挂了很久，

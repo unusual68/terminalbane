@@ -40,14 +40,40 @@ public final class TransformerProxy {
         }
         try {
             ClassLoader cl = TransformerProxy.class.getClassLoader();
-            return (ClassFileTransformer) Proxy.newProxyInstance(
+            ClassFileTransformer p = (ClassFileTransformer) Proxy.newProxyInstance(
                     cl == null ? ClassLoader.getSystemClassLoader() : cl,
                     new Class<?>[]{ClassFileTransformer.class},
                     new Handler(delegate));
+            // 【修631】登记我方身份：代理类名是 com.sun.proxy.$ProxyN，按类名判不出来
+            try {
+                OURS.add(p);
+            } catch (Throwable ignored) {
+                /* 允许：登记失败只影响「按身份认亲」，不影响代理本身工作。 */
+            }
+            return p;
         } catch (Throwable t) {
             AgentLog.warn("[修417 代理] 包装失败（退化为直接注册）：" + t);
             return (delegate instanceof ClassFileTransformer)
                     ? (ClassFileTransformer) delegate : null;
+        }
+    }
+
+    /** 【修631】我方包出来的代理引用集合（弱引用：不让它妨碍 GC）。 */
+    private static final java.util.Set<Object> OURS =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<Object, Boolean>());
+
+    /**
+     * 【修631】这是不是我方包出来的 transformer 代理。
+     *
+     * <p>为什么需要：动态代理的运行时类名是 {@code com.sun.proxy.$ProxyN}，
+     * **不以 com.terminalbane. 开头** ⇒ 任何「按类名判归属」的地方都会把我们自己当成外人。
+     * 实测后果：transformer 台账每局刷 70 次「疑被 removeTransformer 摘除」（全是误报）。
+     */
+    public static boolean isOurs(Object o) {
+        try {
+            return o != null && OURS.contains(o);
+        } catch (Throwable t) {
+            return false;
         }
     }
 
