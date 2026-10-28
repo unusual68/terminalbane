@@ -152,7 +152,11 @@ final class RetrofitQueue {
             if (batch != null) {
                 for (int i = 0; i < batch.size(); i++) {
                     Class<?> c = batch.get(i);
-                    if (LoadedIndex.isAppLoaderThirdParty(c)) {
+                    // 【修638】改用统一闸门：原来只判 isAppLoaderThirdParty（按包名前缀），
+                    //   漏掉了"包名在白名单里、但父类解析不到"的类
+                    //   （实证：net/minecraftforge/common/ForgeConfigSpec$LongValue
+                    //    解析父类 ConfigValue 失败 ⇒ Could not find parent）。
+                    if (!LoadedIndex.retransformAllowed(c)) {
                         skipped++;
                         continue;
                     }

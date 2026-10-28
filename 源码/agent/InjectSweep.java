@@ -651,6 +651,11 @@ public final class InjectSweep {
                 AgentLog.warn("[修274 自愈] 本 JVM 不支持 retransform，无法自愈：" + c.getName());
                 return 0;
             }
+            // 【修638】统一闸门（见 LoadedIndex.retransformAllowed）
+            if (!LoadedIndex.retransformAllowed(c)) {
+                AgentLog.count("retransformBlocked:injectSweep");
+                return 0;
+            }
             inst.retransformClasses(c);
             return 1;
         } catch (Throwable t) {

@@ -140,6 +140,11 @@ public final class Neutralizer {
             if (!cfg.sealClasses.contains(lower)) {
                 cfg.sealClasses.add(lower);
             }
+            // 【修638】统一闸门（见 LoadedIndex.retransformAllowed）
+            if (!LoadedIndex.retransformAllowed(c)) {
+                AgentLog.count("retransformBlocked:neutralizer");
+                return;
+            }
             inst.retransformClasses(c);
             NEUTRALIZED.incrementAndGet();
             ActionLedger.record("tfEvict", dot + " ← 已整类封印（transform 直接返回 null）");

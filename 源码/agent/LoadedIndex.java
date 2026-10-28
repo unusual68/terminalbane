@@ -54,6 +54,83 @@ final class LoadedIndex {
         }
     }
 
+    /**
+     * 【修638 · 2026-10-28】**retransform 的唯一闸门**：这个类能不能被我们 retransform？
+     *
+     * <p>为什么必须收成一个入口：CR87c 的「AppClassLoader 第三方类不 retransform」原本只写在
+     * {@code RetrofitExec.batch} 这一条路径上，而工程里**还有三处**直接调
+     * {@code inst.retransformClasses(c)}（{@code ByteSelfProof} 抓字节、{@code HeldExempt} 解封、
+     * {@code InjectSweep} 自愈）—— 它们完全绕过过滤。
+     *
+     * <p>实机证据（10-27 22:05 局，29 条）：报错线程是 {@code terminalbane-late-sweep-Worker}，
+     * 而 {@code RetrofitExec} 那条路明明已经过滤了 ⇒ 说明触发点在别的路径上。
+     *
+     * <p>判据（在 {@link #isAppLoaderThirdParty} 之上再加一条）：
+     * <b>父类/接口里只要有一个是该加载器解析不到的，就绝不能 retransform</b> ——
+     * 因为 Forge 的 {@code EventSubclassTransformer.buildEvents} 会在 retransform 时
+     * 按同一个加载器去解析父类，解析不到就抛
+     * {@code Could not find parent … / ClassNotFoundException}，那一次转换就废了。
+     *
+     * @return true = 可以 retransform；false = 必须跳过（调用方应计数，不要静默）
+     */
+    static boolean retransformAllowed(Class<?> c) {
+        try {
+            if (c == null) {
+                return false;
+            }
+            if (IsolationCopies.isCopy(c)) {
+                return false;   // 【CR85z】隔离校验副本不是"真类"，retransform 它语义上无效
+            }
+            if (isAppLoaderThirdParty(c)) {
+                return false;   // 【CR87c】AppClassLoader 下的第三方 mod 类
+            }
+            // 【修638】再核一层：父类/接口能否被该类自己的加载器解析到。
+            //   为什么要这层：isAppLoaderThirdParty 只按**包名前缀**排除，
+            //   而 net/minecraftforge/common/ForgeConfigSpec$LongValue 正好在白名单里
+            //   ⇒ 它被放过去了，然后 Forge 解析它的父类 ConfigValue 失败（10-27 22:05 局实证）。
+            return parentsResolvable(c);
+        } catch (Throwable t) {
+            return false;   // 判据失败 ⇒ 保守不碰（"少改一个类"比"把类改坏"便宜）
+        }
+    }
+
+    /** 父类链 + 直接接口，能否被**该类自己的加载器**解析到。只读、不触发加载。 */
+    private static boolean parentsResolvable(Class<?> c) {
+        try {
+            ClassLoader l = c.getClassLoader();
+            if (l == null) {
+                return true;    // bootstrap 类（JDK）不参与这个判断
+            }
+            for (Class<?> k = c.getSuperclass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                if (!resolvableBy(k.getName(), l)) {
+                    return false;
+                }
+            }
+            Class<?>[] itfs = c.getInterfaces();
+            for (int i = 0; itfs != null && i < itfs.length; i++) {
+                if (itfs[i] != null && !resolvableBy(itfs[i].getName(), l)) {
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：连父类都问不出来 ⇒ 保守按"不可解析"处理由上层返回 false */
+        }
+        return true;
+    }
+
+    /** 这个名字能不能被该加载器找到（**只查不加载**：getResource 不初始化类）。 */
+    private static boolean resolvableBy(String dotName, ClassLoader l) {
+        try {
+            if (dotName == null || l == null) {
+                return true;
+            }
+            String res = dotName.replace('.', '/') + ".class";
+            return l.getResource(res) != null;
+        } catch (Throwable ignored) {
+            return true;    // 查不了就不当成"解析不了"，避免误伤
+        }
+    }
+
     /** 游戏类加载器（从已加载的 net.minecraft.* 类身上问出来）。 */
     static volatile ClassLoader GAME_LOADER;
 

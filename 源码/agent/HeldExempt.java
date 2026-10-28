@@ -269,6 +269,12 @@ public final class HeldExempt {
                                     cfg.sealClasses.remove(cn); // 没加载：直接从名单摘掉即可
                                     continue;
                                 }
+                                // 【修638】统一闸门（见 LoadedIndex.retransformAllowed）
+                                if (!LoadedIndex.retransformAllowed(c)) {
+                                    AgentLog.count("retransformBlocked:heldExempt");
+                                    cfg.sealClasses.remove(cn);
+                                    continue;
+                                }
                                 try {
                                     BaneTransformer.enterSelfTransform();
                                     inst.retransformClasses(c);

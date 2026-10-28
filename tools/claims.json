@@ -120,6 +120,17 @@
       "note": "2026-10-24 20:41 局：`[CR87c AppLoader]` 0 次触发，14 条照旧 ⇒ 错误不在 retransformBatch，而在 RenderSilence 的 getDeclaredMethods 首载签名类型；改由 CR87d 处理。2026-10-25 21:00 局仍 14 条，14 条栈全部 RenderSilence.java:179。"
     },
     {
+      "id": "修638-RETRANSFORM-GATE",
+      "claim": "retransform 收成唯一闸门（父类解析不到的类一律不 retransform）⇒ 消 Could not find parent",
+      "evidence": "game.log",
+      "pattern": "Could not find parent",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending",
+      "note": "2026-10-28 修638 结案。重查 5 局实测：正常退出局 0 条、崩溃局 29 条，报错线程全部是 terminalbane-late-sweep-Worker（不是之前三轮认定的 RenderSilence）。根因两层：①CR87c 的过滤只做在 RetrofitExec.batch 一条路上，另有 5 处直接调 inst.retransformClasses 完全绕过；②判据只按包名前缀排除，而 net/minecraftforge/common/ForgeConfigSpec$LongValue 在白名单里被放过去、父类 ConfigValue 解析失败。修法：LoadedIndex.retransformAllowed 统一闸门（6 处调用点全改）+ 父类/接口可解析性检查。门禁 ④q5。**验收注意：必须在崩溃局里看**——正常退出局本来就是 0，不能算证据。"
+    },
+    {
       "id": "CR87d-RENDER-REFLECT",
       "claim": "RenderSilence 不再反射 AppClassLoader 第三方类（消 14 条 Could not find parent）",
       "evidence": "game.log",

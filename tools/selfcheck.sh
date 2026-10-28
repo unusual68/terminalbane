@@ -138,6 +138,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.T
 echo "════ ④p2 A1 补口 实体存储写拦截（第三方换 byId/byUuid/entityMap/position 引用 → 丢弃）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestEntityStoreGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestEntityStoreGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestEntityStoreGuard | tail -1 || { echo "❌ A1 实体存储写拦截回归失败（清单/框架豁免/owner双判 有问题）"; exit 1; }
+echo "════ ④q5 retransform 统一闸门（治「同一道防护只写了一条路」：修638）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestRetransformGate.java 2>/dev/null || { echo "❌ javac 编译失败：TestRetransformGate"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestRetransformGate | tail -1 || { echo "❌ retransform 闸门回归失败（父类解析不到仍会被 retransform ⇒ Could not find parent 会回来）"; exit 1; }
 echo "════ ④q4 渲染回调判据（治「命中 237 > 阈值 48 ⇒ 整条防线放弃」：修636）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestRenderCriteria.java 2>/dev/null || { echo "❌ javac 编译失败：TestRenderCriteria"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.terminalbane.agent.TestRenderCriteria | tail -1 || { echo "❌ 渲染回调判据回归失败（lambda 宿主还原 / 注册类护栏 / 正常渲染实现 / 事件回调反面对照）"; exit 1; }

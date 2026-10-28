@@ -86,6 +86,12 @@ public final class ByteSelfProof {
             final byte[][] got = new byte[1][];
             java.lang.instrument.ClassFileTransformer cap =
                     TransformerProxy.wrap(new Grabber(slash, got)); // 【修417】走代理（本类不再实现该接口）
+            // 【修638】统一闸门：父类解析不到的类绝不能 retransform（否则 Forge 重建事件 handler 时
+            //   抛 Could not find parent，那一次转换作废）。CR87c 的过滤原来只在 RetrofitExec 一条路上。
+            if (!LoadedIndex.retransformAllowed(c)) {
+                AgentLog.count("retransformBlocked:byteSelfProof");
+                return null;
+            }
             boolean added = false;
             try {
                 inst.addTransformer(cap, true);

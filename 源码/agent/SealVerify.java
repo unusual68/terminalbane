@@ -149,6 +149,11 @@ public final class SealVerify {
                 // 【修417 · 接口杀规避】抓字节的 transformer 走**动态代理**：本类（及内部类）不再
                 //   implements ClassFileTransformer ⇒ 永爱 ForeverTransformer 的"实现接口即拒载"打不到
                 ClassFileTransformer cap = TransformerProxy.wrap(new Capture(slashName, got));
+                // 【修638】统一闸门（见 LoadedIndex.retransformAllowed）
+                if (!LoadedIndex.retransformAllowed(target)) {
+                    AgentLog.count("retransformBlocked:sealVerify");
+                    return;
+                }
                 boolean added = false;
                 try {
                     inst.addTransformer(cap, true);
