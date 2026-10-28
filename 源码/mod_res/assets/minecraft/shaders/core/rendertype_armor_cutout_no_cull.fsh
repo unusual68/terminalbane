@@ -16,11 +16,10 @@ uniform mat3 IViewRotMat;
 uniform float CosmicScale;
 uniform float CosmicBrightness;
 uniform float CosmicSpeed;
+uniform float CosmicEnabled;
 
 in float vertexDistance;
 in vec4 vertexColor;
-in vec4 lightMapColor;
-in vec4 overlayColor;
 in vec2 texCoord0;
 
 in vec3 fPos;
@@ -29,19 +28,30 @@ in float orthoFlag;
 
 out vec4 fragColor;
 
+// 【修641 · L-15】★替换原版 shader 是全局改动：非目标分支必须与 1.20.1 原版逐字等价★
+//   原版 rendertype_armor_cutout_no_cull.fsh 只有三行：
+//       color = texture(Sampler0, texCoord0) * vertexColor * ColorModulator;
+//       if (color.a < 0.1) discard;
+//       fragColor = linear_fog(color, ...);
+//   参照物包把 discard 挪到了乘法之前、还混了 overlayColor ⇒ 半透明边缘阈值与受伤闪红都会变。
+//   这里把非标记分支整段还原成原版；只有 ctype >= 0 的分支是我们自己的。
+//   盔甲：原版同样不混 overlay（盔甲闪红走的是别的管线）。
 void main()
 {
     vec4 color = texture(Sampler0, texCoord0);
 
+    // 标记判定走 mip 0：避免 mipmap 把品红与透明底混合出"半紫像素"而误判。
     int ctype = cosmicMarkerType(textureLod(Sampler0, texCoord0, 0.0).rgb);
-
-    if (color.a < (ctype >= 0 ? CM_MASK_CUTOUT : 0.1))
-    {
-        discard;
-    }
 
     if (ctype >= 0)
     {
+        // 控制图（mask）本身不该被看见：关掉星空时直接丢弃这一层，
+        // 不能让它掉进下面的原版分支——那会把品红画到剑身上。
+        if (CosmicEnabled < 0.5 || color.a < CM_MASK_CUTOUT)
+        {
+            discard;
+        }
+
         float t = GameTime * 24000.0 * CosmicSpeed;
 
         vec3 dir;
@@ -57,15 +67,19 @@ void main()
 
         vec3 cosmic = clamp(cosmicSample(dir, t, ctype, CosmicScale) * CosmicBrightness, 0.0, 1.0);
         float star = cosmicStar(cosmic, ctype, t, CosmicBrightness);
+
         vec4 outColor = vec4(cosmic,
         cosmicMaskAlpha(color.a, star) * vertexColor.a * ColorModulator.a);
-        outColor.rgb = mix(overlayColor.rgb, outColor.rgb, overlayColor.a);
+
         fragColor = linear_fog(outColor, vertexDistance, FogStart, FogEnd, FogColor);
         return;
     }
 
+    // ↓↓↓ 以下与 1.20.1 原版逐字一致，不改 ↓↓↓
     color *= vertexColor * ColorModulator;
-    color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
-    color *= lightMapColor;
+    if (color.a < 0.1)
+    {
+        discard;
+    }
     fragColor = linear_fog(color, vertexDistance, FogStart, FogEnd, FogColor);
 }

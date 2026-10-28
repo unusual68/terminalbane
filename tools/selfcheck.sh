@@ -31,6 +31,8 @@ echo "════ ① 引号预检（我踩过 7 次的坑）════"
 python3 tools/check-quotes.py $(find 源码 -name '*.java') | tail -1 || { echo "❌ 引号词法预检失败 ⇒ 看上面"; exit 1; }
 echo "════ ①b 描述符/死分支预检（治"静默失效的保护条件"）════"
 python3 tools/scan-descriptor.py | tail -1 || { echo "❌ 描述符预检失败 ⇒ 看上面"; exit 1; }
+echo "════ ①b2 资源影子冲突（治「改了 A 目录、构建却用 B 目录」：修641）════"
+python3 tools/asset-conflict-audit.py | tail -3 || { echo "❌ 资源目录里有同名不同内容的文件，或注册了不存在的着色器 ⇒ 见上面明细（修法见 tools/asset-conflict-audit.py 顶部注释）"; exit 1; }
 echo "════ ①c 默认值一致性预检（字段默认 vs 模板写出）════"
 python3 tools/check-defaults.py | tail -1 || { echo "❌ 默认值不一致 ⇒ 新配置会把危险默认写回去"; exit 1; }
 echo "════ ①f 裸空 catch 门禁（治「防线没生效但一声不响」：新增静默吞异常直接拦）════"
@@ -247,6 +249,9 @@ echo "════ ⑧ 产物审计（治「装错包」：dev jar / 产物 vs �
 python3 tools/artifact-audit.py | tail -3 || { echo "❌ 产物审计失败（例如装的是未 reobf 的 dev jar ⇒ 一启动就 NoSuchFieldError）"; exit 1; }
 echo "════ ⑧b reobf 产物里的运行期闸门（源码有 allow ≠ jar 里有）════"
 python3 tools/mixin-gate-bytecode-audit.py | tail -3 || { echo "❌ reobf jar 缺运行期闸门 ⇒ 装上去运行中切 safeMode 仍可能动手"; exit 1; }
+
+echo "════ ⑧c 着色器协议回归（治「改了图/改了 shader 但装机 jar 里是旧的」：修641）════"
+python3 tools/shader-protocol-audit.py | tail -14 || { echo "❌ 着色器协议不对 ⇒ 见上面 T1~T4 明细（mask 品红协议 / CosmicEnabled 双处登记 / 非目标分支原版等价 / blend 与 samplers 保留）"; exit 1; }
 
 echo "════ ⑩ 取证污染审计（治「容器自检写进手机的实机日志/台账」：污染行与实机行内容不可区分）════"
 python3 tools/pollution-audit.py | tail -6 || { echo "❌ 本次自检往实机取证文件里写了测试内容 ⇒ 见上方行；修法与背景见 tools/pollution-audit.py 与 交接材料/事故-证据污染-容器自检写进设备取证文件.md"; exit 1; }

@@ -1,5 +1,88 @@
 # Changelog
 
+## 修641 — 2026-10-28（修640 的星空**一次都没显示过**：mask 被旧图覆盖；顺带修 3 个静默失效）
+
+> 上一轮修640 宣布「已装机、需重启生效」。这一轮逐字节读**装机 jar**，发现它根本没生效。
+> 口径：selfcheck 全阶段通过（新增 2 道门禁）；已装机。**需要重启游戏生效。**
+> 新增教训 L-16 ~ L-19。
+
+### 1. 主结论：修640 的星空从未显示过（P0）
+
+读 `build-mod/build/reobfJar/output.jar` 里的 `bane_sword_2d_mask.png`：
+
+| 图 | 尺寸 | 非透明像素 | 品红标记像素 |
+|---|---:|---:|---:|
+| 修640 之前（旧灰度遮罩） | 16×144 | 2304 | **0** |
+| 修640 声称的新图 | 16×144 | 270 | 270 |
+| **实际进 jar 的那份** | 16×144 | 2304 | **0** |
+
+⇒ `cosmicMarkerType()` 恒返回 -1 ⇒ 三个替换式 shader 永远走非标记分支 ⇒ **星空一次都没画出来**。
+
+**根因**（L-16）：`构建/build-mod.sh` 先 `cp -r 源码/mod_res/.` 再 `cp -r 源码/mod_tex/.`，**后写覆盖先写**；
+`bane_sword_2d_mask.png` 两个目录里都有，新图写进了 `mod_res`，旧灰度图一直在 `mod_tex`。
+修640 的"验证"数的是 `mod_res` 里那张**没进 jar** 的图。
+
+**修法**：二进制资源只留一份（放 `mod_tex`），删掉 `mod_res` 里的同名副本。
+
+### 2. 照抄的非目标分支与 1.20.1 原版**不等价**（L-15 从"风险"变成"事故"）
+
+把原版 `client.jar` 里的三个 shader 解出来逐行对照，发现照抄参照物包时改掉了这些**非目标**行为：
+
+| 位置 | 原版 1.20.1 | 照抄后 | 后果（对**所有**物品） |
+|---|---|---|---|
+| item/entity vsh 雾距离 | `fog_distance(ModelViewMat, IViewRotMat * Position, …)` | 少了 `IViewRotMat` | 雾距离算错 |
+| item/entity vsh 顶点色 | `minecraft_mix_light(…, Normal, Color) * lightmap` | 只有 `Color * lightmap` | **丢方向光**，掉落物/手持物变平 |
+| 三个 fsh 的丢弃阈值 | 先 `color = tex*vertexColor*ColorModulator`，再 `if (color.a < 0.1)` | 乘法之前就 discard | 半透明边缘阈值变了 |
+| 三个 fsh 的 overlay | 原版**不混** overlay | 混了 `overlayColor` | 受伤闪红/附魔覆盖被改 |
+| armor json 的 blend | 有 `blend` 段 | **丢了** | `BlendMode` 走默认 `disableBlend()` ⇒ 半透明盔甲边缘变硬 |
+| 三个 json 的 samplers | `[Sampler0, Sampler2]` | 多了 `Sampler1`；item/entity 还少了 `Light0/Light1_Direction` | 多占纹理单元 / 光照 uniform 不上传 |
+
+**修法**：三个 `.json` **从原版复制**，只追加我们自己的 uniform；三个 `.vsh` / `.fsh` 的**非目标分支整段还原成原版**，
+只有 `if (ctype >= 0)` 分支是我们自己的。
+
+### 3. 新增总开关 `CosmicEnabled`（治"关掉 fancySword 也没用"）
+
+替换式 shader 由**原版**注册，星空不再受"有没有挂附加层"控制 ⇒ 原来的 `fancySword` / `swordSpace`
+会变成**死键**。改为：
+
+- glsl 里 `uniform float CosmicEnabled;`，`< 0.5` 时标记像素**直接 discard**（不能掉进原版分支，否则品红会画到剑身上）；
+- json 里**也要登记**（L-18：`ShaderInstance` 按 json 名单建 Uniform，只写 glsl 等于没接线）；
+- `BaneCosmicShaders.tickFrame()` 每帧写；**同时判「实例身份变了」**——资源重载会重建 ShaderInstance，
+  只判值变了会让开关静默回默认。
+
+### 4. 删掉"注册了不存在的资源"（L-17）
+
+`BaneCosmicShaders` 仍在注册 `bane_glow` / `bane_cosmic` / `bane_space`，而这三个的 9 个资源文件修640 已删
+⇒ 每次启动刷三条"注册失败"。现在只注册资源确实存在的三个：`bane_lightning` / `bane_bolt_gold` / `bane_bolt_rainbow`。
+
+### 5. 新增两道门禁（都做过变异测试）
+
+| 工具 | 判据 | 接在哪 | 变异测试 |
+|---|---|---|---|
+| `tools/asset-conflict-audit.py` | ① `mod_res` 与 `mod_tex` 同名文件内容必须一致；② 代码 `registerShader` 的 id 必须有同名 `.json` | selfcheck `①b2` | 把旧灰度 mask 放回 `mod_res` ⇒ 报"同名不同内容"并判红 |
+| `tools/shader-protocol-audit.py` | 从**jar** 里解：T1 mask 品红协议 / T2 `CosmicEnabled` glsl+json 双处 / T3 非目标分支原版等价 / T4 blend 与 samplers 保留 | selfcheck `⑧c` | 四类各做一次：旧 mask ⇒ T1 红；照抄 discard 顺序 ⇒ T3 红；json 删 CosmicEnabled ⇒ T2 红；json 删 blend ⇒ T4 红 |
+
+> 关键差别：这两道门禁都读**构建产物**，不读源码目录 —— 修640 的假绿正是因为读错了地方。
+
+### 6. 落地状态
+
+| 项 | 结果 |
+|---|---|
+| selfcheck | ✅ 全阶段通过（新增 ①b2 / ⑧c 两阶段） |
+| 构建 | ✅ mod `310720aa0434ad0ecf40b8331b055076`（2,910,026 B） |
+| 装机 | ✅ 见文末核对 |
+| 回滚点 | `preCR641-*` |
+| 经验账本 | ✅ 新增 L-16 / L-17 / L-18 / L-19 |
+
+### 7. 下一局验收清单（**必须重启**）
+
+1. 剑身**有程序化星空**（星点/星云随视角流动，不是静态贴图）——这是修640 以来第一次真正可能生效；
+2. **别家物品看起来没变**：半透明物品（玻璃板/药水）、掉落物、**盔甲**各看一眼（盔甲专门验 blend）；
+3. `fancySword=false` + `swordSpace=false` 时星空**消失且不出现品红**（验 CosmicEnabled）；
+4. 启动日志里**不再有** `剑辉光/星空/星空底 着色器注册失败` 这三条。
+
+---
+
 ## 修640 — 2026-10-28（星空渲染改走参照物的替换式机制：删三层自定义 shader，mask 全铺品红）
 
 > 用户选方案 A：「三层自定义删掉，剑身全铺」。
