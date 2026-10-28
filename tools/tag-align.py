@@ -18,7 +18,15 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IGNORE = os.path.join(ROOT, 'tools', 'tag-align-ignore.txt')
-HEADING = re.compile(r'^## (CR[0-9A-Za-z.]+)', re.M)
+# 【修641】原来的正则只认 `## CRxxx`。修640/修641 两段写成 `## 修NNN` ⇒ 它们**完全没被审计**，
+#   而审计照旧打印"OK: 每个 CHANGELOG 段落都有对应 tag" —— 又一条"记录说谎"。
+#   现在两种写法都认，统一归一成 CR 号（修640 ⇒ CR640）。
+HEADING = re.compile(r'^## (CR[0-9A-Za-z.]+|修(\d+))', re.M)
+
+
+def normalize(raw):
+    m = re.fullmatch(r'修(\d+)', raw)
+    return 'CR' + m.group(1) if m else raw
 
 
 def sh(*args):
@@ -38,7 +46,7 @@ def ignore_set():
 
 def main():
     text = open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8').read()
-    ids = HEADING.findall(text)
+    ids = [normalize(h[0]) for h in HEADING.findall(text)]
     tags = set(sh('git', 'tag').splitlines())
     ignored = ignore_set()
     missing = [i for i in ids if i not in tags and i not in ignored]
