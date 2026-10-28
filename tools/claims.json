@@ -10,6 +10,17 @@
   },
   "claims": [
     {
+      "id": "修639-ENTITY-NOT-SEALED",
+      "claim": "修330 不再把实体类本身整类封印（治「生物放出来看不见 + /say @e 搜不到」）",
+      "evidence": "agent.log",
+      "pattern": "修330 攻击/清实体链即时封印\\] [a-z0-9_.]*[Ee]ntity ",
+      "expect": {
+        "max": 0
+      },
+      "status": "pending",
+      "note": "2026-10-28 修639。实证（15:09 局）：15 个类被修330 整类封印，其中 11 个是 net.mcreator.ultimateskeletons 的实体（Titangodentity/StarlightDeathEntity/GiantskeletonEntity…）。根因：判据在整类字节上 contains，而任何 LivingEntity 子类必然覆写 setRemoved/setHealth ⇒ 判据等于「所有第三方生物类」。修法：先按父类判「是不是实体本身」⇒ 跳过。注意：SealGate 的 criticalForDefense 名单里有 net/mcreator + noRetreatCritical=true，会让这些类**跳过自动豁免照封**，所以必须修在 PurgeSilence 判据本身。验收：放生物出来看得见、/say @e 能搜到。"
+    },
+    {
       "id": "修634-DATAITEM-NPE",
       "claim": "禁封名单 SRG 名改正后，整类封印不再封掉 defineSynchedData ⇒ 不再有 dataitem NPE",
       "evidence": "game.log",

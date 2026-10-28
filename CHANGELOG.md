@@ -1,110 +1,87 @@
 # Changelog
 
-## 修638 — 2026-10-28（CR87d 结案：29 条 `Could not find parent` 的根因是「防护只写了一条路」）
+## 修639 — 2026-10-28（用户实测两问题：生物隐形已修 / 星空渲染是配置）
 
-> 第二件事。CR87d 挂了三轮（CR87a → CR87c → CR87d），每轮都改在"看起来最像"的地方，
-> 每轮都还是 14 条。这次先把**证据重新读一遍**，结论和之前三轮都不一样。
-> 口径：未启动游戏；selfcheck 全阶段通过（新增 ④q5 + 变异测试）；已装机。
+> 用户开了一局，报两件事：①剑的星空渲染不显示 ②模组生物放出来看不见、`/say @e` 搜不到、
+> `/forge entity list` 能搜到。
+> 两个问题根因完全不同：**一个是我们的 bug，一个是配置**。
+> 口径：selfcheck 全阶段通过（新增 ④q6 + 变异测试）；已装机。
 
-### 1. 先纠正一个被当成事实的旧结论
+### 0. 先确认版本（L-05）
 
-之前 docs/61 写「14 条，栈全部指向 `RenderSilence.java:179` 的 `getDeclaredMethods()`」。
-重查最近 5 局的 forge 日志：
+本局 agent `b088467836ddd7952c3658847555ed62`（15:08–15:13 局）。
+**顺带验收了修638**：本局 `Could not find parent` = **0 条**（修前崩溃局 29 条）。
 
-| 局 | `Could not find parent` |
-|---|---:|
-| 10-27 11:04（正常退出） | **0** |
-| 10-27 18:46（正常退出） | **0** |
-| 10-27 22:06（**崩溃局**） | **29** |
-| 10-28 10:45（崩溃局） | 29 |
-| 10-28 10:50（**正常退出**） | **0** |
+### 1. 问题②「生物看不见」—— 修330 误封了实体类本身
 
-两个关键事实，之前都没写下来：
+**症状链**（三个症状能串成一条才叫定因）：
+- 看不见 ⇒ 实体的 tick / 渲染 / 同步全成了 no-op；
+- `/say @e` 搜不到 ⇒ 存活/移除判定恒为默认值；
+- `/forge entity list` 还能搜到 ⇒ 它走的是另一张表，不经过被封印的那些方法。
 
-1. **只在崩溃局出现**，正常退出局是 0 —— 很容易被误当成"崩溃的后果"，其实是**我们的重扫线程触发的**；
-2. 报错线程是 `terminalbane-late-sweep-Worker`，**不是** `RenderSilence` 那条路。
+**证据**：`terminalbane-agent.log` 15:09 连续 15 条
+`[修330 攻击/清实体链即时封印]`，其中 **11 个是 `net.mcreator.ultimateskeletons` 的实体**
+（Titangodentity / StarlightDeathEntity / GiantskeletonEntity / StarshockEntity …）。
 
-### 2. 29 条到底是什么类
+**根因**：`PurgeSilence.instantReason` 在**整类字节**上做 `contains`，
+判据是「同时出现移除面（`setRemoved`/`discard`）+ 击杀面（`setHealth`/`hurt`）」。
+但**任何 `LivingEntity` 子类都必然覆写/调用这些方法**（构造器里就调 `setHealth`，
+见 `crash-2026-10-28_10.50.01-server.txt` 的 `LivingEntity.<init> → m_21153_` 栈）
+⇒ 判据实际等于「**所有第三方生物类**」。
 
-把父类映射全拉出来：
+**为什么闸门没拦住**：`SealGate.criticalForDefense` 的名单里有 `"net/mcreator"`，
+而 `noRetreatCritical=true` ⇒ 这些类被判成「防线要害」⇒ **自动豁免不生效，照封**。
 
-| 子类 | 解析不到的父类 |
-|---|---|
-| `committee/nova/mods/avaritia/api/util/vec/Transformation` | `…/ITransformation` |
-| `committee/nova/mods/avaritia/client/model/loader/*Geometry` | `…/base/BaseGeometry` |
-| `plz/lizi/supersteve/api/javassist/CtConstructor` 等 10 个 | `CtBehavior` / `CtMember` / `AttributeInfo` |
-| `software/bernie/geckolib/network/SerializableDataTicket$1..6` | `SerializableDataTicket` |
-| `flashfur/omnimobs/screen/EntityRemoverCheckbox` | `…/components/Checkbox` |
-| **`net/minecraftforge/common/ForgeConfigSpec$LongValue`** | **`…/ForgeConfigSpec$ConfigValue`** |
+**修法**：判据前先判「**这个类本身是不是实体**」——看**父类**（结构性，不看类名）：
+父类落在 `net/minecraft/world/entity/` 或含 `LivingEntity/Monster/PathfinderMob`
+⇒ 它是生物本身，不是对手的清场逻辑 ⇒ 跳过。解析失败时**偏向不封**。
 
-最后一个特别重要：它是 **Forge 自己的类**，在 `net/minecraftforge/` 白名单里 ——
-说明"按包名前缀排除"这个判据本身就有洞。
+### 2. 问题①「星空不显示」—— 是配置，不是代码
 
-### 3. 根因：CR87c 的过滤只做在**一条路**上
+设备配置：
 
-`RetrofitExec.batch` 里确实过滤了（日志也有 `[CR87c AppLoader] 本次跳过 N 个`），
-但工程里另有 **5 处**直接调 `inst.retransformClasses(c)`：
+| 键 | 值 | 含义 |
+|---|---|---|
+| `fancySword` | **false** | 华丽剑渲染总闸（管贴图+辉光+星空三层） |
+| `starSwordSkin` | **false** | 星空剑皮肤（绿黑星尘 3D 贴图） |
+| `swordSpace` | true | 剑身深空底 |
 
-| 位置 | 干什么 |
-|---|---|
-| `ByteSelfProof` | 抓字节自证 |
-| `HeldExempt` | 玩家在用 mod 的解封 |
-| `InjectSweep` | 注入巡检自愈 |
-| `Neutralizer` | 第三方 transformer 整类封印 |
-| `SealVerify` | 封印复核 |
+代码逻辑本身是对的（`BaneCosmicModel.getRenderPasses`：`fancySword=false` 时**保留 space 层**），
+但 `starSwordSkin=false` 让星尘底图也没了 ⇒ 两者叠加 = 星空不显示。
 
-它们全部绕过过滤。Forge 的 `EventSubclassTransformer.buildEvents` 会在 retransform 时
-按**同一个加载器**解析父类，解析不到就抛 `Could not find parent`，那一次转换直接作废。
+**没有改设备配置** —— 这是用户的观感选择，等确认。
 
-### 4. 修法：收成唯一闸门 + 补一层"父类可解析"
+### 3. 回归测试（按 L-13 的要求：替身必须能复现事故）
 
-新增 `LoadedIndex.retransformAllowed(c)`，六处调用点（含原 `RetrofitQueue`）全部改走它：
+`tests/TestPurgeSilenceEntity.java`（selfcheck `④q6`）：
 
-1. 隔离副本 ⇒ 拒绝（CR85z 语义）；
-2. `isAppLoaderThirdParty` ⇒ 拒绝（CR87c 原有判据）；
-3. **父类链 + 直接接口必须能被该类自己的加载器解析到** ⇒ 否则拒绝（本轮新增）；
-4. 判据拿不到信息 ⇒ **返回 false**（保守不碰 —— 少改一个类比把类改坏便宜）。
+- ★端到端：用 ASM 按**事故形态**造实体类（父类 `LivingEntity` + 覆写 `m_142467_`/`m_6469_`）
+  ⇒ `instantReason` 必须返回 null；
+- ★反面对照：同形状但**父类是 Object** 的清场 helper ⇒ 必须仍被判为命中；
+- 前置条件断言（替身确实含两面 token）—— 前置不成立立刻判红。
 
-第 3 条用 `getResource(名字+".class") != null` 查，**只查不加载**（不触发首次加载）。
+**第一版测试是假绿**：拿 `fsb.jar` 的 `Yukari.class` 当"真实实体"，
+但它字节里没有移除面 token ⇒ 旧判据本来就不封它 ⇒ 变异测试（去掉修复）**仍然全绿**。
+换成按事故形态现造之后，变异立刻判红，且报错文本就是事故原话：
+`reason=攻击/清实体面（移除=m_142467_ × 击杀=m_6469_）`。
 
-### 5. 回归测试（两个方向都锁）
-
-`tests/TestRetransformGate.java`（selfcheck `④q5`）：
-
-- 我方类 / 普通类 / bootstrap 类 **必须仍放行**（防止把闸门做成"一律不放"）；
-- null ⇒ 拒绝；
-- **父类解析不到 ⇒ 必须拒绝**（本轮新增的那一层）。
-
-> 写这条测试时又踩了一次 L-02：第一版用 `defineClass` 造"指向不存在父类"的类，
-> 结果 JDK 17 模块封装让 `setAccessible` 直接抛 `InaccessibleObjectException`，
-> 类根本造不出来，那条断言永远走不到（假绿）。
-> 改成"父类真实存在（ArrayList）、但加载器对它返回 null"，才真正命中分支。
-
-变异测试（两个方向）：
-
-```
-变异1 去掉"父类可解析"层 ⇒ ✗ 父类解析不到的类必须拒绝 retransform
-变异2 闸门一律拒绝        ⇒ ✗ 我方类/普通类/bootstrap 类允许 retransform（3 条）
-恢复后                    ⇒ 通过 5 / 失败 0
-```
-
-### 6. 落地状态
+### 4. 落地状态
 
 | 项 | 结果 |
 |---|---|
-| selfcheck | ✅ 全阶段通过（0 失败），含新增 `④q5` |
-| 变异测试 | ✅ 两个方向都被抓 |
-| 装机 | ✅ agent `b088467836ddd7952c3658847555ed62` / mod `8617cb9cb66a231a0bc9586024fb1e16` |
-| 回滚点 | `preCR638-20261028-065307` |
-| 经验账本 | ✅ 新增 L-11，并把"待查"里 CR87d 那条删掉 |
-| 运行期验收 | ⏳ 未做。下一局（尤其是**崩溃局**）要看：`Could not find parent` = 0；`[CR87c AppLoader]` 跳过数应上升 |
+| selfcheck | ✅ 全阶段通过（0 失败），含新增 `④q6` |
+| 变异测试 | ✅ 去掉修复即判红 |
+| 装机 | ✅ agent `cc3e4692fed1712e7c42f19318d8affc` / mod `8617cb9cb66a231a0bc9586024fb1e16` |
+| 回滚点 | `preCR639-20261028-073xxx` |
+| 经验账本 | ✅ 新增 L-12 / L-13 |
+| 运行期验收 | ⏳ **需要重启游戏**（agent 是启动期加载的） |
 
-### 7. 三轮没修好的教训
+### 5. 下一局验收口径
 
-CR87a / CR87c / CR87d 每轮都改在"日志里最显眼的那一行"（`RenderSilence.java:179`），
-而真正的调用点在**另外五个地方**。
-教训已写进账本 **L-11**：**加防护时先问「这个动作在工程里有几个出口？」**
-只改调用方必然漏，而漏掉的那条路不会报警，只会让错误数停在原地。
+1. `terminalbane-agent.log` 里 `[修330 攻击/清实体链即时封印]` **不应再出现实体类**
+   （出现在 helper/manager 上是对的）；
+2. 放生物出来**看得见**，`/say @e` 能搜到；
+3. 星空渲染按配置选择（见回答里的提问）。
 
 ��越糟。**
 

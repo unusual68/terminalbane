@@ -75,6 +75,19 @@ public final class PurgeSilence {
                     || className.startsWith("com/mojang/")) {
                 return null;
             }
+            // 【修639 · 2026-10-28】★先判"这是不是实体/生物类本身"★ —— 是本轮"生物放出来看不见"的根因。
+            //   旧判据在**整类字节**上做 contains，而任何 LivingEntity 子类（mcreator/geckolib 生成的怪物）
+            //   的字节里必然同时出现 setRemoved 与 setHealth —— 因为它们**继承并覆写**这些方法。
+            //   ⇒ 判据无法区分「我循环里调用别人的 setHealth」（对手行为）
+            //      和「我自己是实体，别人调用我的 setHealth」（正常生物）。
+            //   实证（10-28 15:09 局）：15 个类被这条判据整类封印，其中 11 个是
+            //   net.mcreator.ultimateskeletons 的实体（Titangodentity / StarlightDeathEntity /
+            //   GiantskeletonEntity …）⇒ 封了 = 实体的 tick/渲染/同步全变 no-op
+            //   ⇒ 放出来看不见、/say @e 搜不到（因为 isRemoved/存活判定也成了默认值），
+            //      而 /forge entity list 走的是另一条表 ⇒ 还能搜到。
+            if (isEntityClassBytes(bytes)) {
+                return null;
+            }
             String lower = new String(bytes, "ISO-8859-1").toLowerCase(Locale.ROOT);
             String rm = firstHit(lower, REMOVE_TOKENS);
             if (rm == null) {
@@ -94,6 +107,54 @@ public final class PurgeSilence {
             return null;
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /**
+     * 【修639】**这个类本身是不是实体/生物**（结构性判据：看它的**父类**，不看类名）。
+     *
+     * <p>为什么必须排除实体类：{@link #REMOVE_TOKENS} 与 {@link #KILL_TOKENS} 匹配的是**整类字节**，
+     * 而任何 {@code LivingEntity} 子类都必然覆写/调用 {@code setRemoved} 与 {@code setHealth}。
+     * 不排除的话，判据实际等于「所有第三方生物类」——把它们整类封印之后：
+     * <ul>
+     *   <li>{@code tick} / 渲染 / 同步全变 no-op ⇒ **放出来看不见**；</li>
+     *   <li>存活/移除判定恒为默认值 ⇒ {@code /say @e} **搜不到**，
+     *       但 {@code /forge entity list} 走另一张表 ⇒ **还能搜到**（本局实测正是这个现象）。</li>
+     * </ul>
+     *
+     * <p>判据用常量池里的 **superName 字符串**（javap 级事实），不依赖任何 mod 名：
+     * 父类名里出现 {@code net/minecraft/world/entity/} 或已知实体基类形状 ⇒ 是实体。
+     * 只解析类头，不做完整字节码遍历（热路径，每类只跑一次）。
+     */
+    static boolean isEntityClassBytes(byte[] bytes) {
+        try {
+            if (bytes == null || bytes.length < 16) {
+                return false;
+            }
+            // 用 ASM 只读类头（agent 已打包 org.objectweb.asm，不引入新依赖）
+            final String[] sup = new String[1];
+            new org.objectweb.asm.ClassReader(bytes).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public void visit(int version, int access, String name, String sig,
+                                          String superName, String[] interfaces) {
+                            sup[0] = superName;
+                        }
+                    }, org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG
+                            | org.objectweb.asm.ClassReader.SKIP_FRAMES);
+            String s = sup[0];
+            if (s == null) {
+                return false;   // java/lang/Object 之外没有父类信息 ⇒ 保守按"不是实体"
+            }
+            // 原版实体基类全在 net/minecraft/world/entity/ 下（Entity/LivingEntity/Mob/…）
+            return s.startsWith("net/minecraft/world/entity/")
+                    || s.startsWith("net/minecraft/entity/")
+                    // 中间层实体基类（部分 mod 会再抽象一层；仍以原版实体为根）
+                    || s.contains("LivingEntity") || s.contains("Monster") || s.contains("PathfinderMob");
+        } catch (Throwable t) {
+            // 解析失败 ⇒ 保守按"不是实体"处理？不 —— 这里必须**偏向不封**：
+            // 解析失败说明我们没看清这个类，那就别动它（与 SealGate 的保守方向一致）。
+            return true;
         }
     }
 
