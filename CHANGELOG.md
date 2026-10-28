@@ -1,5 +1,73 @@
 # Changelog
 
+## 修630 — 2026-10-28（修「transformer 名单读不到」的根因：数组形态漏判）
+
+> 起因：查「我方还有什么能改进」时翻 stats，发现 `transformer=未定（名单读不到）` 已经挂了很久，
+> 而日志里**搜不到任何原因记录**（= 项目地图 R18 那条悬案）。这次挖到根因了。
+> 口径：未启动游戏；selfcheck 全阶段通过；新增离线回归 `TestTransformerListShape`；已装机。
+
+### 0. 症状
+
+```
+transformers=transformer=未定（名单读不到⇒不装懂｜查 50 次｜未定 50 次）
+injectAttribution=注入归因=50行（…）｜transformer=未定（…）
+```
+
+每局查 50 次、50 次都「未定」，且**日志里没有任何异常记录**。
+
+### 1. 根因：`mTransformerList` 是数组，不是 Collection
+
+`TransformerEvictor.count()` 四处都写着：
+
+```java
+Object list = readField(mgr.getClass(), mgr, "mTransformerList");
+if (list instanceof java.util.Collection) {
+    entries.addAll((java.util.Collection<Object>) list);   // ← 永远不成立
+}
+```
+
+而实测（JDK 17 `sun.instrument.TransformerManager`）：
+
+```
+TransformerInfo[] mTransformerList;      ← 数组！
+boolean mIsRetransformable;
+```
+
+**数组不是 Collection** ⇒ 永远收不到 ⇒ `total=0` ⇒ 台账判「未定」。
+
+> 这个假设错得很自然：作者大概以为 JDK 内部用 List/Set 存 transformer。
+> 而 `readField` 的三重兜底（redefineModule / setAccessible / Unsafe）全都读得到**字段**，
+> 只是**拿到手之后没人认**——所以连异常都没有，静默成「未定」查了两周。
+
+### 2. 改法
+
+- 抽公共方法 `collectInfos(mgr, entries)`（**四处同 bug，一起修**，避免以后再漏一处）；
+- 同时吃 `Collection` 与 `Object[]` 两种形态；
+- 新增 `listShape()` 诊断：把 `mTransformerList` 的**运行时形态**记下来；
+- `transformerLine()` 的「未定」现在带原因：
+  `transformer=未定（…｜形态=Lsun.instrument.TransformerManager$TransformerInfo;）`
+  —— 下次再读不到，一眼就知道是字段名对不上、还是形态不认识。
+
+### 3. 为什么这条值得修
+
+它不是「多一个自证行」的问题。`transformer` 名单是**判断我方防线有没有被摘除**的唯一依据：
+
+- `removeTransformer` 摘掉我方 transformer ⇒ 封印/哑火全线失效，且**游戏看起来一切正常**；
+- 没有这份名单，就只能等「功能突然不生效」才发现，而且分不清是 bug 还是被摘。
+
+台账常年「未定」= 这条防线**一直在盲飞**。
+
+### 4. 验收
+
+| 项 | 结果 |
+|---|---|
+| `TestTransformerListShape` | ✅ PASS（**证伪了旧代码的 Collection 假设**） |
+| selfcheck 全阶段 | ✅ 通过（含新增 ④p4），0 失败 |
+| 装机 md5 | ✅ `3b483f5f…`(agent) 本地/设备双验一致 |
+| 回滚点 | `*.pre修630-20261028-024157` |
+
+**未验证**：下一局 `transformer=` 是否真的变成「我方N/共M」——需实机一局。
+
 ## 修629 — 2026-10-27（修我方自身的 3 个缺陷：自我基线误判 + 判据可绕过 + 主件选错）
 
 > 起因：实机跑了一局（22:03–22:06），取证时发现**我方自己**每局都在"自伤"。

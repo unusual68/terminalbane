@@ -117,6 +117,9 @@ java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes com.term
 echo "════ ④p A2 字段写重定向（第三方直写丢弃 + 点名对手反射写拒绝）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestFieldWriteGuard.java 2>/dev/null || { echo "❌ javac 编译失败：TestFieldWriteGuard"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestFieldWriteGuard | tail -1 || { echo "❌ A2 字段写重定向回归失败（直写/反射写仍能改我方开关）"; exit 1; }
+echo "════ ④p4 transformer 名录形态（治「名单读不到⇒未定」盲区：mTransformerList 是数组不是 Collection）════"
+javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestTransformerListShape.java 2>/dev/null || { echo "❌ javac 编译失败：TestTransformerListShape"; exit 1; }
+java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestTransformerListShape | tail -1 || { echo "❌ transformer 名录形态回归失败（数组形态读不到 / JDK 假设变了）"; exit 1; }
 echo "════ ④p3 自我基线语义等价（治我方类每局被误判「被改写」+ 属性长度 u4）════"
 javac --release 17 -encoding UTF-8 -cp build/classes -d /tmp/ltest/classes tests/TestSemanticSame.java 2>/dev/null || { echo "❌ javac 编译失败：TestSemanticSame"; exit 1; }
 java $TB_ISO -Dfile.encoding=UTF-8 -cp build/classes:/tmp/ltest/classes tbtest.TestSemanticSame | tail -1 || { echo "❌ 自我基线语义等价回归失败（结构指纹解析错 / 判据失效）"; exit 1; }

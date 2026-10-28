@@ -54,6 +54,57 @@ public final class TransformerEvictor {
      * <p>为什么要有它：对手能 {@code removeTransformer} 把我们从名单里摘掉 —— 但「transformer 还在不在名单里」
      * 以前**没有可视面**（只有心跳 delta==0 才能间接猜到）。这里把它变成结构判据，交给 W41 台账。
      */
+
+    /** 【修630】最近一次见到的 mTransformerList 运行时形态（诊断用；空=没见到）。 */
+    private static volatile String lastShape = "";
+
+    /** 【修630】诊断：mTransformerList 到底是什么形态（供台账/自证行）。 */
+    public static String listShape() {
+        return lastShape;
+    }
+
+    /**
+     * 【修630】★根因修复★ 把一张 TransformerManager 里的条目收进 entries。
+     *
+     * <p>病根：`mTransformerList` 在 HotSpot/ART 上是 **TransformerInfo[] 数组**，不是 Collection。
+     * 旧代码四处都只写 `if (list instanceof Collection)` ⇒ 永远收不到东西 ⇒
+     * `count()` 恒返回 {0,0} ⇒ 台账常年「transformer=未定（名单读不到）」
+     * （项目地图 R18 挂了两周的那个盲区就是这个）。
+     *
+     * <p>实测（JDK 17 / sun.instrument.TransformerManager）：
+     * <pre>
+     *   TransformerInfo[] mTransformerList;
+     *   boolean mIsRetransformable;
+     * </pre>
+     * 现在两种形态都吃，并且**读到了但形态不认识时留证**（不再静默成「未定」）。
+     */
+    private static void collectInfos(Object mgr, java.util.List<Object> entries) {
+        try {
+            Object list = readField(mgr.getClass(), mgr, "mTransformerList");
+            if (list == null) {
+                list = readField(mgr.getClass(), mgr, "mTransformerSet");
+            }
+            if (list == null) {
+                lastShape = "null";
+                return;
+            }
+            lastShape = list.getClass().getName();
+            if (list instanceof java.util.Collection) {
+                entries.addAll((java.util.Collection<Object>) list);
+            } else if (list instanceof Object[]) {
+                Object[] arr = (Object[]) list;
+                for (int k = 0; k < arr.length; k++) {
+                    if (arr[k] != null) {
+                        entries.add(arr[k]);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            /* 允许：读 JDK 内部字段失败（模块未开包 / 字段名跨版本变化）时保持 entries 原样，
+               由调用方按 total=0 判「未定」并在台账里带出 listShape 诊断，不在这里抛。 */
+        }
+    }
+
     public static int[] count(Instrumentation inst) {
         int total = 0;
         int ours = 0;
@@ -69,13 +120,7 @@ public final class TransformerEvictor {
                 if (mgr == null) {
                     continue;
                 }
-                Object list = readField(mgr.getClass(), mgr, "mTransformerList");
-                if (list == null) {
-                    list = readField(mgr.getClass(), mgr, "mTransformerSet");
-                }
-                if (list instanceof java.util.Collection) {
-                    entries.addAll((java.util.Collection<Object>) list);
-                }
+                collectInfos(mgr, entries);
             }
             for (Object info : entries) {
                 Object t = readField(info.getClass(), info, "mTransformer");
@@ -113,13 +158,7 @@ public final class TransformerEvictor {
                 if (mgr == null) {
                     continue;
                 }
-                Object list = readField(mgr.getClass(), mgr, "mTransformerList");
-                if (list == null) {
-                    list = readField(mgr.getClass(), mgr, "mTransformerSet");
-                }
-                if (list instanceof java.util.Collection) {
-                    entries.addAll((java.util.Collection<Object>) list);
-                }
+                collectInfos(mgr, entries);
             }
             int enemySeen = 0;
             int idx = 0;
@@ -186,13 +225,7 @@ public final class TransformerEvictor {
                 if (mgr == null) {
                     continue;
                 }
-                Object list = readField(mgr.getClass(), mgr, "mTransformerList");
-                if (list == null) {
-                    list = readField(mgr.getClass(), mgr, "mTransformerSet");
-                }
-                if (list instanceof java.util.Collection) {
-                    entries.addAll((java.util.Collection<Object>) list);
-                }
+                collectInfos(mgr, entries);
             }
             StringBuilder sb = new StringBuilder();
             sb.append("n=").append(entries.size()).append(" |");
@@ -232,13 +265,7 @@ public final class TransformerEvictor {
                 if (mgr == null) {
                     continue;
                 }
-                Object list = readField(mgr.getClass(), mgr, "mTransformerList");
-                if (list == null) {
-                    list = readField(mgr.getClass(), mgr, "mTransformerSet");
-                }
-                if (list instanceof java.util.Collection) {
-                    entries.addAll((java.util.Collection<Object>) list);
-                }
+                collectInfos(mgr, entries);
             }
             if (entries.isEmpty()) {
                 return;

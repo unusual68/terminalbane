@@ -98,8 +98,12 @@ public final class InjectAttribution {
     /** 【修428】transformer 名单一行摘要（进 stats；mod 侧也反射读它）。 */
     public static String transformerLine() {
         if (xfOurs < 0 || xfTotal <= 0) {
+            // 【修630】「未定」必须带**原因**（项目地图 R18：只知道未定 30 次、不知道抛什么，永远定不了因）。
+            //   现在把 mTransformerList 的运行时形态一并打出来：
+            //   null=字段名对不上 / java.lang.Object[]=读到了但没收 / 其它=形态不认识的类名。
+            String shape = TransformerEvictor.listShape();
             return "transformer=未定（名单读不到⇒不装懂｜查 " + XF_CHECKS.get()
-                    + " 次｜未定 " + XF_UNSURE.get() + " 次）";
+                    + " 次｜未定 " + XF_UNSURE.get() + " 次｜形态=" + (shape.isEmpty() ? "未采样" : shape) + "）";
         }
         return "transformer=我方" + xfOurs + "/共" + xfTotal + "（最低 " + xfOursMin
                 + "｜查 " + XF_CHECKS.get() + " 次｜掉线 " + XF_LOST.get() + " 次）";
