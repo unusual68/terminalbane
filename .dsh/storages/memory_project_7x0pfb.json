@@ -34,7 +34,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 6,
+        "hitCount": 7,
         "source": "agent",
         "injectedAuto": false,
         "content": "用户在 dshamc（TerminalBane）授权：git 提交与否由助手自行判断，不必每次询问。2026-10-22 用户原话「以后你自己决定提交还是不提交」。默认做法：每完成一个可验证的阶段（selfcheck 绿 + GameTest 通过）就提交一次，便于逐文件回滚；不要提交未确认的二进制资产（如待确认的贴图）。",
@@ -50,13 +50,13 @@
         ],
         "createdAt": 1792646871594,
         "updatedAt": 1792646871594,
-        "lastUsedAt": 1792935373891
+        "lastUsedAt": 1793241305439
       },
       "69578756-8d53-4811-9468-1868e76ff84e": {
         "namespace": "project",
         "status": "approved",
         "injected": true,
-        "hitCount": 7,
+        "hitCount": 8,
         "source": "agent",
         "injectedAuto": false,
         "content": "dshamc 铁律：**构建完就装机**，不要只构建就交付。用户 2026-10-22 明确要求「以后记得装机」。做法：`bash tools/install.sh <回滚标签>`（默认取 build-mod/build/reobfJar/output.jar + out/terminalbane-agent.jar，会先建 .pre<标签>-时间戳 回滚点、再覆盖、最后 STRICT_MD5_CHECK）。装机前先确认没有游戏进程（`adb-shell \"ps -A\"` 里无 java/FCL），避免替换正在跑的 jar；装完把本地/设备 md5 与回滚点路径记进交付说明。",
@@ -74,7 +74,7 @@
         ],
         "createdAt": 1792679438982,
         "updatedAt": 1792679438982,
-        "lastUsedAt": 1793160753412
+        "lastUsedAt": 1793241305439
       },
       "0b315dc4-cb60-4763-9f7c-bbe0ed2624ab": {
         "namespace": "project",
@@ -102,7 +102,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 4,
+        "hitCount": 5,
         "source": "agent",
         "content": "dshamc CR87a 实机验收结论（2026-10-24 17:30 局，agent c806f3ed）：① CR85z 的隔离副本/TCCL 修复**成立**——`TCCL=PreSealVerify$1` 0 次，`[CR85z 隔离副本]` 每轮跳过 14–25 个副本类；② 但 `Could not find parent` 仍 14 条，根因不是 TCCL，而是 `plz.lizi.supersteve.api.javassist.*` 被 AppClassLoader 加载后、死循环拦截改写 `CtBehavior` 触发 Forge 事件 handler 重建、按 AppClassLoader 解析同 jar 兄弟类失败；修法=把 `/javassist/` 判为库类（CallFix.isFrameworkClass），别再改它；③ 反射哨兵把 BaneCore 懒加载误报成 detach/exclude，已改为“见过一次后消失才告警”。验收口径：下一局 `Could not find parent` 应为 0（claims.json 的 CR87a-APP-LOADER）。",
         "keywords": [
@@ -118,13 +118,13 @@
         ],
         "createdAt": 1792836677351,
         "updatedAt": 1792836677351,
-        "lastUsedAt": 1792935373675
+        "lastUsedAt": 1793241305439
       },
       "10886ae1-80ac-4a75-ba7e-7939dba93197": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 2,
+        "hitCount": 3,
         "source": "agent",
         "content": "dshamc 新增「底层手段」的取舍次序（2026-10-25 与用户讨论后定，用户回「按你的建议来」）：① 优先做**只读观测**、不改写的手段（多路对账/读探针类），风险比任何改写低一个数量级；② 其次回应「对手怎么打我们」——永爱用 GETFIELD 改写成 FieldHandler.getField（字段读重定向）打我们，所以要先补字段写重定向/多路对账，而不是去堆 ptrace/Frida；③ 再找「不改字节码的语义等价物」（读探针 A3 做不到时，试探值定位 + 多路对账是它的等价物）。淘汰项：原生 JVMTI（仓库 0 行 C/C++）、ptrace/Frida（无编译环境+风险极高）、ART/Xposed（FCL 启动器跑 ART，游戏 JVM 是另一进程，hook 不到）。CR88a 落地的第一个就是 A6 多路对账（FieldReconcile，只读）。",
         "keywords": [
@@ -142,7 +142,7 @@
         ],
         "createdAt": 1792899315664,
         "updatedAt": 1792899315664,
-        "lastUsedAt": 1792935373891
+        "lastUsedAt": 1793241305439
       },
       "ef055543-df63-4483-9528-8cd4513fe4ab": {
         "namespace": "project",
@@ -307,6 +307,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 1,
         "source": "agent",
         "content": "dshamc CR88c A1 自伤（2026-10-25 21:00 局实机证据，agent 499fb200）：BytecodeEditor 的 A1 字段读改写不判断“读点属于谁”，把 vanilla 类里我方 mixin 的 BaneConfig 布尔读改成 iconst_0=false，静默关闭：PacketGuardMixin(packetGuard)、ClientDirectGateMixin(hudRescue)、LivingEntityHealthGateMixin(dataWriteGuard/hmbAttackCompat)、LivingWardMixin(voidDescent/wardDeathGuard)。证据：运行取证/rz-20261025-2058/actions.log 有 6 条 `fieldRead|第三方读我方开关（已改默认值）：... ← net.minecraft.`。修法：BytecodeEditor.patchCalls 里对 name.contains(\"$terminalbane$\") 的 mixin handler 跳过 A1（A2 同理），加离线回归，selfcheck/install 后再开一局看 fieldRead 不再命中 net.minecraft。详见 docs/61-实机验收-CR88h-20261025.md §2。",
         "keywords": [
@@ -324,7 +325,8 @@
           "terminalbane"
         ],
         "createdAt": 1792937042596,
-        "updatedAt": 1792937042596
+        "updatedAt": 1792937042596,
+        "lastUsedAt": 1793241722889
       },
       "742f9ddf-2294-41c0-be09-b102960880c0": {
         "namespace": "project",
@@ -396,6 +398,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 1,
         "source": "agent",
         "content": "dshamc CR88l（2026-10-26）修两条复测问题：① **星空层仍无**：日志已有 `剑附加渲染层已构建：3 层（space / glow / cosmic）`，但 `剑渲染 pass 决策：extras=3 | fancySword=false | 着色器就绪=false`，`星空层提交=0`；配置 `fancySword=false`、`swordSpace=true`。根因=fancySword 同时挡住 `BaneCosmicShaders.onRegisterShaders` 注册和 `BaneCosmicModel.getRenderPasses` 所有 extras。修=wantSword 纳入 swordSpace；fancySword=false 时 getRenderPasses 仍放行 space 层（glow/cosmic 仍关）。② **改血杀不了 diexv**：日志 `[自定义血] have 1000→仍1000（写入器=无）`；`CustomLifeProbe.build` 固定选第一个 haveXxx，选中 `haveBigDiexv`（无 writer）⇒ `giveDiexv` 未调用。修=收集所有 haveXxx，优先选有 damage/give/set writer 的；`DiexvLifeBreaker` 直接清 `diexv` 字段兜底。selfcheck 全绿；装机 agent 499fb200 / mod 45064ce9（2,919,639B）；回滚 preCR88l-20261026-020846；未启动游戏，运行期待验。下一局看 `fancySword=false | swordSpace=true | 着色器就绪=true`、`星空层提交` 增长、`[自定义血] ... → 0（已写）`。",
         "keywords": [
@@ -413,13 +416,14 @@
           "precr88l"
         ],
         "createdAt": 1792980633454,
-        "updatedAt": 1792980633454
+        "updatedAt": 1792980633454,
+        "lastUsedAt": 1793241305439
       },
       "7663be6b-4e01-4a87-aa98-c7e2663b7382": {
         "namespace": "project",
         "status": "approved",
         "injected": false,
-        "hitCount": 1,
+        "hitCount": 2,
         "source": "agent",
         "content": "dshamc 性能审计（2026-10-26，报告 docs/62-性能审计-20261026.md）：客户端 FPS 主因是动画纹理上传；配置 freezeAnimatedTextures=true 被 mixinGateOff=AnimatedTextureFreezeMixin#freeze 抵消（FrameHotspot nglTexSubImage2D 6.3%–10.7%）。服务端长局 283 个连续、按 5s 间隔的 ≥555ms tick 峰，首要嫌疑 TrackHeal / WardenKeeper 前置簇（wardenKeeper=false 仍跑前置 6 项）。agent 启动期 InjectReverse 逐类写 ActionLedger（1,885 条/局，2,654 行台账逐行 open/flush/close）。口径：运行数据来自 CR88k 装机（agent 499fb200 / mod aeb97ced），当前 CR88l 未实机跑；本轮未启动游戏、未改代码。修复顺序与验收见报告。",
         "keywords": [
@@ -438,7 +442,7 @@
         ],
         "createdAt": 1793004678416,
         "updatedAt": 1793004678416,
-        "lastUsedAt": 1793160753412
+        "lastUsedAt": 1793241722889
       },
       "823e8907-e20c-43ec-8df1-9ae8a2bdd43c": {
         "namespace": "project",
@@ -530,6 +534,7 @@
         "namespace": "project",
         "status": "approved",
         "injected": false,
+        "hitCount": 1,
         "source": "agent",
         "content": "dshamc（TerminalBane）：**给封印判据加护栏时，必须放在所有路径的汇合点，不要在单个判据里补**。\n\n事故（2026-10-28 修642，L-11 第二次复发）：修639 发现「修330 清实体链」把实体类整类封印导致生物隐形，修法是给那一条路加 isEntityClassBytes。下一轮用户报一模一样的症状——因为把类送进封印的入口有 9 处（指纹追封/渲染形状/重建链/表哑火/清实体/动态调用点/补丁器/冒名者/行为追封），主凶是没被覆盖的「修626-AM 指纹追封」（114 条/52 个实体类）。\n\n正确做法：9 处 seal = true 全部汇合到 BytecodeEditor 里 decideMethod 之前那一处，在那里加一次判据（见 agent/EntityGuard.java）。\n\n护栏必须放行的两种情况：①用户显式点名（NameMatch.isNamedClass）；②对手注入的方法（handler$… / yukari$…）——拦的是「整类封掉实体」，不是「不许封注入代码」。\n\n出处：经验账本 L-21。",
         "keywords": [
@@ -546,7 +551,8 @@
           "bytecodeeditor"
         ],
         "createdAt": 1793187504055,
-        "updatedAt": 1793187504055
+        "updatedAt": 1793187504055,
+        "lastUsedAt": 1793241722889
       },
       "9c347db3-ea68-4660-84ca-c1c13b29a29a": {
         "namespace": "project",
