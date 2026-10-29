@@ -34,15 +34,20 @@ public class BaneTab extends Button {
             WanyueSkin.tab(graphics, getX(), getY(), getWidth(), getHeight(), this.selected, hovered);
             Font font = Minecraft.getInstance().font;
             String label = getMessage().getString();
-            float tw = font.width(WanyueSkin.plain(WanyueSkin.tone(label)));
+            // 【修649】两种缩放要**叠加**：全局文字放大（WanyueSkin.textScale）× 放不下时的自适应缩小。
+            //   顺序很重要：先按“基础字号宽度 × 全局放大”判断放不放得下，否则字一放大就溢到页签外面。
+            float baseW = font.width(WanyueSkin.plain(WanyueSkin.tone(label)));
+            float textScale = WanyueSkin.textScale();
+            float drawnW = baseW * textScale;
             float avail = getWidth() - 6.0F;
-            float scale = tw > avail && tw > 0.0F ? Math.max(0.62F, avail / tw) : 1.0F;
+            float fit = drawnW > avail && drawnW > 0.0F ? Math.max(0.62F, avail / drawnW) : 1.0F;
+            float total = textScale * fit;
             var pose = graphics.pose();
             pose.pushPose();
-            pose.translate(getX() + getWidth() / 2.0F, getY() + (getHeight() - 8 * scale) / 2.0F, 0.0F);
-            pose.scale(scale, scale, 1.0F);
+            pose.translate(getX() + getWidth() / 2.0F, getY() + (getHeight() - 8 * total) / 2.0F, 0.0F);
+            pose.scale(total, total, 1.0F);
             int color = this.selected ? WanyueSkin.TEXT : (hovered ? WanyueSkin.TEXT : WanyueSkin.TEXT_DIM);
-            graphics.drawString(font, WanyueSkin.component(label, false), -Math.round(tw / 2.0F), 0, color, false);
+            graphics.drawString(font, WanyueSkin.component(label, false), -Math.round(baseW / 2.0F), 0, color, false);
             pose.popPose();
             return;
         }

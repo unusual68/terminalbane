@@ -1059,6 +1059,12 @@ public final class BanePages {
                 "整张控制台换成纯白圆角面板 + 深色文字 + 胶囊页签 + 圆角开关/滑条。"
                         + "§7它优先于「原版风格界面」；关掉它才回到原版控件皮肤或下面的终端·全息皮肤。§8【修647】",
                 () -> BaneConfig.wanyueUi, v -> BaneConfig.wanyueUi = v));
+        // 【修649】文字放大：用户反馈“看不清”——参照物是 PC 字号，手机上要能放大
+        host.add(new DoubleSliderOption("婉月皮肤·文字放大（0原始 → 3最大）",
+                "§7只放大**文字**、不动面板几何（改比例就和参照物不像了）。"
+                        + "§8档位 0/1/2/3 ⇒ 1.00/1.15/1.30/1.45 倍。拖动即时生效。",
+                () -> (double) BaneConfig.wanyueTextScale,
+                v -> BaneConfig.wanyueTextScale = (int) Math.round(v), 0.0D, 3.0D, 1.0D, true));
         host.add(new BooleanOption("华丽界面", "深色终端风：纯色面板 + 青蓝描边 + 拨动开关 + 剑的自定义提示卡",
                 () -> BaneConfig.fancyUi, v -> BaneConfig.fancyUi = v));
         host.add(new CategoryOption("剑与画面表现"));

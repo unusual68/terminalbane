@@ -11,6 +11,7 @@ import com.terminalbane.client.ModernOptions.ModernOption;
 import com.terminalbane.client.ui.BaneButton;
 import com.terminalbane.client.ui.BaneTab;
 import com.terminalbane.client.ui.BaneTheme;
+import com.terminalbane.client.ui.RoundedRectRenderer;
 import com.terminalbane.client.ui.WanyueLayout;
 import com.terminalbane.client.ui.WanyueSkin;
 import com.terminalbane.core.BaneConfig;
@@ -370,10 +371,15 @@ public class BaneConfigScreen extends Screen {
      */
     private void relayoutContent() {
         try {
-            for (AbstractWidget w : this.contentWidgets) {
-                removeWidget(w);
-            }
-            this.contentWidgets.clear();
+            // 【修649】★滑动卡的真正原因★ 修410 的写法是“每次重排：先删掉全部正文控件、再按可见行重建”。
+            //   删 + 建 = 每个滚动步长都要 removeWidget(全部) + new 十几个控件 + 重新注册监听/narration。
+            //   滚动 60fps 时这就是每秒上千次对象分配 + 上千次控件表增删 ⇒ 手机上明显掉帧。
+            //
+            //   现在改成**控件复用**：一次 init 把本页所有行的控件建好并留在 this.contentWidgets 里，
+            //   滚动时只做两件事 —— 改行 y（place）和改控件 y（setY）。
+            //   · 不在视野内的控件用 visible=false 隐藏（不渲染、不响应点击），不删表、不 new。
+            //   · setY 是纯字段写，没有分配。
+            //   于是“滚动”从 O(可见行·新建) 降到 O(总行·一次字段写)。
             final boolean wy = WanyueSkin.active() && this.wl != null;
             int top = bandTop();
             int bottom = bandBottom();
@@ -381,14 +387,12 @@ public class BaneConfigScreen extends Screen {
             for (ModernOption option : this.options) {
                 int rowH = wy ? option.heightFor(this.wl.rowWidth) : ModernOptions.ROW_HEIGHT;
                 option.place(this.centerX, y, wy ? this.wl.rowWidth : ModernOptions.ROW_WIDTH);
-                // 【车45BI ·修553】★滚动卡的主因★ 原来每次重排都为**每一行** buildWidget：
-                // 补全页 200+ 行 ⇒ 每个滚动步长新建 200 个控件对象（30 次/秒 = 6000 对象/秒）。
-                // 现在只给“与正文带相交”的行建控件（一屏 ≈10 个）⇒ 滚动成本降一个数量级。
-                if (y + rowH > top - 2 && y < bottom + 2) {
-                    AbstractWidget widget = option.buildWidget(this.centerX, y);
-                    if (widget != null) {
-                        addContentWidget(widget);
-                    }
+                AbstractWidget widget = option.widget();
+                if (widget != null) {
+                    boolean inBandNow = y + rowH > top - 2 && y < bottom + 2;
+                    widget.visible = inBandNow;
+                    widget.active = inBandNow;
+                    widget.setY(y + option.widgetOffsetY());
                 }
                 y += wy ? rowH + 2 : ((option instanceof LabelOption) ? this.labelStep : this.rowStep);
             }
@@ -408,7 +412,13 @@ public class BaneConfigScreen extends Screen {
         }
         long now = com.terminalbane.core.TrustedClock.monoMillis();
         // 【车45BH ·修552】阈值 4px → 6px：小抖动不算滚动（手感；松手时仍会 force 收尾）
-        if (!force && (Math.abs(this.pendingScroll) < 6 || now - this.lastRelayoutMs < 33L)) {
+        // 【修649】手感：用户反馈“滑动有点卡”。
+        //   根因不是“重建次数多”本身，而是**每次重建都 new 控件对象**（removeWidget + buildWidget）。
+        //   这里把阈值 6px→3px、节流 33ms→16ms（≈60fps）：位移更跟手，且单帧重建量已经被
+        //   relayoutContent 的“只建相交行”限住（一屏 ≈10 行）。
+        //   另外把丢弃阈值改成“位移**或**超时任一满足”而不是两者都满足 —— 原来慢速拖动时
+        //   小位移会被一路攒到松手才生效，看起来就是“拖了不动、然后猛跳一下”。
+        if (!force && Math.abs(this.pendingScroll) < 3 && now - this.lastRelayoutMs < 16L) {
             return;
         }
         int d = this.pendingScroll;
@@ -727,11 +737,15 @@ public class BaneConfigScreen extends Screen {
         for (ModernOption option : this.options) {
             int rowH = option.heightFor(this.wl.rowWidth);
             option.place(this.centerX, y, this.wl.rowWidth);
-            if (y + rowH > this.wl.listTop - 2 && y < this.wl.listBottom + 2) {
-                AbstractWidget widget = option.buildWidget(this.centerX, y);
-                if (widget != null) {
-                    addContentWidget(widget);
-                }
+            // 【修649】★只在这里 new 一次★：以后滚动走 relayoutContent，那里只改 y / visible，
+            //   不再 removeWidget + buildWidget（那是用户反馈“滑动卡”的真正原因）。
+            AbstractWidget widget = option.widget();
+            if (widget != null) {
+                addContentWidget(widget);
+                boolean inBandNow = y + rowH > this.wl.listTop - 2 && y < this.wl.listBottom + 2;
+                widget.visible = inBandNow;
+                widget.active = inBandNow;
+                widget.setY(y + option.widgetOffsetY());
             }
             y += rowH + 2;
         }
@@ -777,12 +791,18 @@ public class BaneConfigScreen extends Screen {
         }).flat(true).strong(true));
         // 滚动：参照物没有滚动按钮（它 4 类共 29 行，一屏放得下）；我方 69 页必须能滚。
         //   手机无滚轮 ⇒ 保留三个小按钮，但放到**侧栏底部**（不占正文、也不破坏顶栏结构）。
+        // 【修649】内容超出屏幕时，侧栏底部给「▲ 上 / ▼ 下」两个翻页键。
+        //   为什么不用滚轮：手机上根本没有滚轮；为什么不用“整页拖动”：那是拖动，容易和点击混。
+        //   标签必须写**人话**：原来只画一个 ▲▼，用户直接问“这两个按钮是干什么的”（2026-10-29 截图）。
+        //   「上/下」两个字 + 箭头，一眼就知道是翻页，不再靠猜。
         if (this.overflow) {
-            int sy = this.wl.panelY + this.wl.panelH - 10 - 16;
+            int sy = this.wl.panelY + this.wl.panelH - 10 - 18;
             int sx = this.wl.tabX();
             int halfW = (this.wl.tabW() - 4) / 2;
-            addRenderableWidget(new BaneButton(sx, sy, halfW, 16, Component.literal("▲"), b -> scrollBy(-stepPx())).flat(true));
-            addRenderableWidget(new BaneButton(sx + halfW + 4, sy, halfW, 16, Component.literal("▼"), b -> scrollBy(stepPx())).flat(true));
+            addRenderableWidget(new BaneButton(sx, sy, halfW, 18, Component.literal("▲ 上"),
+                    b -> scrollBy(-stepPx())).flat(true));
+            addRenderableWidget(new BaneButton(sx + halfW + 4, sy, halfW, 18, Component.literal("▼ 下"),
+                    b -> scrollBy(stepPx())).flat(true));
         }
     }
 
@@ -833,8 +853,10 @@ public class BaneConfigScreen extends Screen {
                 WanyueSkin.TEXT, true);
         String badge = CAT_NAMES[categoryOf(this.page)] + " " + (indexInCategory(this.page) + 1) + "/"
                 + CAT_PAGES[categoryOf(this.page)].length;
-        WanyueSkin.text(graphics, this.font, badge, this.wl.titleX() + this.font.width("元设定权柄") + 8,
-                this.wl.titleY() + 1, WanyueSkin.TEXT_MUTED, false);
+        // 【修649】徽标要按**放大后**的标题宽度定位，否则字一放大就和标题叠在一起（截图里“剑 1/11”贴字）
+        WanyueSkin.text(graphics, this.font, badge,
+                this.wl.titleX() + WanyueSkin.width(this.font, "元设定权柄", true) + 8,
+                this.wl.titleY() + 1, WanyueSkin.TEXT_DIM, false);
 
         int d = this.wl.closeD();
         int cx = this.wl.closeCx();
@@ -851,18 +873,20 @@ public class BaneConfigScreen extends Screen {
         int w = this.wl.rowWidth;
         boolean hover = inside(mouseX, mouseY, this.wl.contentX, this.wl.searchY, w, h);
         WanyueSkin.search(graphics, this.wl.contentX, this.wl.searchY, w, h, false, hover);
-        // 放大镜：一个圆环 + 一段短柄（参照物也是这么画的，不依赖贴图）
-        int icon = 10;
+        // 【修649】放大镜图标：原来是连画 4 条直线边 ⇒ 看起来像复选框（用户截图里就是那个“小方框”）。
+        //   改成“细圆环（外圆盖内圆）+ 45° 短柄”，这才是放大镜。
+        int icon = 8;
         int ix = this.wl.contentX + 10;
         int iy = this.wl.searchY + (h - icon) / 2;
-        WanyueSkin.divider(graphics, ix, iy, icon);   // 占位：
-        graphics.fill(ix, iy, ix + icon, iy + 1, 0x88747D88);
-        graphics.fill(ix, iy + icon - 1, ix + icon, iy + icon, 0x88747D88);
-        graphics.fill(ix, iy, ix + 1, iy + icon, 0x88747D88);
-        graphics.fill(ix + icon - 1, iy, ix + icon, iy + icon, 0x88747D88);
-        graphics.fill(ix + icon - 1, iy + icon - 1, ix + icon + 3, iy + icon, 0x88747D88);
-        WanyueSkin.text(graphics, this.font, "按页片切换；本页共 " + this.options.size() + " 项",
-                this.wl.contentX + 25, this.wl.searchY + (h - 9) / 2, WanyueSkin.TEXT_MUTED, false);
+        int ringColor = 0xFF7F8791;
+        RoundedRectRenderer.fillRounded(graphics, ix, iy, icon, icon, icon / 2.0F, null, ringColor);
+        RoundedRectRenderer.fillRounded(graphics, ix + 2, iy + 2, icon - 4, icon - 4, (icon - 4) / 2.0F, null,
+                WanyueSkin.SEARCH);
+        for (int k = 0; k < 4; k++) {
+            graphics.fill(ix + icon - 2 + k, iy + icon - 2 + k, ix + icon - 1 + k + 1, iy + icon + k + 1, ringColor);
+        }
+        WanyueSkin.text(graphics, this.font, "按上方页片切换 · 本页 " + this.options.size() + " 项",
+                this.wl.contentX + 24, this.wl.searchY + (h - 9) / 2, WanyueSkin.TEXT_DIM, false);
     }
 
     /** 小节标题（参照物 drawList 的 sectionTitle）。 */

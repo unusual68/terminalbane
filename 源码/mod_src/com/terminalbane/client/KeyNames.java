@@ -173,6 +173,7 @@ public final class KeyNames {
         EXACT.put("fancyUi", "华丽界面");
         EXACT.put("vanillaUi", "原版风格界面");
         EXACT.put("wanyueUi", "婉月皮肤｜纯白圆角面板（优先于「原版风格界面」）");
+        EXACT.put("wanyueTextScale", "婉月皮肤·文字放大｜0原始 / 1 / 2 / 3最大");
 
         // ---------------- 【车45EC ·修593】全补标签：agent 侧（51） ----------------
         EXACT.put("allReturnStructural", "结构全返回｜命中目标类的 void/boolean 方法恒返回默认值（默认关）");

@@ -167,16 +167,49 @@ public final class WanyueSkin {
         RoundedRectRenderer.borderRounded(g, knobX - r, cy - r + 0.5F, r * 2.0F, r * 2.0F, r, null, 0x24FFFFFF, 1);
     }
 
-    // ------------------------------------------------------------------ 文字
+    // ------------------------------------------------------------------ 文字（含可调放大）
 
-    /** 画一行主题文字（先把 {@code §} 颜色码映射成深色系，再按给定颜色画）。 */
-    public static void text(GuiGraphics g, Font font, String raw, int x, int y, int color, boolean bold) {
-        g.drawString(font, component(raw, bold), x, y, color, false);
+    /** 文字放大档位：0=原始（1.00）… 3=最大（1.45）。 */
+    public static final int TEXT_SCALE_MIN = 0;
+    public static final int TEXT_SCALE_MAX = 3;
+
+    /**
+     * 当前文字放大倍率（0..3 ⇒ 1.00 / 1.15 / 1.30 / 1.45）。
+     *
+     * <p><b>为什么需要它</b>：参照物是 PC 界面（0.66 面板 + 9px 字），照搬到 6 寸手机上就是
+     * “面板看得清、字看不清”（用户 2026-10-29 截图反馈）。改面板比例会破坏“像不像”，
+     * 所以只放大**字**，不动几何 —— 两件事互不干扰。</p>
+     *
+     * <p><b>为什么用 PoseStack.scale 而不是改字号</b>：MC 的 {@code Font} 没有字号参数，只能按像素画。
+     * 因此所有画字都必须走 {@link #text}/{@link #centered}，漏掉一处那处就还是小字。</p>
+     */
+    public static float textScale() {
+        int step = Mth.clamp(BaneConfig.wanyueTextScale, TEXT_SCALE_MIN, TEXT_SCALE_MAX);
+        return 1.0F + step * 0.15F;
     }
 
-    /** 同上，按宽度居中。 */
+    /** 画一行主题文字（§颜色码先映射成深色系，再按给定颜色画；按 {@link #textScale()} 放大）。 */
+    public static void text(GuiGraphics g, Font font, String raw, int x, int y, int color, boolean bold) {
+        float scale = textScale();
+        if (scale <= 1.001F) {
+            g.drawString(font, component(raw, bold), x, y, color, false);
+            return;
+        }
+        var pose = g.pose();
+        pose.pushPose();
+        pose.scale(scale, scale, 1.0F);
+        g.drawString(font, component(raw, bold), Math.round(x / scale), Math.round(y / scale), color, false);
+        pose.popPose();
+    }
+
+    /** 同上，按缩放后的宽度居中。 */
     public static void centered(GuiGraphics g, Font font, String raw, int cx, int y, int color, boolean bold) {
-        g.drawString(font, component(raw, bold), cx - font.width(plain(tone(raw))) / 2, y, color, false);
+        text(g, font, raw, cx - width(font, raw, bold) / 2, y, color, bold);
+    }
+
+    /** 放大后的文字宽度（排版要用它，否则文字压到右边控件上）。 */
+    public static int width(Font font, String raw, boolean bold) {
+        return Math.round(font.width(plain(tone(raw))) * textScale());
     }
 
     /** 主题化 Component（给需要 Component 的旧调用点用）。 */

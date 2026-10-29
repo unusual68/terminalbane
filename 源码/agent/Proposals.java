@@ -129,7 +129,14 @@ final class Proposals {
             lastPoll = now;
             readInto(path("terminalbane-denied.txt"), DENIED);
             File ap = new File(path("terminalbane-approved.txt"));
+            // 【修649】★文件不存在 = 批准全部撤空 ⇒ 也要走撤销★
+            //   事故（10-29 02:08 局实锤）：修645 把撤销逻辑放在了 isFile() 检查**之后**，
+            //   而 approved.txt 不存在时这里直接 return ⇒ 撤销永远执行不到 ⇒
+            //   sealClasses 里历史批准的 186 条（含 Alarm 等实体）永久残留 ⇒
+            //   护栏每次都判 namedByUser=true 放行 ⇒ 生物继续看不见。
+            //   "文件不存在"恰恰是"用户清空了批准"最常见的形式，必须当作空名单处理。
             if (!ap.isFile()) {
+                revokeGone(cfg, java.util.Collections.<String>emptySet());
                 return;
             }
             // 【修645】★批准名单必须可**撤销**★
@@ -173,26 +180,41 @@ final class Proposals {
                 }
             }
             // 【修645】撤销：本次没在批准文件里的条目 ⇒ 从 sealClasses 撤掉（只撤我们自动加进去的）
-            try {
-                java.util.Iterator<String> it645 = APPROVED_LAST.iterator();
-                while (it645.hasNext()) {
-                    String gone = it645.next();
-                    if (now2.contains(gone)) {
-                        continue;
-                    }
-                    it645.remove();
-                    if (cfg != null) {
-                        cfg.sealClasses.remove(gone);
-                        cfg.sealClasses.remove(gone.replace('.', '/'));
-                    }
-                    AgentLog.warn("[修645 撤销批准] " + gone
-                            + " 已不在 terminalbane-approved.txt ⇒ 从封印名单撤掉（恢复自动判据）");
-                    ActionLedger.record("proposalRevoked", gone);
+            revokeGone(cfg, now2);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 【修649】把"本次不在批准文件里的已批条目"从名单里撤掉。
+     *
+     * <p>抽成方法的原因：修645 的撤销逻辑写在 `poll` 的
+     * `if (!ap.isFile()) return;` **之后**，于是"文件不存在"（= 批准清空的最常见形态）
+     * 反而永远走不到撤销。实机 10-29 02:08 局实锤：approved.txt 不存在，
+     * sealClasses 里历史批准的 186 条原封不动，实体继续被 namedByUser=true 放行封印。
+     *
+     * @param cfg 当前配置（可为 null，那时只清内存集合）
+     * @param now2 本次批准文件里实际存在的条目；不在这个集合里的都算"被撤"
+     */
+    private static void revokeGone(AgentConfig cfg, java.util.Set<String> now2) {
+        try {
+            java.util.Iterator<String> it = APPROVED_LAST.iterator();
+            while (it.hasNext()) {
+                String gone = it.next();
+                if (now2.contains(gone)) {
+                    continue;
                 }
-            } catch (Throwable ignored) {
-                /* 允许：撤销失败不影响已有封印，下一轮再试 */
+                it.remove();
+                if (cfg != null) {
+                    cfg.sealClasses.remove(gone);
+                    cfg.sealClasses.remove(gone.replace('.', '/'));
+                }
+                AgentLog.warn("[修649 撤销批准] " + gone
+                        + " 已不在 terminalbane-approved.txt ⇒ 从封印名单撤掉（恢复自动判据）");
+                ActionLedger.record("proposalRevoked", gone);
             }
         } catch (Throwable ignored) {
+            /* 允许：撤销失败不影响已有封印，下一轮再试 */
         }
     }
 

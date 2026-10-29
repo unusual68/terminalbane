@@ -659,6 +659,60 @@ _wy_reset = _scr.count('resetToDefaults')
 check('S124 婉月顶栏不留一键重置入口', _wy_reset == 0,
       '出现了 resetToDefaults（会连带重置安全模式/封印名单/保护键）')
 
+# ================= 修649：看得清 / 滑得动（用户 2026-10-29 截图反馈）=================
+# S125：**所有画字都必须走 WanyueSkin.text/centered**，否则文字放大对它无效（那一处永远是小字）。
+#   判据：婉月皮肤相关的每个文件里，不许再出现裸的 graphics.drawString。
+#   判据范围要**精确到婉月分支**：BaneConfigScreen 里还有旧皮肤（vanillaUi/fancyUi）的画字，
+#   那些不该受婉月放大影响 —— 一律禁止会把旧皮肤的正常画字也算进来（误报）。
+_wy_text_files = ['client/ui/BaneTab.java', 'client/ui/BaneButton.java', 'client/ui/BaneSwitch.java']
+_wy_bare = []
+for _f in _wy_text_files:
+    _t = code_only(src(os.path.join(mod, _f)))
+    # 只看「婉月皮肤优先」那段分支内部（到它的 return 为止）
+    _i = _t.find('if (WanyueSkin.active())')
+    if _i < 0:
+        continue
+    _j = _t.find('return;', _i)
+    _wyseg = _t[_i:(_j + 7 if _j > _i else len(_t))]
+    # 允许的例外：**必须同时**自己乘上全局放大（否则就是真的漏了）。
+    #   BaneTab 就是这种：它要在全局放大之上再叠一层“放不下就缩”，不能直接调 text()。
+    _uses_global = 'WanyueSkin.textScale()' in _wyseg
+    if 'graphics.drawString(' in _wyseg and not _uses_global:
+        _wy_bare.append(_f)
+check('S125 婉月控件层不绕过 WanyueSkin.text（否则文字放大对它无效）', not _wy_bare,
+      '绕过了：%s' % _wy_bare if _wy_bare else '%d 个文件都走主题画字' % len(_wy_text_files))
+
+# S126：文字放大必须是**真的接线**（配置键 + 读 + 写 + 人话名 + 界面入口 + 真的 scale）
+_wy_cfg2 = cfg_all()
+_wy_skin2 = code_only(src(os.path.join(mod, 'client/ui/WanyueSkin.java')))
+_wy_pages3 = pages_all()
+_wy_name2 = code_only(src(os.path.join(mod, 'client/KeyNames.java')))
+check('S126 wanyueTextScale 五件套齐 + 真的用了 scale',
+      'public static int wanyueTextScale' in _wy_cfg2
+      and 'readInt(properties, "wanyueTextScale"' in _wy_cfg2
+      and 'setProperty("wanyueTextScale"' in _wy_cfg2
+      and 'EXACT.put("wanyueTextScale"' in _wy_name2
+      and _wy_pages3.count('wanyueTextScale') >= 2
+      and 'pose.scale(scale, scale, 1.0F)' in _wy_skin2,
+      '少一项 = 改了不生效 / 或根本没放大')
+
+# S127：**滑动不许每次重建控件**（用户反馈“滑动有点卡”的真正原因）
+#   判据：relayoutContent 里不许出现 buildWidget / removeWidget / addContentWidget。
+_wy_relayout = ''
+if 'private void relayoutContent' in _wy_screen2:
+    _wy_relayout = _wy_screen2[_wy_screen2.find('private void relayoutContent'):]
+    _wy_relayout = _wy_relayout[:_wy_relayout.find('private void flushScroll')] \
+        if 'private void flushScroll' in _wy_relayout else _wy_relayout
+_wy_rebuild_bad = [k for k in ('buildWidget(', 'removeWidget(', 'addContentWidget(') if k in _wy_relayout]
+check('S127 滚动只改坐标、不重建控件（治“滑动卡”）', not _wy_rebuild_bad,
+      '仍在重建：%s' % _wy_rebuild_bad if _wy_rebuild_bad else 'relayoutContent 只做 place/setY/visible')
+
+# S128：翻页按钮必须有**人话**（原来只画 ▲▼，用户直接问“这两个按钮是干什么的”）
+check('S128 滚动按钮带文字（▲ 上 / ▼ 下）',
+      'literal("▲ 上")' in _wy_screen2 and 'literal("▼ 下")' in _wy_screen2,
+      '又退回成纯箭头 ⇒ 用户看不出用途')
+
+
 
 
 # S42：反幻想境界两条破法（缺了它们「八云紫」打不死）+ 线程名误报修复

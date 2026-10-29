@@ -66,6 +66,33 @@ public final class ModernOptions {
             this.rowWidth = rowWidth;
         }
 
+        // ------------------------------------------------------------------ 【修649】控件复用
+        //
+        // 为什么要有这一层：修410/553 的做法是“每次重排都 buildWidget 一遍可见行”，
+        // 滚动 60fps 时就是每秒上千次 removeWidget + new 控件 ⇒ 手机上滑动明显卡。
+        // 现在控件**只建一次**（init 时），之后滚动只改 y —— 见 BaneConfigScreen.relayoutContent。
+
+        /** 已建好的控件（null = 本行没有独立控件，或还没建过）。 */
+        private AbstractWidget widget;
+
+        /** 取本行的控件；没建过就建一个并记住。 */
+        public AbstractWidget widget() {
+            if (this.widget == null) {
+                this.widget = buildWidget(this.x, this.y);
+            }
+            return this.widget;
+        }
+
+        /** 已经建过控件了吗（滚动时只需要它就能决定“要不要重建”）。 */
+        public boolean hasWidget() {
+            return this.widget != null;
+        }
+
+        /** 行内控件的 y 偏移（控件相对行顶的位置；各选项类自己说了算）。 */
+        public int widgetOffsetY() {
+            return 0;
+        }
+
         /** 构建控件（返回 null = 这一行没有独立控件，比如分类标题）。 */
         public abstract AbstractWidget buildWidget(int x, int y);
 
@@ -226,7 +253,7 @@ public final class ModernOptions {
                         Minecraft.getInstance().font.split(WanyueSkin.component(tbPlain(name).getString(), false), rowWidth - 12);
                 int ly = y + 4;
                 for (net.minecraft.util.FormattedCharSequence line : lines) {
-                    graphics.drawString(Minecraft.getInstance().font, line, x + 2, ly, WanyueSkin.TEXT_MUTED, false);
+                    graphics.drawString(Minecraft.getInstance().font, line, x + 2, ly, WanyueSkin.TEXT_DIM, false);
                     ly += 10;
                 }
                 return;
@@ -287,7 +314,7 @@ public final class ModernOptions {
                         Minecraft.getInstance().font.split(WanyueSkin.component(s, false), rowWidth - 12);
                 int ly = y + 4;
                 for (net.minecraft.util.FormattedCharSequence line : lines) {
-                    graphics.drawString(Minecraft.getInstance().font, line, x + 2, ly, WanyueSkin.TEXT_MUTED, false);
+                    graphics.drawString(Minecraft.getInstance().font, line, x + 2, ly, WanyueSkin.TEXT_DIM, false);
                     ly += 10;
                 }
                 return;
@@ -324,6 +351,12 @@ public final class ModernOptions {
         @Override
         public int heightFor(int width) {
             return WanyueSkin.active() ? WanyueLayout.ROW_BOOL : ROW_HEIGHT;
+        }
+
+        @Override
+        public int widgetOffsetY() {
+            int trackH = 20;
+            return WanyueSkin.active() ? (heightFor(rowWidth) - trackH) / 2 : 15;
         }
 
         @Override
@@ -376,6 +409,11 @@ public final class ModernOptions {
         @Override
         public int heightFor(int width) {
             return WanyueSkin.active() ? WanyueLayout.ROW_NUM : ROW_HEIGHT;
+        }
+
+        @Override
+        public int widgetOffsetY() {
+            return WanyueSkin.active() ? WanyueLayout.ROW_NUM - 16 : 15;
         }
 
         @Override
@@ -541,6 +579,11 @@ public final class ModernOptions {
         @Override
         public int heightFor(int width) {
             return WanyueSkin.active() ? WanyueLayout.ROW_STR : ROW_HEIGHT;
+        }
+
+        @Override
+        public int widgetOffsetY() {
+            return WanyueSkin.active() ? 18 : 16;
         }
 
         @Override
