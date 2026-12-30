@@ -1,0 +1,120 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+version = '1.0.0'
+group = 'com.terminalbane'
+
+base {
+    archivesName = 'terminalbane'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    // 【20261226 · 学习 listmod】类级删除契约：去掉 Entity.setRemoved/isRemoved 的 final，
+    //   自家实体直接 override、ServerPlayer 用 Mixin 同名方法软覆写；AT 文件同时随 mod_res 进 jar。
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+    copyIdeResources = true
+
+    // 【2026-10-21 · 评审 P1-1】六条核心行为：GameTest（headless 服务端）
+    //   运行：cd build-mod && gradle runGameTestServer
+    //   【修1220】1.20.1 的 GameTest 从工作目录 run/gameteststructures/ 读 .snbt，
+    //   不会从 classpath 的 data/terminalbane/gameteststructures/ 读取；见下方 syncGameTestStructures。
+    runs {
+        gameTestServer {
+            // ForgeGradle 6 已内置该 run 的 main/args（BootstrapLauncher +
+            // --launchTarget forgegametestserveruserdev）；这里只补命名空间与测试态。
+            property 'forge.enabledGameTestNamespaces', 'terminalbane'
+            jvmArg '-Dtb.test=1'
+        }
+    }
+}
+// 【修1220】把阶段二资源里的 GameTest 结构同步到 run/gameteststructures/。
+// 不这样做，runGameTestServer 会在 GameTestBatchRunner 崩：
+// "Could not find structure file gameteststructures/corebehaviorgametests.empty.snbt"。
+tasks.register('syncGameTestStructures', Copy) {
+    from 'src/main/resources/data/terminalbane/gameteststructures'
+    into 'run/gameteststructures'
+}
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn tasks.named('syncGameTestStructures')
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'MinecraftForge'
+        url = 'https://maven.minecraftforge.net/'
+    }
+    // 【本机容器补丁 2026-11-22】ForgeGradle 的 ListLibrariesFunction 要按
+    //   com.mojang:text2speech:1.17.9 这类坐标下载 Mojang 库，仓库需在项目里显式声明；
+    //   官方 MDK 模板有这一条，本包缺失 ⇒ 报 "no repositories are defined" ⇒
+    //   mcp 管线中断 ⇒ forge …_mapped_official_… 不产出 ⇒ :compileJava 找不到依赖。
+    maven {
+        name = 'Mojang'
+        url = 'https://libraries.minecraft.net/'
+    }
+}
+dependencies {
+    minecraft "net.minecraftforge:forge:1.20.1-47.4.20"
+
+    // 【构建依赖补全 · 2026-12-13】core/SafeModeMixinPlugin 直接 import
+    //   org.objectweb.asm.tree.ClassNode。这条以前是"蹭"Forge 的传递依赖（cpw.mods:modlauncher
+    //   → org.ow2.asm），Forge 侧一改版本就可能编译不过；显式声明为编译期依赖，运行期仍用
+    //   Forge/ModLauncher 自带的那份（compileOnly ⇒ 不随 jar 出货、不影响 reobf 产物）。
+    compileOnly 'org.ow2.asm:asm:9.7'
+    compileOnly 'org.ow2.asm:asm-tree:9.7'
+}
+
+// 【构建依赖补全 · 2026-12-13】固定源码编码：容器 locale 不是 UTF-8 时，javac 会按默认
+//   字符集读源码，源码里的全角字符（如 '｜'）被拆成替换字符 ⇒「unclosed character literal」。
+//   以前只在 build-mod.sh 的 staging 里追加，直接 `./gradlew build` 仍会踩；这里落到正式构建脚本。
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+tasks.named('processResources', ProcessResources).configure {
+    // Never ship Minecraft-namespace shader replacements: these assets alter shared item/entity render paths.
+    exclude 'assets/minecraft/shaders/**'
+    var replaceProperties = [
+            minecraft_version: '1.20.1',
+            mod_id           : 'terminalbane',
+            mod_name         : 'TerminalBane',
+            mod_version      : project.version,
+            mod_authors      : 'terminalbane',
+            mod_description  : '观测台 + 秒杀：先看清谁在动，再一刀处决；拦截分档（观测/防御/标准），不做无差别全链压制。'
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml']) {
+        expand replaceProperties
+    }
+}
+
+jar {
+    // 【审查修复 P2-5 · 2026-12-01】GameTest 只在开发期 / runGameTestServer 用，不随发布包出货：
+    //   com/tb/gametest/UnkillableZombie 与 com/terminalbane/gametest/** 会注册测试结构/事件，
+    //   混进正式包只会增加攻击面与无谓的类加载。
+    exclude 'com/tb/gametest/**'
+    exclude 'com/terminalbane/gametest/**'
+    exclude 'data/terminalbane/gameteststructures/**'
+    manifest {
+        attributes([
+                "Specification-Title"   : "terminalbane",
+                "Specification-Vendor"  : "terminalbane",
+                "Specification-Version" : "1",
+                "Implementation-Title"  : project.name,
+                "Implementation-Version": project.version,
+                "Implementation-Vendor" : "terminalbane",
+                "MixinConfigs"          : "terminalbane.mixins.json",
+                // 【车C-1】钉死易变键：默认由 Gradle/JDK 生成会随环境变化，跨机器 md5 就对不上。
+                "Created-By"            : "TerminalBane"
+        ])
+    }
+}
+
+// 【2026-10-21 · 评审 P1-2】可复现构建：固定条目时间 + 稳定排序。
+//   否则同源码两次构建 md5 不同（条目时间戳/遍历顺序），"源码=jar"只能靠逐 class 手工比。
+tasks.withType(org.gradle.api.tasks.bundling.AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

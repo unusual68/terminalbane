@@ -1,0 +1,3 @@
+[27Dec2026 15:30:12.221] [main/INFO] [TerminalBane/]: [修947 结构索引] 路径归一｜原始=file:/tmp/tb-reglife-selftest.myR1xn/fixture.jar｜解析=/tmp/tb-reglife-selftest.myR1xn/fixture.jar｜存在=是
+[27Dec2026 15:30:12.289] [main/INFO] [TerminalBane/]: [修935 结构索引] fixture.jar ⇒ 类=4｜带钩子=是｜耗时=22ms(加载=0ms/检查=18ms)
+[27Dec2026 15:30:12.296] [main/INFO] [TerminalBane/]: [修1218 结构索引] 前台同步扫描（预索引未命中）｜jar=fixture.jar｜耗时=50ms

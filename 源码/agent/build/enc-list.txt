@@ -1,0 +1,5 @@
+com.terminalbane.agent.AgentObf
+com.terminalbane.agent.NameMatch
+com.terminalbane.agent.AllReturnShape
+com.terminalbane.agent.BanePipeline
+com.terminalbane.agent.HiddenSelfCore

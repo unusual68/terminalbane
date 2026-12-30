@@ -1,0 +1,4 @@
+[27Dec2026 15:29:47.872] [main/INFO] [TerminalBane/]: [修351-W18 注册表] 自有注册项被改动，已在内存中回写（本次 1 项，累计 1 次）
+[27Dec2026 15:29:47.899] [main/WARN] [TerminalBane/]: [CR85e 静默定因] RegistrySelfHeal.repair 首次：IllegalStateException: own registry entry not restored: terminalbane:bane_sword @ com.terminalbane.core.RegistrySelfHeal.verifyAndRepair:404 ← com.terminalbane.core.RegistryFallbackSelfTest.main:544（此后同类只计数）
+[27Dec2026 15:29:47.906] [main/INFO] [TerminalBane/]: [修331 静默异常#1] RegistrySelfHeal.repair · IllegalStateException: own registry entry not restored: terminalbane:bane_sword（已吞掉，继续）
+[27Dec2026 15:29:47.910] [main/INFO] [TerminalBane/]: [修351-W18 注册表] 自有注册项回写失败（累计 1 次）

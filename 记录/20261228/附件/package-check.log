@@ -1,0 +1,4 @@
+[TerminalBane-Agent] [INFO] [字段参数隔离] com/wzz/forever_love_sword/core/hook/FieldHandler 方法=4；缓存保留
+PASS packaged helper: [0, 2, 3, 0, 0, 0, 0]
+Loaded from: file:/root/mc%20terminalbane/TB-agent-compat-20261228.jar
+PASS packaged renderer exclusions

@@ -1,0 +1,7 @@
+package net.minecraft.world.level;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+public record ClipContext(Vec3 from, Vec3 to, Block block, Fluid fluid, Entity entity) {
+    public enum Block { COLLIDER }
+    public enum Fluid { NONE }
+}

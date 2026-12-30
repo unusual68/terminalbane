@@ -1,0 +1,41 @@
+TerminalBane MOD 源码包 · 2026-12-12
+============================================================
+对应产物：terminalbane-1.0.0.jar  md5=59b02e55658f69eeab81044cab1c17ce（3904702 B）
+Forge 1.20.1 / Gradle 8.7 / JDK17
+
+本包 = 完整 MOD 源码（701 java + 151 资源 + 63 纹理） + 构建脚本 + tools/门禁 + 文档。
+构建：JAVA_HOME=/root/jdk17 GRADLE=/root/gradle-8.7/bin/gradle bash build-mod.sh
+（脚本先跑 check-quotes.py + check-consistency.py 门禁，再 gradle，产物取 reobfJar/output.jar）
+
+============================================================
+本轮（12-12）针对「超级史蒂夫打不死」的全部改动
+============================================================
+【攻防增强 · 修1270-1274】参考通用攻防增强思路
+- core/SuperStyleCombat.java（新）：自适应伤害/受击反伤/广域比例削血/广域一刀清零/安全血钳制/无敌画像
+- core/ReadbackChain.java（新）：读回验证策略链，每步写血读回 getHealth 判定，失败降级
+- core/SustainedPressure.java（新）：血量层按回填速率持续施压窗口（GuardTicker 驱动）
+- core/MaxHealthTactic.java（新）：降目标 MAX_HEALTH 上限 / 己方上限解锁 Double.MAX_VALUE/4
+- core/DeathVerdict.java（新）：统一免死优先级裁决 + 图腾封锁标记
+- core/OperatorHealthCounter.java（修）：mod 根包跨子包识别、清 Cutter 假血表 SHEALTH_PROCESS/SDEATH_TICKS、破 2 秒 hurtData 冷却
+- core/DeepRemovalCoverage.java（修）：摘表后核验仍在表 ⇒ 同步重摘（上限3次防自旋）
+- core/StoragePurger.java（修）：COW 整体替换 final 映射（绕 ProxyMap 覆写 remove），补 EntityTickList active/passive/iterated 三表
+- core/AgentSealRequest.java（修1102）：agent 判死冷却 30 分钟 → 60 秒
+- core/FakeHolderAnchor.java（修1102）：ensureStoredCommon 连续失败熔断，停异常风暴
+- mod_res/.../test_dummy_spawn_egg.json（新）：补 spawn egg 模型
+
+【针对超级史蒂夫最后几轮 · 修1104-1106】——最关键
+- BaneConfig.healthOnlyForce 默认 false→true + v8 配置迁移（老配置强制翻正）
+  （12-12 日志实证：默认 false 时打 super 走"只改血·钉死"30 tick 后"按模式约定不强杀"放弃，真死0/复活20）
+- TUNE_SPEC 加 healthOnlyForce 键（APK 可调）
+- HealthOnlyAttack.forceDeath() 强死兜底全面加固：
+  1) 前置 OperatorHealthCounter.apply（super 真血走 health.operate，setHealth/字段/同步层全无效）
+  2) e.remove() 失败后 → StoragePurger.purgeForced（修1106：跳过 tick 遍历延迟+600ms限流，当场COW摘表）
+     → DeepRemovalCoverage → RemovedStateSeal（断根：removalReason/levelCallback/dead）
+     → ImmortalCustody.custodyHardRead（修1106：按 DamagePlan.hardRead 行为特征走分阶段收容，不受类名点名限制）
+- StoragePurger 新增 public purgeForced(Level, Entity)
+- ImmortalCustody 新增 public custodyHardRead(Entity)
+
+============================================================
+门禁/构建验证：check-quotes 通过；check-consistency FAIL 0/WARN 0
+（load=save=484、mixin 115/115、最长方法 execute0=1030 未增长）；Gradle BUILD SUCCESSFUL；reobf SRG 校验通过。
+注：均为静态审查+编译验证，未实机运行验证。

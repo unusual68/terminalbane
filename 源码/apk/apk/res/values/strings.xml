@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TerminalBane 控制台</string>
+
+    <!-- 【修774】i18n 骨架：先把高频文案收进来，页面迁移下一轮做（现有代码仍是硬编码中文） -->
+    <string name="nav_state">状态</string>
+    <string name="nav_diag">体检</string>
+    <string name="nav_inject">注入</string>
+    <string name="nav_config">配置</string>
+    <string name="nav_mixins">注入点</string>
+    <string name="nav_suspects">嫌疑板</string>
+    <string name="nav_metrics">指标</string>
+    <string name="nav_presets">预设</string>
+    <string name="nav_logs">日志</string>
+    <string name="nav_remote">遥控</string>
+    <string name="nav_overlay">悬浮窗</string>
+    <string name="nav_agent">agent</string>
+    <string name="nav_tools">工具</string>
+    <string name="nav_help">帮助</string>
+
+    <string name="overlay_open">开启悬浮</string>
+    <string name="overlay_close">关闭悬浮</string>
+    <string name="panic">一键止血</string>
+    <string name="panic_done">panic 已执行</string>
+    <string name="proto_mismatch">协议版本不一致</string>
+    <string name="bridge_connected">桥已连接</string>
+    <string name="bridge_down">桥断开</string>
+</resources>

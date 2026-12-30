@@ -1,0 +1,1044 @@
+diff --color -ruN a/mod_src/com/terminalbane/core/EntityTableFields.java b/mod_src/com/terminalbane/core/EntityTableFields.java
+--- a/mod_src/com/terminalbane/core/EntityTableFields.java	2026-12-13 04:06:18.636217065 +0800
++++ b/mod_src/com/terminalbane/core/EntityTableFields.java	2026-12-13 04:06:18.678216590 +0800
+@@ -31,7 +31,13 @@
+             {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157491_", "Set"},
+             {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157500_", "Queue"},
+             {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157492_", "LevelCallback"},
+-            {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157497_", "LongSet"}
++            // 【修1150】读路径适配器：getAllEntities() 走的就是它，两份容器都挂在它身上
++            {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157496_", "LevelEntityGetter"},
++            // 【修1150】f_157497_ 是 chunkVisibility（Long2ObjectMap），不是 knownUuids（那是 f_157499_）。
++            //   旧清单把期望类型写成 LongSet ⇒ 每 10 秒报一条"字段异常"，把人往"被篡改"上带，
++            //   而真正该看的是"final 还在不在"（javap 1.20.1 原版：private final）。
++            {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157497_", "Long2ObjectMap"},
++            {"net.minecraft.world.level.entity.PersistentEntitySectionManager", "f_157499_", "LongSet"}
+     };
+ 
+     private static final AtomicLong CHECKS = new AtomicLong();
+@@ -59,9 +65,19 @@
+                 Field f = c.getDeclaredField(spec[1]);
+                 int m = f.getModifiers();
+                 String type = f.getType().getSimpleName();
+-                if (Modifier.isFinal(m) || (spec[2].length() > 0 && !type.contains(spec[2]))) {
++                // 【修1150】两种异常分开报，别混成一句：
++                //   类型不符 = 字段被换成别的容器（真篡改，会让我们按 SRG 名摸到错的表）；
++                //   仍是 final = 我们还没接管这个字段（直写 / COW 替换会静默失败）。
++                //   旧版压成 "类型=… final=…" 一句，读起来像类型不对；实际 12-13 局那条是
++                //   **清单把 f_157497_ 的期望类型写错了**（chunkVisibility 是 Long2ObjectMap，
++                //   knownUuids 才是 f_157499_ 的 LongSet）⇒ 每 10 秒一条假异常，把人往"被篡改"上带。
++                boolean badType = spec[2].length() > 0 && !type.contains(spec[2]);
++                boolean stillFinal = Modifier.isFinal(m);
++                if (badType || stillFinal) {
+                     bad++;
+-                    lastBroken = spec[0] + "#" + spec[1] + " 类型=" + type + " final=" + Modifier.isFinal(m);
++                    lastBroken = spec[0] + "#" + spec[1]
++                            + (badType ? " 类型不符(实=" + type + "/期=" + spec[2] + ")"
++                                       : " 仍是final(实=" + type + "，写不进)");
+                 }
+             } catch (Throwable t) {
+                 bad++;
+diff --color -ruN a/mod_src/com/terminalbane/core/EntityTablePurge.java b/mod_src/com/terminalbane/core/EntityTablePurge.java
+--- a/mod_src/com/terminalbane/core/EntityTablePurge.java	1970-01-01 07:30:00.000000000 +0730
++++ b/mod_src/com/terminalbane/core/EntityTablePurge.java	2026-12-13 04:06:18.692216431 +0800
+@@ -0,0 +1,618 @@
++package com.terminalbane.core;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicLong;
++
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.entity.Entity;
++
++/**
++ * 【修1150】**读路径优先的摘表**——把"摘了还在"从猜测变成可核验。
++ *
++ * <h2>为什么再加一层（修1140 之后仍然没死）</h2>
++ * 12-13 局日志把链条钉死了：
++ * <pre>
++ * [修1140 除链·卡住] 级记=… L4=摘表:hits=1 …｜证据=可见表=在/任意表=在
++ * [底层清除] 从 15 个容器里摘掉了该实体 → EntityLookup#byId#remove(5) …（每秒一次，摘得动）
++ * [CR88d 事件取消] EntityJoinLevelEvent 被取消（该类累计 87 次）
++ * [修1220] 实体表字段自检 1/15 字段异常：PersistentEntitySectionManager#f_157497_
++ * </pre>
++ * 三行合起来只有一个解释：<b>插入闸门全空转、摘表动作看着成功、但可见表里一直有它</b>。
++ *
++ * <h2>根因（对着 1.20.1 原版字节码逐字段核对，不是猜）</h2>
++ * <ol>
++ *   <li>{@code PersistentEntitySectionManager} 里有两份容器：{@code f_157494_} = {@code EntityLookup}
++ *       （可见表，{@code getAllEntities()} 读的就是它的 {@code byId}）、{@code f_157495_} =
++ *       {@code EntitySectionStorage}（段存储）。实体**同时在两处**。</li>
++ *   <li>段存储不是一层：{@code sections(Long2ObjectMap) → EntitySection → f_156827_ ClassInstanceMultiMap
++ *       → f_13529_ List}。旧代码 {@code stripObject(sections, target, 1, …)} 的深度只到第一层的 map，
++ *       <b>永远碰不到实体本身</b> ⇒ 段存储里的副本从来没被摘掉过（日志里 hits 恒为 1 就是这个原因）。</li>
++ *   <li>原版 {@code updateChunkStatus(ChunkPos, Visibility)} 在可见性变化时会遍历该区块各段，
++ *       对每个实体调 {@code startTracking(entity)} ⇒ {@code visibleEntityStorage.add(entity)}。
++ *       <b>这是纯原版代码，栈上没有任何第三方帧</b>，也不经过 {@code addNewEntity}（所以插入闸门一次都没命中），
++ *       实体就这样被"原版自己"每帧加回来。修1140 判"被上游每 tick 造回来"方向对，但把上游认成了对手 mod。</li>
++ * </ol>
++ *
++ * <h2>本类只做三件事</h2>
++ * <ol>
++ *   <li>{@link #purge}：从<b>读路径本身</b>（{@code level.getEntities()} 那个适配器）反查两份容器，
++ *       按<b>对象身份</b>摘除，段存储走到底（原版 {@code EntitySection#remove} 优先，摘不动再按身份挖
++ *       {@code ClassInstanceMultiMap}）；</li>
++ *   <li>{@link #clean}：三处（读路径枚举 / lookup / 段存储）**都净**才算净 —— 旧判据只看前两处，
++ *       于是"段里还有"被当成"已经干净"；</li>
++ *   <li>{@link #census}：一行说清"它到底在哪个容器、哪个键上、{@code getId()} 有没有说谎"。
++ *       下一局不用再猜。</li>
++ * </ol>
++ */
++public final class EntityTablePurge {
++
++    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("TerminalBane-TablePurge");
++
++    /** 摘除动作计数（自证用）。 */
++    public static final AtomicLong PURGES = new AtomicLong();
++    public static final AtomicLong LOOKUP_HITS = new AtomicLong();
++    public static final AtomicLong SECTION_HITS = new AtomicLong();
++    public static final AtomicLong CENSUS_RUNS = new AtomicLong();
++
++    /** 读路径枚举上限（防"表被灌成百万级"时把 tick 拖死）。 */
++    private static final int ENUM_CAP = 20000;
++
++    /** 普查播报节流（按类型）。 */
++    private static final long CENSUS_MS = 10_000L;
++    private static final Map<String, Long> CENSUS_AT = new java.util.concurrent.ConcurrentHashMap<String, Long>();
++
++    /** 上次普查原文（体检页用）。 */
++    private static volatile String lastCensus = "-";
++
++    /** 【修1150】反射方法缓存（段数上千时不能再每次扫方法表）。 */
++    private static final Map<String, Method> METHOD_CACHE = new java.util.concurrent.ConcurrentHashMap<String, Method>();
++    /** 找不到的方法键（ConcurrentHashMap 不收 null 值，所以单独记"没有"）。 */
++    private static final java.util.Set<String> METHOD_MISS = java.util.Collections.newSetFromMap(
++            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
++
++    private EntityTablePurge() {
++    }
++
++    /**
++     * 按对象身份把 target 从"读路径真正读的两份容器"里摘掉。
++     *
++     * @return 实际摘掉的处数（0 = 一处都没摘到，说明容器不在我们能碰的位置）
++     */
++    public static int purge(ServerLevel level, Entity target, int budgetMs) {
++        if (level == null || target == null) {
++            return 0;
++        }
++        PURGES.incrementAndGet();
++        long deadline = TimeBudget.deadline(Math.max(6, budgetMs));
++        int n = 0;
++        try {
++            Object reader = reader(level);
++            Object lookup = field(reader, "f_156940_", "visibleEntities");
++            Object sections = field(reader, "f_156941_", "sectionStorage");
++            if (lookup == null || sections == null) {
++                Object manager = manager(level);
++                if (lookup == null) {
++                    lookup = field(manager, "f_157494_", "visibleEntityStorage");
++                }
++                if (sections == null) {
++                    sections = field(manager, "f_157495_", "sectionStorage");
++                }
++            }
++            int lk = stripLookup(lookup, target);
++            if (lk > 0) {
++                LOOKUP_HITS.addAndGet(lk);
++            }
++            n += lk;
++            int sec = stripSections(sections, target, deadline);
++            if (sec > 0) {
++                SECTION_HITS.addAndGet(sec);
++            }
++            n += sec;
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.purge", t);
++        }
++        return n;
++    }
++
++    /**
++     * ★世界身份核验★：读路径枚举 + lookup + 段存储，**三处都净**才算净。
++     * <p>不看 {@code isRemoved()/isAlive()/getId()/getUUID()}（都能被覆写）。
++     */
++    public static boolean clean(ServerLevel level, Entity target) {
++        if (level == null || target == null) {
++            return true;
++        }
++        try {
++            Object reader = reader(level);
++            Object lookup = field(reader, "f_156940_", "visibleEntities");
++            Object sections = field(reader, "f_156941_", "sectionStorage");
++            if (lookup == null || sections == null) {
++                Object manager = manager(level);
++                if (lookup == null) {
++                    lookup = field(manager, "f_157494_", "visibleEntityStorage");
++                }
++                if (sections == null) {
++                    sections = field(manager, "f_157495_", "sectionStorage");
++                }
++            }
++            if (enumerated(level, target)) {
++                return false;
++            }
++            if (holdsIdentity(lookup, target)) {
++                return false;
++            }
++            return !holdsIdentity(field(sections, "f_156852_", "sections"), target);
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.clean", t);
++            return false;   // 判不了按"还在"（宁可下一轮重试，不谎报成功）
++        }
++    }
++
++    /**
++     * 读路径枚举里有没有**这个实例**（{@code level.getAllEntities()} = 选择器/渲染/追踪读的那一份）。
++     */
++    public static boolean enumerated(ServerLevel level, Entity target) {
++        try {
++            int cap = ENUM_CAP;
++            for (Entity e : level.getAllEntities()) {
++                if (e == target) {
++                    return true;
++                }
++                if (--cap <= 0) {
++                    break;
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.enumerated", t);
++            return true;   // 枚举失败按"还在"
++        }
++        return false;
++    }
++
++    /**
++     * 段存储里还有没有**这个实例**（独立判据，供证据行使用）。
++     * <p>为什么要单列：12-13 局"可见表=净但人还站着"就是这种半净状态 —— 可见表摘掉了，
++     * 段里那份还在，下一次可见性变化又被 {@code startTracking} 加回去。
++     */
++    public static boolean sectionPresent(ServerLevel level, Entity target) {
++        try {
++            if (level == null || target == null) {
++                return false;
++            }
++            Object reader = reader(level);
++            Object sections = field(reader, "f_156941_", "sectionStorage");
++            if (sections == null) {
++                sections = field(manager(level), "f_157495_", "sectionStorage");
++            }
++            return holdsIdentity(field(sections, "f_156852_", "sections"), target);
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.sectionPresent", t);
++            return true;   // 判不了按"还在"
++        }
++    }
++
++    /**
++     * 一行普查：它到底躺在哪个容器、哪个键上，{@code getId()} 有没有说谎。
++     *
++     * <p>这是本轮唯一的"决定性诊断"——修1140 之前所有结论都建立在"摘了但还在"这个黑箱上，
++     * 有了这一行，下一局要么看到"键对不上（getId 说谎）"，要么看到"段里还有（深度不够）"，
++     * 要么看到"三处都净但枚举还在（读的是第三个对象）"，三条路互斥，不用再猜。
++     */
++    public static String census(ServerLevel level, Entity target) {
++        try {
++            if (level == null || target == null) {
++                return "普查=不可用";
++            }
++            Object reader = reader(level);
++            Object lookup = field(reader, "f_156940_", "visibleEntities");
++            Object sections = field(reader, "f_156941_", "sectionStorage");
++            if (lookup == null || sections == null) {
++                Object manager = manager(level);
++                if (lookup == null) {
++                    lookup = field(manager, "f_157494_", "visibleEntityStorage");
++                }
++                if (sections == null) {
++                    sections = field(manager, "f_157495_", "sectionStorage");
++                }
++            }
++            StringBuilder sb = new StringBuilder("读路径=").append(nameOf(reader));
++            sb.append("｜lookup=").append(nameOf(lookup));
++            sb.append("｜byId").append(keyOf(field(lookup, "f_156807_", "byId"), target));
++            sb.append("｜byUuid").append(keyOf(field(lookup, "f_156808_", "byUuid"), target));
++            sb.append("｜段").append(sectionKeys(field(sections, "f_156852_", "sections"), target));
++            sb.append("｜枚举=").append(enumerated(level, target) ? "在" : "净");
++            sb.append("｜id=").append(safeId(target));
++            sb.append("｜uuid=").append(safeUuid(target));
++            sb.append("｜实例=").append(Integer.toHexString(System.identityHashCode(target)));
++            return sb.toString();
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.census", t);
++            return "普查=异常(" + t.getClass().getSimpleName() + ")";
++        }
++    }
++
++    /** 带节流的普查播报（除链卡住时调）。 */
++    public static String report(ServerLevel level, Entity target) {
++        try {
++            String type = target == null ? "-" : target.getClass().getName();
++            long now = TrustedClock.monoMillis();
++            Long last = CENSUS_AT.get(type);
++            if (last != null && now - last.longValue() < CENSUS_MS) {
++                return null;
++            }
++            CENSUS_AT.put(type, Long.valueOf(now));
++            CENSUS_RUNS.incrementAndGet();
++            String line = "[修1150 读表普查] " + census(level, target);
++            lastCensus = line;
++            LOG.info(line);
++            GuardEvents.reportThrottled("tableCensus:" + type, line);
++            return line;
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.report", t);
++            return null;
++        }
++    }
++
++    /** 自证行。 */
++    public static String line() {
++        return "读表=摘" + PURGES.get() + "/lookup" + LOOKUP_HITS.get()
++                + "/段" + SECTION_HITS.get() + "/普查" + CENSUS_RUNS.get() + "（" + lastCensus + "）";
++    }
++
++    // ------------------------------------------------------------------ 摘除
++
++    /** 可见表：byId / byUuid 按身份删，再走一遍原版 {@code EntityLookup#remove}（键口径不一致时兜底）。 */
++    private static int stripLookup(Object lookup, Entity target) {
++        if (lookup == null) {
++            return 0;
++        }
++        int n = removeIdentity(field(lookup, "f_156807_", "byId"), target);
++        n += removeIdentity(field(lookup, "f_156808_", "byUuid"), target);
++        try {
++            Method m = cachedMethod(lookup.getClass(), "m_156822_", "remove", 1);
++            if (m != null) {
++                m.invoke(lookup, target);
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.stripLookup", t);
++        }
++        return n;
++    }
++
++    /**
++     * 段存储：{@code sections → EntitySection → ClassInstanceMultiMap}，深度必须够（旧代码只到第一层）。
++     * <p>先按实体坐标**定点**找那一段（便宜且一定命中），定点没摘到才全表扫（位置字段可能被覆写成假值）。
++     * 全表扫带 deadline：段数上千时只摘一部分，下一轮接着来。
++     */
++    private static int stripSections(Object sections, Entity target, long deadline) {
++        Object map = field(sections, "f_156852_", "sections");
++        if (!(map instanceof Map<?, ?> m)) {
++            return 0;
++        }
++        int n = 0;
++        try {
++            Object hit = sectionAt(sections, target);
++            if (hit != null && stripSection(hit, target)) {
++                // 定点就摘到了 ⇒ 不再全表扫（世界实体多时这是每分钟几百次的全量遍历）
++                return n + 1;
++            }
++            for (Object sec : m.values()) {
++                if (sec == null || sec == hit) {
++                    continue;
++                }
++                if (TimeBudget.expired(deadline)) {
++                    break;   // 段多时跨调用续做：下一轮还会来
++                }
++                if (stripSection(sec, target)) {
++                    n++;
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.stripSections", t);
++        }
++        return n;
++    }
++
++    /** 按实体坐标定点取那一段（{@code EntitySectionStorage#getSection(long)}，取不到返回 null）。 */
++    private static Object sectionAt(Object sections, Entity target) {
++        if (sections == null || target == null) {
++            return null;
++        }
++        try {
++            long key = net.minecraft.core.SectionPos.asLong(target.blockPosition());
++            Method m = cachedMethod(sections.getClass(), "m_156895_", "getSection", 1);
++            return m == null ? null : m.invoke(sections, Long.valueOf(key));
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.sectionAt", t);
++            return null;
++        }
++    }
++
++    /** 单段：优先原版 {@code EntitySection#remove}，摘不动再按身份挖 {@code ClassInstanceMultiMap}。 */
++    private static boolean stripSection(Object sec, Entity target) {
++        try {
++            Method m = cachedMethod(sec.getClass(), "m_188355_", "remove", 1);
++            if (m != null) {
++                Object r = m.invoke(sec, target);
++                if (Boolean.TRUE.equals(r)) {
++                    return true;
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.stripSection", t);
++        }
++        try {
++            Object multi = field(sec, "f_156827_", "storage");
++            if (multi == null) {
++                return false;
++            }
++            int n = removeIdentity(field(multi, "f_13529_", "allInstances"), target);
++            Object byClass = field(multi, "f_13527_", "map");
++            if (byClass instanceof Map<?, ?> mm) {
++                for (Object list : mm.values()) {
++                    n += removeIdentity(list, target);
++                }
++            }
++            return n > 0;
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.stripSection.multi", t);
++            return false;
++        }
++    }
++
++    /** 容器里按**对象身份**删（Map 按 value、Set/List 按元素）；返回删掉的个数。 */
++    private static int removeIdentity(Object container, Entity target) {
++        if (container == null) {
++            return 0;
++        }
++        int n = 0;
++        try {
++            if (container instanceof Map<?, ?> map) {
++                java.util.Iterator<? extends Map.Entry<?, ?>> it = map.entrySet().iterator();
++                while (it.hasNext()) {
++                    Map.Entry<?, ?> en = it.next();
++                    if (en != null && en.getValue() == target) {
++                        it.remove();
++                        n++;
++                    }
++                }
++                return n;
++            }
++            if (container instanceof java.util.Collection<?> col) {
++                java.util.Iterator<?> it = col.iterator();
++                while (it.hasNext()) {
++                    if (it.next() == target) {
++                        it.remove();
++                        n++;
++                    }
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.removeIdentity", t);
++        }
++        return n;
++    }
++
++    /** 容器里有没有**这个实例**（深度 3：够到 段 → 多值映射 → 列表）。 */
++    private static boolean holdsIdentity(Object root, Entity target) {
++        return holdsIdentity(root, target, 3);
++    }
++
++    private static boolean holdsIdentity(Object root, Entity target, int depth) {
++        if (root == null || depth < 0) {
++            return false;
++        }
++        try {
++            // 容器：先看直接元素（身份比较），还有余量再往下钻
++            //（不钻 Entity 本身：那是另一个实体的内部，钻进去既慢又没意义）
++            if (root instanceof Map<?, ?> map) {
++                for (Object v : map.values()) {
++                    if (v == target) {
++                        return true;
++                    }
++                    if (depth > 0 && !(v instanceof Entity) && holdsIdentity(v, target, depth - 1)) {
++                        return true;
++                    }
++                }
++                return false;
++            }
++            if (root instanceof java.util.Collection<?> col) {
++                for (Object v : col) {
++                    if (v == target) {
++                        return true;
++                    }
++                    if (depth > 0 && !(v instanceof Entity) && holdsIdentity(v, target, depth - 1)) {
++                        return true;
++                    }
++                }
++                return false;
++            }
++            if (depth == 0) {
++                return false;
++            }
++            for (Class<?> c = root.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
++                for (Field f : c.getDeclaredFields()) {
++                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) {
++                        continue;
++                    }
++                    try {
++                        f.setAccessible(true);
++                        if (holdsIdentity(f.get(root), target, depth - 1)) {
++                            return true;
++                        }
++                    } catch (Throwable t) {
++                        SilentWatch.count("EntityTablePurge.holdsIdentity", t);
++                    }
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.holdsIdentity.root", t);
++        }
++        return false;
++    }
++
++    // ------------------------------------------------------------------ 反射小工具
++
++    /** 读路径：{@code level.getEntities()}（选择器/渲染/追踪读的就是这个适配器）。 */
++    private static Object reader(ServerLevel level) {
++        try {
++            return level == null ? null : level.getEntities();
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.reader", t);
++            return null;
++        }
++    }
++
++    /** 实体管理器（{@code ServerLevel#f_143244_}）；读路径反查失败时兜底。 */
++    private static Object manager(ServerLevel level) {
++        return field(level, "f_143244_", "entityManager");
++    }
++
++    /** 按名字（SRG 优先，开发名兜底）取字段值。 */
++    private static Object field(Object o, String... names) {
++        if (o == null || names == null) {
++            return null;
++        }
++        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
++            for (String n : names) {
++                try {
++                    Field f = c.getDeclaredField(n);
++                    f.setAccessible(true);
++                    return f.get(o);
++                } catch (NoSuchFieldException ignored) {
++                    SilentWatch.count("EntityTablePurge.field.miss");
++                } catch (Throwable t) {
++                    SilentWatch.note("EntityTablePurge.field", t);
++                }
++            }
++        }
++        return null;
++    }
++
++    /**
++     * 找单参方法（SRG 优先，开发名兜底）。
++     * <p>【修1150】结果按 {@code 类名#srg/参数数} 缓存：段数上千时每段都 {@code getDeclaredMethods()}
++     * 会把 tick 拖死（实测 EntityPurge 一分钟已占 9.4 秒，不能再加反射开销）。
++     * 找不到也缓存（用哨兵），避免反复扫方法表。
++     */
++    private static Method cachedMethod(Class<?> type, String srg, String dev, int params) {
++        if (type == null) {
++            return null;
++        }
++        String key = type.getName() + '#' + srg + '/' + params;
++        Method cached = METHOD_CACHE.get(key);
++        if (cached != null) {
++            return cached;
++        }
++        if (METHOD_MISS.contains(key)) {
++            return null;
++        }
++        Method found = null;
++        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
++            for (Method m : c.getDeclaredMethods()) {
++                if (m.getParameterCount() != params) {
++                    continue;
++                }
++                String n = m.getName();
++                if (!srg.equals(n) && !dev.equals(n)) {
++                    continue;
++                }
++                try {
++                    m.setAccessible(true);
++                } catch (Throwable t) {
++                    SilentWatch.note("EntityTablePurge.method.setAccessible", t);
++                }
++                found = m;
++                break;
++            }
++            if (found != null) {
++                break;
++            }
++        }
++        if (found == null) {
++            METHOD_MISS.add(key);
++        } else {
++            METHOD_CACHE.put(key, found);
++        }
++        return found;
++    }
++
++    /** 键摘要：{@code [键]} = 命中，{@code =无} = 没有，{@code ?} = 不是 Map。 */
++    private static String keyOf(Object container, Entity target) {
++        try {
++            if (!(container instanceof Map<?, ?> map)) {
++                return container == null ? "(空)" : "?";
++            }
++            StringBuilder sb = new StringBuilder();
++            for (Map.Entry<?, ?> en : map.entrySet()) {
++                if (en != null && en.getValue() == target) {
++                    sb.append('[').append(en.getKey()).append(']');
++                    if (sb.length() > 80) {
++                        break;
++                    }
++                }
++            }
++            return sb.length() == 0 ? "=无" : sb.toString();
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.keyOf", t);
++            return "?";
++        }
++    }
++
++    /** 段存储里命中的段键（段多时只报前 4 个）。 */
++    private static String sectionKeys(Object sections, Entity target) {
++        try {
++            if (!(sections instanceof Map<?, ?> map)) {
++                return sections == null ? "(空)" : "?";
++            }
++            StringBuilder sb = new StringBuilder();
++            int hit = 0;
++            for (Map.Entry<?, ?> en : map.entrySet()) {
++                if (en == null || en.getValue() == null) {
++                    continue;
++                }
++                if (holdsIdentity(en.getValue(), target, 2)) {
++                    hit++;
++                    if (hit <= 4) {
++                        sb.append('[').append(en.getKey()).append(']');
++                    }
++                }
++            }
++            return hit == 0 ? "=无" : (hit + "段" + sb);
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.sectionKeys", t);
++            return "?";
++        }
++    }
++
++    private static String nameOf(Object o) {
++        try {
++            return o == null ? "(空)" : o.getClass().getSimpleName();
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.nameOf", t);
++            return "?";
++        }
++    }
++
++    private static String safeId(Entity e) {
++        try {
++            return String.valueOf(e.getId());
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.safeId", t);
++            return "抛异常";
++        }
++    }
++
++    private static String safeUuid(Entity e) {
++        try {
++            java.util.UUID u = e.getUUID();
++            return u == null ? "null" : u.toString();
++        } catch (Throwable t) {
++            SilentWatch.note("EntityTablePurge.safeUuid", t);
++            return "抛异常";
++        }
++    }
++}
+diff --color -ruN a/mod_src/com/terminalbane/core/KeepAliveSever.java b/mod_src/com/terminalbane/core/KeepAliveSever.java
+--- a/mod_src/com/terminalbane/core/KeepAliveSever.java	2026-12-13 04:06:18.646216952 +0800
++++ b/mod_src/com/terminalbane/core/KeepAliveSever.java	2026-12-13 04:06:18.692216431 +0800
+@@ -43,8 +43,13 @@
+     /** 无上游证据（目标自己回填）的判定次数。 */
+     public static final AtomicLong NO_UPSTREAM = new AtomicLong();
+ 
+-    /** 推送后仍重建 ≥ 这么多次 ⇒ 判"断链无效"。 */
+-    private static final int INEFFECTIVE_HIT = 3;
++    /** 推送后仍重建 ≥ 这么多次 ⇒ 判"断链无效"。
++     *  <p>【修1150】3 → 2：旧值 3 在数学上达不到 —— 调用方 {@code LifeSourceTrace} 把
++     *  {@code noteRebuild} 写在 120 秒播报节流之后，同一承载物 2 分钟只调一次，判"假源"要连续 3 次
++     *  ⇒ 单局内永远触发不了（日志 {@code 无效0/假源0} 就是这么来的，不是断链有效）。
++     *  调用方已改成每次命中都调，这里再把阈值降到 2：装规则 + retransform 有 3 秒宽限，
++     *  宽限过后还连着两次重建，就足够说明不是真源。 */
++    private static final int INEFFECTIVE_HIT = 2;
+ 
+     /** 承载物 → 推送时刻。 */
+     private static final Map<String, Long> PUSH_AT = new ConcurrentHashMap<String, Long>();
+@@ -176,6 +181,12 @@
+     /** 自证行。 */
+     public static String line() {
+         return "断源=推" + PUSHED.get() + "/无效" + INEFFECTIVE.get()
+-                + "/假源" + FALSE_SOURCE.get() + "/无上游" + NO_UPSTREAM.get();
++                + "/假源" + FALSE_SOURCE.get() + "/无上游" + NO_UPSTREAM.get()
++                + (DEAD.isEmpty() ? "" : "（已判假源 " + DEAD.size() + " 个）");
++    }
++
++    /** 【修1150】该承载物是否已被判"假源"（本局不再在它身上耗）。 */
++    public static boolean isFalseSource(String carrier) {
++        return carrier != null && DEAD.containsKey(carrier);
+     }
+ }
+diff --color -ruN a/mod_src/com/terminalbane/core/LifeSourceTrace.java b/mod_src/com/terminalbane/core/LifeSourceTrace.java
+--- a/mod_src/com/terminalbane/core/LifeSourceTrace.java	2026-12-13 04:06:18.634217088 +0800
++++ b/mod_src/com/terminalbane/core/LifeSourceTrace.java	2026-12-13 04:06:18.675216624 +0800
+@@ -65,6 +65,39 @@
+ 
+     private static volatile long lastSave = 0L;
+     private static volatile int totalHits = 0;
++    /** 【修1150】被"边"判据挡掉的客户端命中数（自证：挡掉了多少条假承载物）。 */
++    private static final java.util.concurrent.atomic.AtomicLong CLIENT_SKIPPED =
++            new java.util.concurrent.atomic.AtomicLong();
++
++    /** 名单格式版本：2 = 带"边"判据（客户端副本不进名单）。 */
++    private static final String VER = "ver=2";
++
++    static {
++        // 【修1150】清掉旧版名单：旧判据会把**客户端**的帧当保活源，12-13 局就把
++        //   kakiku.pig2mod.MyHelper#removeTheEnemiesInTheClientLevel（一个清场方法）推成了
++        //   方法级哑火 —— 等于把帮我们删实体的助手废掉。旧档里可能还躺着这种条目，
++        //   而 agent 启动期会读它，所以这里先删掉，等本局用新判据重新定位再写。
++        try {
++            File f = StateDir.file(FILE_NAME);
++            if (f.isFile()) {
++                java.util.List<String> ls = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
++                boolean fresh = false;
++                for (int i = 0; i < ls.size(); i++) {
++                    String line = ls.get(i);
++                    if (line != null && line.contains(VER)) {
++                        fresh = true;
++                        break;
++                    }
++                }
++                if (!fresh && f.delete()) {
++                    LOG.info("[TerminalBane] 【修1150】已删除旧版保活源名单（无 {}，可能含客户端误判）⇒ 本局重新定位",
++                            VER);
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("LifeSourceTrace.static", t);
++        }
++    }
+ 
+     private LifeSourceTrace() {
+     }
+@@ -79,6 +112,16 @@
+             if (!Suppressor.trackedByGate(e)) {
+                 return;
+             }
++            // 【修1150】★客户端副本不是"服务端保活源"★
++            //   12-13 局就是这么被带偏的：客户端那半边的实体插入闸门（ClientDirectGateMixin）也会走到
++            //   Suppressor.shouldReject → 这里拍栈，第一个"非原版帧"正好是 kakiku.pig2mod.MyHelper
++            //   #removeTheEnemiesInTheClientLevel（一个**清场**方法，名字就写着 remove）。
++            //   它被当成保活源推给 agent ⇒ 装方法级哑火 ⇒ 把一个"帮我们删实体"的助手给废了，
++            //   而服务端的真问题（段存储没摘干净）一点没碰到。判据用**边**，不用名字。
++            if (clientSide(e)) {
++                CLIENT_SKIPPED.incrementAndGet();
++                return;
++            }
+             // 【第32轮修229】世界未就绪（mod 自己写的 tb_game_ready 里没有 world=1）⇒ 不记。
+             // 为什么：启动期闸门命中（某些 mod 在 main 线程造实体）会把启动器帧当承载物写进名单，
+             // agent 下一局在启动期装载 → retransform → 打崩 ModLauncher 初始化（实测）。
+@@ -121,13 +164,24 @@
+                 }
+             }
+             Long last = REPORTED.get(carrier);
+-            if (last != null && now - last.longValue() < RE_REPORT_MS) {
++            // 【修1150】★验伪必须每次命中都走，不能躲在播报节流后面★
++            //   旧版把 push/noteRebuild 写在 120 秒播报节流之后 ⇒ 同一承载物 2 分钟内只被调用一次，
++            //   而 KeepAliveSever 判"假源"要连续 3 次 ⇒ **单局内数学上不可能触发**。
++            //   日志里 `断源=推2/无效0/假源0` 不是"断链有效"，是这个计数器从来没被走到。
++            try {
++                KeepAliveSever.noteRebuild(carrier);
++            } catch (Throwable ignored) {
++                /* 允许：记账失败不影响定位 */
++            }
++            boolean canReport = last == null || now - last.longValue() >= RE_REPORT_MS;
++            if (!canReport) {
+                 return;
+             }
+             REPORTED.put(carrier, Long.valueOf(now));
+-            LOG.info("[TerminalBane] 【保活源定位】{} 重建目标（窗口 {} 次 / 累计 {} 次；类型 {}，闸门={}）"
++            LOG.info("[TerminalBane] 【保活源定位】{} 重建目标（窗口 {} 次 / 累计 {} 次；类型 {}，闸门={}，线程={}）"
+                             + "→ 保活源不在实体上，已写入 {} 供 agent 定向加固",
+-                    carrier, st[0], (st.length > 2 ? st[2] : 0L), type, gate, path());
++                    carrier, st[0], (st.length > 2 ? st[2] : 0L), type, gate,
++                    Thread.currentThread().getName(), path());
+             // 【修1140】定位到就**当场推**（可信通道，不经文件/不过 HMAC）：
+             //   旧链路是"写文件 → agent 每 15 秒读 → 过 HMAC"，12-12 局卡在最后一步
+             //   （`签名缺失/校验失败 ⇒ 只审计不装载`），源找到了但规则从未装载。
+@@ -137,12 +191,6 @@
+             } catch (Throwable ignored) {
+                 /* 允许：推送失败不影响定位结论 */
+             }
+-            // 推送后还在重建 ⇒ 记账（验"断链到底有没有用"）
+-            try {
+-                KeepAliveSever.noteRebuild(carrier);
+-            } catch (Throwable ignored) {
+-                /* 允许 */
+-            }
+             save(false);
+         } catch (Throwable t) {
+             Diag.report("LifeSourceTrace.note", t); // 【第32轮修223】失败可见
+@@ -150,6 +198,30 @@
+     }
+ 
+     /**
++     * 【修1150】"这个命中发生在客户端那一半吗"。
++     * <p>判据是**边**（{@code level.isClientSide()} / 渲染线程），不是类名、不是名单 ——
++     * 客户端副本的重建由客户端清理链负责，跟服务端"被谁造回来"是两件事，混在一起就会
++     * 把对手的**清场**方法当成**重建**源（12-13 局实证）。
++     */
++    private static boolean clientSide(Entity e) {
++        try {
++            net.minecraft.world.level.Level lv = e.level();
++            if (lv != null && lv.isClientSide()) {
++                return true;
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("LifeSourceTrace.clientSide", t);
++        }
++        String tn = null;
++        try {
++            tn = Thread.currentThread().getName();
++        } catch (Throwable t) {
++            SilentWatch.note("LifeSourceTrace.clientSide.thread", t);
++        }
++        return tn != null && tn.contains("Render thread");
++    }
++
++    /**
+      * 从当前调用栈取"承载物"：第一个**非实体、非原版/框架、非我方、非 sponge**的帧。
+      * <p>用 {@link BaneModRegistry#snapshotStack()}（修157：反射读未净化的原生栈，
+      * 防对手的堆栈净化把我们骗过去）。
+@@ -347,6 +419,7 @@
+             List<String> out = new ArrayList<String>();
+             // 【第32轮修222】首行写 nonce（同时写系统属性，agent 侧校验）：防第三方直接覆写这份名单投毒。
+             out.add("# TerminalBane 保活源名单（修216）· nonce=" + fileNonce());
++            out.add("# " + VER + " 判据=边（客户端副本不进名单）/ 类型 / 累计阈值");
+             out.add("# 每行 <类名>#<方法>；agent 侧按此定向加固");
+             for (Map.Entry<String, long[]> en : HITS.entrySet()) {
+                 long[] v = en.getValue();
+@@ -400,7 +473,8 @@
+                     n++;
+                 }
+             }
+-            return "已定位承载物×" + n + "｜累计重建观测×" + totalHits;
++            return "已定位承载物×" + n + "｜累计重建观测×" + totalHits
++                    + "｜客户端挡掉×" + CLIENT_SKIPPED.get();
+         } catch (Throwable ignored) {
+             return "不可用";
+         }
+diff --color -ruN a/mod_src/com/terminalbane/core/ObjectIdentityPurge.java b/mod_src/com/terminalbane/core/ObjectIdentityPurge.java
+--- a/mod_src/com/terminalbane/core/ObjectIdentityPurge.java	2026-12-13 04:06:18.627217167 +0800
++++ b/mod_src/com/terminalbane/core/ObjectIdentityPurge.java	2026-12-13 04:06:18.666216726 +0800
+@@ -75,6 +75,14 @@
+             }
+             // ① 可见实体存储（byId/byUuid 等）
+             hits[0] += stripStorage(level, target, deadline, timedOut);
++            // 【修1150】★段存储走到底★（这是"摘了还在"的真根因，别再往对手身上推）
++            //   旧代码第 ④ 步用 stripObject(sections, target, **1**, …)：深度 1 只到
++            //   EntitySectionStorage#sections 那张 Long2ObjectMap，**永远碰不到实体本身**
++            //   （sections → EntitySection → f_156827_ ClassInstanceMultiMap → f_13529_ List 共 4 层）。
++            //   原版 PersistentEntitySectionManager.updateChunkStatus → startTracking →
++            //   visibleEntityStorage.add 正是从段存储里把它加回可见表的 —— 纯原版代码、栈上无第三方帧、
++            //   也不经过 addNewEntity（所以插入闸门一次都没命中）。摘不干净，就永远"杀了又回来"。
++            hits[0] += EntityTablePurge.purge(level, target, 24);
+             // ② tick 表（先停 tick：篡改型生物/真终端都不再自愈/重加）
+             Object tick = findFieldByType(level, "EntityTickList");
+             if (tick != null && !TimeBudget.expired(deadline)) {
+@@ -85,13 +93,9 @@
+             if (chunkMap != null && !TimeBudget.expired(deadline)) {
+                 hits[0] += stripObject(chunkMap, target, 1, deadline, timedOut, new java.util.HashSet<Object>());
+             }
+-            // ④ 分区段容器（最贵，放最后；超时就下一轮——成功判据不依赖它，只要 visible 主表干净）
+-            if (!TimeBudget.expired(deadline)) {
+-                Object sections = findFieldByType(level, "EntitySectionStorage");
+-                if (sections != null) {
+-                    hits[0] += stripObject(sections, target, 1, deadline, timedOut, new java.util.HashSet<Object>());
+-                }
+-            }
++            // ④ 分区段容器：**已由 ① 里的 EntityTablePurge 按读路径走到底**（深度 1 的旧写法是空转，
++            //    修1150 实测 hits 恒为 1 就是它——只摘了 byUuid，段里的副本一个没动）。
++            //    这里不再重复扫，省下的预算留给上面两步。
+             // ⑤ 直写移除态（setRemoved 被空覆写的目标靠这一步；只写字段）
+             try {
+                 Suppressor.forceRemovedReason(target);
+diff --color -ruN a/mod_src/com/terminalbane/core/RemovalLadder.java b/mod_src/com/terminalbane/core/RemovalLadder.java
+--- a/mod_src/com/terminalbane/core/RemovalLadder.java	2026-12-13 04:06:18.646216952 +0800
++++ b/mod_src/com/terminalbane/core/RemovalLadder.java	2026-12-13 04:06:18.692216431 +0800
+@@ -72,6 +72,15 @@
+     private static final Map<UUID, long[]> PROG = new ConcurrentHashMap<UUID, long[]>();
+     /** 类名 → 上次卡住日志 ms。 */
+     private static final Map<String, Long> STUCK_LOG = new ConcurrentHashMap<String, Long>();
++    /**
++     * 【修1150】UUID → 上次"确认摘净"的时刻。
++     * <p>为什么需要它：判"被上游造回来"的唯一合法证据是**曾经干净过**。
++     * 旧版只要 7 级走完还在表里就判"被造回来"⇒ 12-13 局把"段存储没摘干净"
++     * （我们自己的动作无效）误判成"对手每 tick 造回来"，整轮修复方向被带偏。
++     */
++    private static final Map<UUID, Long> WAS_CLEAN = new ConcurrentHashMap<UUID, Long>();
++    /** "摘净过"的有效回溯窗口：超过它再出现，算新目标而不是"造回来"。 */
++    private static final long REBUILD_WINDOW_MS = 60_000L;
+ 
+     private RemovalLadder() {
+     }
+@@ -130,9 +139,16 @@
+             }
+             StringBuilder marks = new StringBuilder();
+             int reached = -1;
++            // 【修1150】"摘完之后到底净没净"——这是区分"被造回来"和"没摘干净"的唯一依据。
++            //   旧版没有这一步，于是只要 7 级走完还在表里，就一律判"被上游每 tick 造回来"⇒
++            //   转去断保活源，而真正的毛病（段存储里的副本从没被摘掉）被这层结论盖住了。
++            boolean cleanAfterStrip = false;
+             for (int i = from; i < STAGES; i++) {
+                 String note = stage(level, target, i);
+                 marks.append('L').append(i + 1).append('=').append(note).append(' ');
++                if (i == 3) {
++                    cleanAfterStrip = EntityTablePurge.clean(level, target);
++                }
+                 if (gone(level, target)) {
+                     reached = i;
+                     break;
+@@ -149,13 +165,14 @@
+                 STOP_AT[reached + 1].incrementAndGet();
+                 CLEARED.incrementAndGet();
+                 PROG.remove(id);
++                WAS_CLEAN.put(id, Long.valueOf(now));   // 【修1150】"曾经干净过"的凭据
+                 String line = "[修1140 除链] 已除名｜停在第" + (reached + 1) + "级（" + stageName(reached)
+                         + "）/共" + STAGES + "｜级记=" + marks.toString().trim() + "｜证据=" + ev
+                         + "｜类=" + clsOf(target);
+                 GuardEvents.reportThrottled("ladder:ok:" + clsOf(target), line);
+                 return line;
+             }
+-            // 没除名：全 7 级走完还不行 ⇒ 卡住（不是"没删掉"，是"被造回来"）
++            // 没除名：全 7 级走完还不行 ⇒ 必须先分清是哪一种，否则下一步一定走错方向
+             if (st[0] >= STAGES - 1) {
+                 STUCK.incrementAndGet();
+                 STOP_AT[STAGES].incrementAndGet();
+@@ -163,10 +180,26 @@
+                 Long last = STUCK_LOG.get(cls);
+                 if (last == null || now - last.longValue() >= STUCK_LOG_MS) {
+                     STUCK_LOG.put(cls, Long.valueOf(now));
+-                    String line = "[修1140 除链·卡住] 7 级走完仍在可见表｜证据=" + ev
++                    Long wasClean = WAS_CLEAN.get(id);
++                    boolean rebuilt = wasClean != null && now - wasClean.longValue() < REBUILD_WINDOW_MS;
++                    if (!rebuilt) {
++                        // 【修1150】摘完 L4 立刻复核都还不干净 ⇒ 不是"被造回来"，是**我们自己没摘掉**。
++                        //   12-13 局实证：L4=摘表:hits=1，同一调用内 可见表=在 —— 因为段存储只按深度 1 扫，
++                        //   EntitySection 里那份副本从来没动过。这种情况去断保活源等于把方向带偏。
++                        String line = "[修1150 除链·摘不净] 从来没干净过（L4 后立刻复核="
++                                + (cleanAfterStrip ? "净" : "不净") + "）｜证据=" + ev
++                                + "｜级记=" + marks.toString().trim() + "｜类=" + cls
++                                + " ⇒ 不是「被造回来」，是我们没摘掉（见下一行普查）；别再往断保活源上耗";
++                        GuardEvents.reportThrottled("ladder:notclean:" + cls, line);
++                        EntityTablePurge.report(level, target);
++                        return line;
++                    }
++                    String line = "[修1140 除链·卡住] 摘净过又被造回来（"
++                            + (now - wasClean.longValue()) + "ms 前确认干净）｜证据=" + ev
+                             + "｜级记=" + marks.toString().trim() + "｜类=" + cls
+-                            + " ⇒ 转断保活源（它被上游每 tick 造回来，不是没删掉）";
++                            + " ⇒ 真保活源；转断保活源";
+                     GuardEvents.reportThrottled("ladder:stuck:" + cls, line);
++                    EntityTablePurge.report(level, target);
+                     try {
+                         KeepAliveSever.noteExhausted(target);
+                     } catch (Throwable ignored) {
+@@ -238,13 +271,14 @@
+         return (removed ? "remove" : "remove✗") + "/" + (sealed ? "seal" : "seal✗");
+     }
+ 
+-    /** L4 身份摘表：按对象身份从 byId/byUuid/EntityLookup/分区删键。 */
++    /** L4 身份摘表：先按**读路径**把 lookup + 段存储走到底（修1150），再交给旧的容器扫。 */
+     private static String s4Unindex(ServerLevel level, Entity target) {
++        int viaTable = EntityTablePurge.purge(level, target, 30);
+         ObjectIdentityPurge.Result r = ObjectIdentityPurge.strip(level, target, 20);
+         if (r == null) {
+             return "null";
+         }
+-        return "hits=" + r.hits + (r.timedOut ? "/超时" : "");
++        return "表" + viaTable + "/hits=" + r.hits + (r.timedOut ? "/超时" : "");
+     }
+ 
+     /** L5 停 tick：从 EntityTickList / navigatingMobs 按对象身份删。 */
+@@ -307,15 +341,17 @@
+     // ------------------------------------------------------------------ 核验（只认世界身份）
+ 
+     /**
+-     * 硬证据"已除名"：可见表（getAllEntities + EntityLookup）里已经没有<b>这个实例</b>。
++     * 硬证据"已除名"：可见表（getAllEntities + EntityLookup）**和段存储**里都没有<b>这个实例</b>。
+      * <p>不看 {@code isRemoved()}：12-12 局的 22 条"复活"全部来自这个可被覆写的口。
++     * <p>【修1150】把段存储纳入判据：段里还有副本 ⇒ 原版 {@code updateChunkStatus→startTracking}
++     * 下一次可见性变化就会把它加回可见表，此时判"已除名"就是谎报（12-13 局 7 级全走完仍复活的真因）。
+      */
+     public static boolean gone(ServerLevel level, Entity target) {
+         try {
+             if (level == null || target == null) {
+                 return false;
+             }
+-            return ObjectIdentityPurge.verifyGoneFast(level, target);
++            return EntityTablePurge.clean(level, target);
+         } catch (Throwable t) {
+             SilentWatch.note("RemovalLadder.gone", t);
+             return false;
+@@ -335,6 +371,7 @@
+             }
+             return "可见表=" + (visibleClean ? "净" : "在")
+                     + "/任意表=" + (anyTable ? "在" : "净")
++                    + "/段=" + (EntityTablePurge.sectionPresent(level, target) ? "在" : "净")
+                     + "/rr=" + (rr == null ? "null" : String.valueOf(rr))
+                     + "/dead=" + dead
+                     + "/血=" + hp;
+diff --color -ruN a/mod_src/com/terminalbane/core/StoragePurger.java b/mod_src/com/terminalbane/core/StoragePurger.java
+--- a/mod_src/com/terminalbane/core/StoragePurger.java	2026-12-13 04:06:18.631217122 +0800
++++ b/mod_src/com/terminalbane/core/StoragePurger.java	2026-12-13 04:06:18.671216669 +0800
+@@ -222,6 +222,22 @@
+             walk(level, entity, 0, hits, java.util.Collections.newSetFromMap(new IdentityHashMap<>()));
+         } catch (Throwable ignored) {
+         }
++        // 【修1150】★按对象身份重摘一遍（绕开 getId）★
++        //   12-13 局实证：`底层清除` 每秒都在报 `Int2ObjectLinkedOpenHashMap#remove成功(key=5)`，
++        //   可同一 tick 复核 `可见表=在`；同时 `[修676 客户端回插] 本地玩家被从实体表摘掉了` 刷了 166 条。
++        //   两句合起来只有一个解释：**按 getId() 删键删错了对象** —— 对手把 getId 覆写成假值/会变的値，
++        //   于是 remove(5) 报"成功"（那个键上确实有东西，但常常是别人），目标本身一次都没被删掉。
++        //   EntityTablePurge 是遍历 entrySet 比 **对象身份**，getId/getUUID 说谎也不影响。
++        try {
++            if (level instanceof net.minecraft.server.level.ServerLevel sl) {
++                int byIdentity = EntityTablePurge.purge(sl, entity, 12);
++                if (byIdentity > 0) {
++                    hits.add("身份摘除×" + byIdentity);
++                }
++            }
++        } catch (Throwable t) {
++            SilentWatch.note("StoragePurger.purgeNow.identity", t);
++        }
+         // 【第32轮修206】区块分区实体表补刷：walk() 走不进 fastutil 地图内部的数组 —— 之前漏了 EntitySection.storage
+         try {
+             purgeSections(level, entity, hits);
+@@ -238,6 +254,11 @@
+             }
+             // 【P1-3】true 只表示“命中过容器”；必须用身份快照确认真的离开 level 才做清理/发包。
+             boolean gone = !BaneCore.stillInLevel(entity);
++            // 【修1150】"摘了还在"这一刻就是全部问题的现场：把"它到底躺在哪个容器、哪个键"打出来。
++            //   节流 10 秒、按类型去重，不刷屏。
++            if (!gone && level instanceof net.minecraft.server.level.ServerLevel sl2) {
++                EntityTablePurge.report(sl2, entity);
++            }
+             if (gone) {
+                 try {
+                     DeepCleanup.onRemoved(entity);

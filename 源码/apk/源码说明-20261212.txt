@@ -1,0 +1,26 @@
+TerminalBane 手机控制台 APK 源码包 · 2026-12-12
+============================================================
+对应产物：terminalbane-console-1.8.27.apk（见 /workspace 或 review_full/apk/out/）
+版本：versionName 1.8.27 / versionCode 由 AndroidManifest.xml 决定
+
+本包 = 完整 APK 源码（33 java + 资源 XML + AndroidManifest）+ 构建脚本 + keystore + 文档。
+技术栈：无 Gradle/AGP，aapt2 + javac + D8 + jarsigner 手工链路。
+构建：bash build/build-apk.sh（keystore 在 build/keystore/tb-console.keystore，
+      alias/storepass/keypass 均 tbconsole，用同一把钥匙才能覆盖安装旧版）。
+桥：127.0.0.1:47653 HTTP + token + 请求/响应双向签名（协议见 docs/137）。
+
+============================================================
+本轮（12-12）APK 侧改动
+============================================================
+本轮针对「超级史蒂夫打不死」的改动全部在 mod/agent 侧；APK 本体本轮未改代码。
+但 APK 的 TUNE_SPEC 是动态从 mod 的 /tb/tune/schema 拉取，以下新开关会自动出现在悬浮窗：
+- A 攻击组：superStyleAdaptive / superStyleAdaptiveGain / superStyleAreaDecay / superStyleAreaRadius /
+  superStyleAreaExecute / superStyleAreaExecuteRadius / superStyleRemovalLoop / readbackChain /
+  sustainedPressure / maxHealthTactic / healthOnlyForce（修1104：只改血强死兜底，默认开）
+- D 防御组：superStyleReflect / superStyleReflectRatio / superStyleClamp / deathVerdict
+
+APK 最新版本 1.8.27 = 主界面美化 + 悬浮窗取消横滑（TouchKeepAlive），见历史记录。
+
+============================================================
+注意：APK 需要与最新 mod jar（md5 fc8ceb1f）+ agent jar（36d5f9d5）配套使用。
+均为静态审查+编译验证，未实机运行验证。

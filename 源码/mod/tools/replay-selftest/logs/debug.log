@@ -1,0 +1,2 @@
+[27Dec2026 15:30:41.512] [main/WARN] [TerminalBane/]: [CR85e 静默定因] RemovalReplayTable.stillTracked 首次：RuntimeException: callback boom @ com.terminalbane.core.ReplaySelfTest.lambda$testStateCallback$0:387 ← com.terminalbane.core.RemovalReplayTable.selectDue:255 ← com.terminalbane.core.RemovalReplayTable.due:228 ← com.terminalbane.core.ReplaySelfTest.testStateCallback:389…（此后同类只计数）
+[27Dec2026 15:30:41.542] [main/INFO] [TerminalBane/]: [修331 静默异常#1] RemovalReplayTable.stillTracked · RuntimeException: callback boom（已吞掉，继续）

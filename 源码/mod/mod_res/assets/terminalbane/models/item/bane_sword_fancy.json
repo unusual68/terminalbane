@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "terminalbane:item/bane_sword",
+    "layer1": "terminalbane:item/bane_sword_cosmic",
+    "layer2": "terminalbane:item/bane_sword_glow"
+  }
+}

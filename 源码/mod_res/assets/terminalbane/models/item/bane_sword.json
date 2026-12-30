@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "terminalbane:item/bane_sword_2d",
-    "layer1": "terminalbane:item/bane_sword_2d_layer",
-    "layer2": "terminalbane:item/bane_sword_2d_mask"
-  }
-}

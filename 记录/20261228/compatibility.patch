@@ -1,0 +1,373 @@
+--- a/agent/agent/BanePipeline.java
++++ b/agent/agent/BanePipeline.java
+@@ -152,6 +152,10 @@
+             //   绝不顺带封印/哑火（修254 铁律：启动器层永不当对手处理）。
+             //   幂等：重转换时同一份字节再进来，已无可改之处（返回 0）。
+             try {
++                if (owner.cfg.reentryRepair && classfileBuffer != null) {
++                    byte[] isolated = FieldArgumentRepair.repair(className, classfileBuffer);
++                    if (isolated != null) return isolated;
++                }
+                 if (owner.cfg.reentryRepair && classfileBuffer != null
+                         && ReentryRepair.maybeHasTransformer(classfileBuffer)) {
+                     byte[] repaired670 = ReentryRepair.repair(classfileBuffer, className);
+--- /dev/null
++++ b/agent/agent/FieldArgumentRepair.java
+@@ -0,0 +1,115 @@
++package com.terminalbane.agent;
++
++import java.util.HashMap;
++import java.util.Map;
++import org.objectweb.asm.*;
++
++/** 把反射辅助类里由编译器生成的私有参数暂存字段还原到原参数槽。
++ *  不新增锁、类成员或线程本地变量；同线程递归和跨线程调用都互不覆盖。
++ *  只接受完整的单方法私有槽，缓存、跨方法状态、不确定的形状一律保留。 */
++final class FieldArgumentRepair implements Opcodes {
++    private FieldArgumentRepair() {}
++    private static final String GET = "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;";
++    private static final String SET = "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V";
++    private static final String LOOKUP = "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;";
++
++    private static final class Slot {
++        final int index;
++        final String desc;
++        String method;
++        int writes, reads;
++        boolean bad;
++        Slot(int i, String d) { index = i; desc = d; }
++    }
++
++    static byte[] repair(String host, byte[] data) {
++        if (host == null || data == null || data.length < 128 || host.startsWith("net/minecraft/")
++                || host.startsWith("com/terminalbane/") || !Integrity.containsAscii(data, "_param_0")
++                || !Integrity.containsAscii(data, GET) || !Integrity.containsAscii(data, LOOKUP)) return null;
++        try {
++            ClassReader cr = new ClassReader(data);
++            if (!host.equals(cr.getClassName())) return null;
++            Map<String, Slot> slots = new HashMap<String, Slot>();
++            cr.accept(new ClassVisitor(ASM9) {
++                @Override public FieldVisitor visitField(int access, String name, String desc, String sig, Object value) {
++                    if ((access & (ACC_PRIVATE | ACC_STATIC | ACC_FINAL | ACC_VOLATILE)) == (ACC_PRIVATE | ACC_STATIC)
++                            && desc.startsWith("L") && value == null) {
++                        for (int i = 0; i < 3; i++) if (name.endsWith("_param_" + i)) slots.put(name, new Slot(i, desc));
++                    }
++                    return null;
++                }
++                @Override public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
++                    boolean eligible = (access & ACC_STATIC) != 0 && (GET.equals(desc) || SET.equals(desc)
++                            || LOOKUP.equals(desc) || (desc.startsWith("(Lnet/minecraft/core/NonNullList;)L")));
++                    Type[] args = eligible ? Type.getArgumentTypes(desc) : new Type[0];
++                    String key = name + desc;
++                    return new MethodVisitor(ASM9) {
++                        final int[] loads = new int[3];
++                        final boolean[] modified = new boolean[3];
++                        @Override public void visitVarInsn(int op, int var) {
++                            if (var >= args.length) return;
++                            if (op == ALOAD) loads[var]++;
++                            else modified[var] = true;
++                        }
++                        @Override public void visitIincInsn(int var, int increment) {
++                            if (var < args.length) modified[var] = true;
++                        }
++                        @Override public void visitFieldInsn(int op, String owner, String field, String type) {
++                            if (!host.equals(owner)) return;
++                            Slot s = slots.get(field);
++                            if (s == null) return;
++                            int i = s.index;
++                            if (i >= args.length || !s.desc.equals(type) || !type.equals(args[i].getDescriptor())
++                                    || (s.method != null && !key.equals(s.method))) { s.bad = true; return; }
++                            s.method = key;
++                            if (op == PUTSTATIC) {
++                                if (s.writes++ == 0 && loads[i] != 1) s.bad = true;
++                            } else if (op == GETSTATIC && s.writes > 0) s.reads++;
++                            else s.bad = true;
++                        }
++                        @Override public void visitEnd() {
++                            for (Slot s : slots.values()) if (key.equals(s.method)
++                                    && (modified[s.index] || loads[s.index] != 1)) s.bad = true;
++                        }
++                    };
++                }
++            }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
++            boolean getter = false, lookup = false;
++            Map<String, Integer> masks = new HashMap<String, Integer>();
++            for (Slot s : slots.values()) {
++                if (s.method == null) continue;
++                if (s.bad || s.reads == 0 || s.writes == 0) return null;
++                masks.put(s.method, masks.getOrDefault(s.method, 0) | (1 << s.index));
++            }
++            for (Map.Entry<String, Integer> entry : masks.entrySet()) {
++                String key = entry.getKey();
++                int mask = entry.getValue();
++                if (key.endsWith(GET)) getter = mask == 3;
++                if (key.endsWith(LOOKUP)) lookup = mask == 3;
++                if (key.endsWith(SET) && mask != 7) return null;
++            }
++            if (!getter || !lookup) return null;
++            // 每次写都保留（包括包装列表后的二次赋值），只改变暂存位置。
++            ClassWriter cw = new ClassWriter(cr, 0);
++            cr.accept(new ClassVisitor(ASM9, cw) {
++                @Override public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
++                    MethodVisitor out = super.visitMethod(access, name, desc, sig, ex);
++                    if (!masks.containsKey(name + desc)) return out;
++                    return new MethodVisitor(ASM9, out) {
++                        @Override public void visitFieldInsn(int op, String owner, String field, String type) {
++                            Slot slot = host.equals(owner) ? slots.get(field) : null;
++                            if (slot == null) super.visitFieldInsn(op, owner, field, type);
++                            else super.visitVarInsn(op == GETSTATIC ? ALOAD : ASTORE, slot.index);
++                        }
++                    };
++                }
++            }, 0);
++            byte[] out = cw.toByteArray();
++            AgentLog.infoOnce("field-args:" + host, "[字段参数隔离] " + host + " 方法=" + masks.size() + "；缓存保留");
++            return out;
++        } catch (Throwable failure) {
++            AgentLog.count("fieldArgs:skip");
++            return null;
++        }
++    }
++}
+--- a/agent/agent/RenderChainSeal.java
++++ b/agent/agent/RenderChainSeal.java
+@@ -96,7 +96,11 @@
+             if (token == null) {
+                 return null;
+             }
++            // 共享渲染库引用不是异常注入证据，不能由一个 token 扩大到整个根包。
+             String s = token.replace('.', '/');
++            if (RenderClassGuard.isSharedRenderClass(s) || AllReturnAuto.isSharedInfraPackage(s)) {
++                return null;
++            }
+             String[] seg = s.split("/");
+             if (seg.length < 2) {
+                 return null;
+--- a/agent/agent/BytecodeEditor.java
++++ b/agent/agent/BytecodeEditor.java
+@@ -1679,6 +1679,13 @@
+         return false;
+     }
+ 
++    static boolean renderHost(String host) {
++        return host != null && (host.startsWith("net/minecraft/client/renderer/")
++                || host.startsWith("net/minecraft/client/gui/")
++                || host.startsWith("net/minecraftforge/client/")
++                || host.startsWith("com/mojang/blaze3d/"));
++    }
++
+     private void patchCalls(Member m, Attr codeAttr, String name, String desc) {
+         Code code = Code.parse(codeAttr.content);
+         if (code == null) {
+@@ -1694,7 +1701,9 @@
+         //   不得作用在其内部 —— 否则返回值被换成 null/0 ⇒ 20:43 实机 NPE
+         //   （handler$…$preTick 里取自身配置对象被哑火成 null，随后 .performance 解引用崩）。
+         //   显式安全 callFixes（skipInjectedBodies=false）仍照常生效。
+-        final boolean injectedBody = isInjectedMethodBody(name);
++        // 覆盖式 Mixin 沿用原版方法名，不能只认 handler$。渲染宿主内必须成组保留
++        // 上下文进入、绘制、退出；对每个调用分别尝试等长替换会只删掉短调用。
++        final boolean protectAutoCalls = isInjectedMethodBody(name) || renderHost(classSlash);
+         // 【车45CO ·修568】攻击面机制的“点名范围”门（每方法算一次：类名命中点名目标，或本方法字节里有点名 token）
+         final boolean drillScoped = cfg != null
+                 && (cfg.drillCovers(classSlash) || cfg.drillCoversBytes(b));
+@@ -1794,7 +1803,7 @@
+                             continue;
+                         }
+                         // 第28轮修18：调用点修复（可作用于原版类）——优先于下面那些“对手前缀内的守卫替换”。
+-                        CallFix hitFix = matchFix(owner, mname, mdesc, op, injectedBody);
++                        CallFix hitFix = matchFix(owner, mname, mdesc, op, protectAutoCalls);
+                         if (hitFix != null) {
+                             changed = applyFix(b, i, op, hitFix, owner, mname, mdesc) || changed;
+                         } else if (fieldWriteOn && allowHooks && op == 0xB6
+@@ -1810,7 +1819,7 @@
+                                 FIELD_REFLECT_GUARDED.incrementAndGet();
+                             }
+                             changed = bridged || changed;
+-                        } else if (cfg.vanillaThirdPartyNeuter && !injectedBody
++                        } else if (cfg.vanillaThirdPartyNeuter && !protectAutoCalls
+                                 && classSlash.startsWith("net/minecraft/")
+                                 && TBAgent.gameReadyConfirmed()
+                                 && owner.indexOf('[') < 0 && owner.indexOf(';') < 0 && owner.indexOf('.') < 0
+--- a/agent/agent/HiddenSelfCore.java
++++ b/agent/agent/HiddenSelfCore.java
+@@ -56,6 +56,8 @@
+     static final long FIRST_DELAY_MS = 10000L;
+     /** 轮间隔（ms）。 */
+     static final long INTERVAL_MS = 20000L;
++    /** 实机 14 轮约 319 秒。世界就绪后的全量重转换改为低频，避免每 20 秒集中停顿。 */
++    static final long PLAY_INTERVAL_MS = 120000L;
+     /** 每多少轮打一条摘要。 */
+     static final long SUMMARY_EVERY = 15L;
+     /** 类与类之间的喘息（ms；避免连续 STW 把游戏卡住）。 */
+@@ -162,7 +164,7 @@
+                 lastNote = "轮异常:" + t.getClass().getSimpleName();
+             }
+             try {
+-                Thread.sleep(INTERVAL_MS);
++                Thread.sleep(ROUNDS.get() > 0L && !TestMode.on() ? PLAY_INTERVAL_MS : INTERVAL_MS);
+             } catch (InterruptedException ie) {
+                 return;
+             } catch (Throwable ignored) {
+@@ -202,7 +204,12 @@
+                     return true;
+                 }
+                 long round = ROUNDS.incrementAndGet();
++                long began = System.nanoTime();
+                 doChecks(in, round);
++                long elapsed = (System.nanoTime() - began) / 1_000_000L;
++                if (elapsed >= 250L) {
++                    AgentLog.info("[周期自检耗时] 轮=" + round + " 总墙钟=" + elapsed + "ms（含等待，非单帧耗时）");
++                }
+                 return true;
+             }
+         } catch (Throwable t) {
+--- a/mod/mod_src/com/terminalbane/core/BusGuard.java
++++ b/mod/mod_src/com/terminalbane/core/BusGuard.java
+@@ -586,24 +586,16 @@
+                         continue;
+                     }
+                     java.util.List<Object> kept = new java.util.ArrayList<Object>(list.size());
++                    java.util.List<Object> pending = new java.util.ArrayList<>();
+                     for (Object l : list) {
+-                        if (l == null) {
+-                            continue;
+-                        }
+-                        if (shouldRemoveInScopedMode(l)) {
+-                            removed++;
+-                            SCOPED_LISTENERS_PURGED.incrementAndGet();
+-                            noteScopedRemoved(l);
+-                        } else {
+-                            kept.add(l);
+-                        }
+-                    }
+-                    try {
+-                        @SuppressWarnings("unchecked")
+-                        java.util.Map<Object, Object> raw = (java.util.Map<Object, Object>) map;
+-                        raw.put(en.getKey(), kept);
+-                    } catch (Throwable ignored) {
+-                        /* 允许：总线表结构不可写时下次再试 */
++                        if (l == null) continue;
++                        if (shouldRemoveInScopedMode(l)) pending.add(l);
++                        else kept.add(l);
++                    }
++                    if (!pending.isEmpty() && ListenerUpdate.commit(map, en.getKey(), list, kept)) {
++                        removed += pending.size();
++                        SCOPED_LISTENERS_PURGED.addAndGet(pending.size());
++                        for (Object listener : pending) noteScopedRemoved(listener);
+                     }
+                 } catch (Throwable ignored) {
+                     /* 允许：单个监听项失败不影响其余 */
+@@ -709,21 +701,15 @@
+                         continue;
+                     }
+                     java.util.List<Object> kept = new java.util.ArrayList<Object>(list.size());
++                    int pending = 0;
+                     for (Object l : list) {
+-                        if (l == null) {
+-                            continue;
+-                        }
+-                        if (isFirstPartyListener(l)) {
+-                            kept.add(l);
+-                        } else {
+-                            removed++;
+-                        }
+-                    }
+-                    try {
+-                        @SuppressWarnings("unchecked")
+-                        java.util.Map<Object, Object> raw = (java.util.Map<Object, Object>) map;
+-                        raw.put(en.getKey(), kept);
+-                    } catch (Throwable ignored) {
++                        if (l == null) continue;
++                        if (isFirstPartyListener(l)) kept.add(l);
++                        else pending++;
++                    }
++                    // 只统计表里实际提交并回读的差额，不把只读表的失败写入算成成功。
++                    if (pending > 0 && ListenerUpdate.commit(map, en.getKey(), list, kept)) {
++                        removed += pending;
+                     }
+                 } catch (Throwable ignored) {
+                 }
+--- a/mod/mod_src/com/terminalbane/core/EchoSwitches.java
++++ b/mod/mod_src/com/terminalbane/core/EchoSwitches.java
+@@ -32,6 +32,7 @@
+ 
+     private static volatile long lastTickMs = 0L;
+     private static volatile long lastEventGateMs = 0L;
++    private static final ListenerUpdate.Cadence eventCadence = new ListenerUpdate.Cadence();
+     private static volatile boolean lastSoftShell = false;
+     private static volatile boolean lastMixinStrip = false;
+     private static volatile boolean lastCallStrip = false;
+@@ -254,15 +255,19 @@
+             } finally {
+                 Prof.end("Echo:AgentPulse", _ePulse);
+             }
+-            if (BaneConfig.echoGlobalEventGate && now - lastEventGateMs >= 500L) {
++            if (!BaneConfig.echoGlobalEventGate) {
++                eventCadence.record(0);
++            } else if (now - lastEventGateMs >= eventCadence.intervalMs()) {
+                 lastEventGateMs = now;
+                 long _eGate = Prof.begin();
+                 try {
+                     int n = BusGuard.purgeThirdPartyListeners();
++                    eventCadence.record(n);
+                     if (n > 0) {
+                         GuardEvents.reportThrottled("echoEventGatePurge",
+-                                "[全局拦截] 全局事件闸门摘除第三方监听 " + n + " 个（累计 "
+-                                        + BusGuard.GLOBAL_LISTENERS_PURGED.get() + "）");
++                                "[全局拦截] 第三方监听表减少 " + n + " 条（累计 "
++                                        + BusGuard.GLOBAL_LISTENERS_PURGED.get() + " 条次，非去重；下次间隔≥"
++                                        + eventCadence.intervalMs() + "ms）");
+                     }
+                 } finally {
+                     Prof.end("Echo:BusGate", _eGate);
+--- /dev/null
++++ b/mod/mod_src/com/terminalbane/core/ListenerUpdate.java
+@@ -0,0 +1,32 @@
++package com.terminalbane.core;
++
++import java.util.List;
++import java.util.Map;
++
++/** 统计口径限于映射表回读，不推定事件分发缓存已经同步。 */
++final class ListenerUpdate {
++    private ListenerUpdate() {}
++
++    @SuppressWarnings("unchecked")
++    static boolean commit(Map<?, ?> map, Object key, List<?> previous, List<?> kept) {
++        if (previous == null || kept == null || kept.size() >= previous.size()) return false;
++        try {
++            Map<Object, Object> target = (Map<Object, Object>) map;
++            return target.get(key) == previous && target.replace(key, previous, kept) && target.get(key) == kept;
++        } catch (RuntimeException unavailable) {
++            return false; // 快照、只读表或并发变化：不计成功，不再尝试强写。
++        }
++    }
++
++    /** 连续相同规模仅作为负载信号，不当作相同对象；四轮后降低全局扫描频率。 */
++    static final class Cadence {
++        private int last;
++        private int repeats;
++        long intervalMs() { return repeats >= 4 ? 3000L : 500L; }
++        void record(int count) {
++            if (count <= 0) { last = 0; repeats = 0; return; }
++            repeats = count == last ? Math.min(4, repeats + 1) : 1;
++            last = count;
++        }
++    }
++}
+--- a/mod/mod_src/com/terminalbane/core/SwordEventIntercept.java
++++ b/mod/mod_src/com/terminalbane/core/SwordEventIntercept.java
+@@ -914,10 +914,10 @@
+             long total = BUS_LISTENERS_REMOVED.addAndGet(removed);
+             String scopeText = globalGate ? "第三方全部" : "对手范围";
+             notifyHolders(trigger.level(),
+-                    "§c§l[元设定权柄] §r§f拦截一切事件：§e已摘除" + scopeText + "监听 " + removed + " 个");
++                    "§c§l[元设定权柄] §r§f拦截一切事件：§e" + scopeText + "监听表减少 " + removed + " 条");
+             GuardEvents.reportThrottled("swordInterceptEventGate",
+-                    "[20261226 拦截一切事件·事件门] 已摘除" + scopeText + "事件监听 " + removed + " 个（累计 " + total
+-                            + " 个；按住期间每 250ms 复核，松手即停；范围="
++                    "[20261226 拦截一切事件·事件门] " + scopeText + "监听表减少 " + removed + " 条（累计 " + total
++                            + " 条次，非去重；按住期间每 250ms 复核，松手即停；范围="
+                             + (globalGate ? "全局旧档" : "已交战对手根包") + "）");
+         } catch (Throwable t) {
+             ERRORS.incrementAndGet();
