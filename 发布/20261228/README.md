@@ -20,7 +20,7 @@ md5sum -c MD5SUMS.txt
 - mod：`/storage/emulated/0/FCL/.minecraft/versions/1.20.1-Forge580/mods/terminalbane-1.0.0.jar`
 - agent：`/storage/emulated/0/FCL/terminalbane-agent.jar`
 - 替换前完全退出 FCL；替换前保留旧包备份。agent 与 mod 启动参数按 `源码/README.md` 与原项目说明配置。
-- 这组版本只修改 agent、未改 mod；详细改动、崩溃点与复测步骤见 [复测说明](../记录/20261228/复测说明.md)，补丁见 [兼容补丁](../记录/20261228/compatibility.patch)。
+- 这组版本只修改 agent、未改 mod；详细改动、崩溃点与复测步骤见 [复测说明](../../记录/20261228/复测说明.md)，补丁见 [兼容补丁](../../记录/20261228/compatibility.patch)。
 - console APK 为独立的手机端控制台；其整包 MD5 会因签名时间戳变化，判断同源请参考 APK 源码包中的内容摘要与校验脚本。
 
 ## 产物来源

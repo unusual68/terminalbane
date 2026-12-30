@@ -68,6 +68,7 @@ cd 源码/apk && bash build/build-apk.sh
 - 当前发布：mod `TB-mod-compat2-20261228.jar`（MD5 `2a80570fd8569bb701f5e32ff7544f2e`），agent `TB-agent-compat3-20261228.jar`（MD5 `bcd692ee78b609372b9fb35190b73497`）。
 - 子目录中的 `mod/README_mod.md`、`agent/README_agent.md`、`apk/README-源码包.md` 是各组件较早阶段的说明；其中手写的旧 MD5 / 旧版本号不代表本次发布，当前产物以发布目录与 [2026-12-28 复测说明](../记录/20261228/复测说明.md) 为准。
 - `agent/mod_src/` 是供 `shadow-sig-audit` 比对的只读镜像，实际 mod 编译输入是 `mod/mod_src/`；两者由同一版本源码复制而来。
+- 为便于在仓库内浏览，上传版 `mod/README_mod.md` 中 7 处原本指向工作区根目录的文档链接已改指向 `记录/20261228/` 下的同名文件；其余内容未改。
 
 ## 安全边界
 
